@@ -1,3 +1,4 @@
+import { notifyIndexNow } from './server/indexNow';
 import { sanitizeProductSeo } from './shared/productSeo';
 import { registerBlogRoutes } from './server/blog';
 import { registerAboutRoutes } from './server/about';
@@ -1321,6 +1322,7 @@ async function startServer() {
       const cleanup = previous && previous.imageUrl !== saved.imageUrl
         ? await cleanupUnreferencedCloudinaryImage(previous.imageUrl, 'jerrys_garden_bouquets')
         : { status: 'skipped' as const };
+      void notifyIndexNow(['/products/' + encodeURIComponent(String(bouquet.id)), '/all-products']);
       return res.json({ success: true, connected: true, bouquet: saved, cleanupWarning: cleanup.warning });
     } catch (err: any) { return res.status(500).json({ success: false, error: 'Request failed. Please try again.' }); }
   });
@@ -1358,6 +1360,7 @@ async function startServer() {
       const cleanup = deleted && previous
         ? await cleanupUnreferencedCloudinaryImage(previous.imageUrl, 'jerrys_garden_bouquets')
         : { status: 'skipped' as const };
+      if (deleted) void notifyIndexNow(['/products/' + encodeURIComponent(req.params.id), '/all-products']);
       return res.json({ success: true, connected: true, deleted, cleanupWarning: cleanup.warning });
     } catch (err: any) { return res.status(500).json({ success: false, error: 'Request failed. Please try again.' }); }
   });
@@ -2078,9 +2081,19 @@ async function startServer() {
   } else {
     const distPath = path.join(process.cwd(), 'dist');
     app.use(express.static(distPath));
-    app.get('*', (req, res) => {
-      res.sendFile(path.join(distPath, 'app-shell.html'));
+    app.get('/all-products', (_req, res) => res.sendFile(path.join(distPath, 'catalogue.html')));
+    app.get('/returnpolicy', (_req, res) => res.sendFile(path.join(distPath, 'return-policy.html')));
+    app.get(['/admin/editor', '/owner-login'], (_req, res) => res.sendFile(path.join(distPath, 'app-shell.html')));
+    app.get('/products/:productId', async (req, res) => {
+      try {
+        const db = await getMongoDb();
+        if (!db) return res.status(503).set('Cache-Control', 'no-store').send('Catalogue temporarily unavailable.');
+        const item = await db.collection('products').findOne({ id: req.params.productId }, { projection: { _id: 1 } });
+        if (!item) return res.status(404).sendFile(path.join(distPath, '404.html'));
+        return res.sendFile(path.join(distPath, 'app-shell.html'));
+      } catch { return res.status(503).set('Cache-Control', 'no-store').send('Catalogue temporarily unavailable.'); }
     });
+    app.get('*', (_req, res) => res.status(404).sendFile(path.join(distPath, '404.html')));
   }
 
   startShadowfaxReconciliation(trackingOrders);

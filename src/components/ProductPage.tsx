@@ -1,3 +1,4 @@
+import OptimizedProductImage from './OptimizedProductImage';
 import { productImageAlt } from '../../shared/productSeo';
 import type { DeliveryMode } from '../../shared/deliveryModes';
 import CustomerCopy from './CustomerCopy';
@@ -138,7 +139,7 @@ export default function ProductPage({
             <button type="button" style={{touchAction:"pan-y pinch-zoom"}} onTouchStart={e => { suppressClick.current=false; const t=e.touches[0]; touchStart.current=e.touches.length===1?{x:t.clientX,y:t.clientY}:null; }} onTouchCancel={()=>{touchStart.current=null;}} onTouchEnd={e=>{const start=touchStart.current; touchStart.current=null; if(!start||photos.length<2||!e.changedTouches.length)return; const t=e.changedTouches[0]; const dx=t.clientX-start.x; const dy=t.clientY-start.y; if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.4){suppressClick.current=true;setPhotoIndex(i=>(i+(dx<0?1:photos.length-1))%photos.length);}}} onClick={() => { if(suppressClick.current){suppressClick.current=false;return;} setShowFullImage(v => !v); }}
               className="jb-product-gallery relative flex w-full items-center justify-center overflow-hidden border border-stone-200 bg-[#EEEAE5]"
               aria-label={showFullImage ? 'Fit product photo' : 'Enlarge product photo'}>
-              {photo ? <img src={photo} alt={productImageAlt(product, isBouquet ? chosen?.name : undefined, photoIndex)}
+              {photo ? <OptimizedProductImage src={photo} widthHint={showFullImage ? 1600 : 960} widths={showFullImage ? [800,1200,1600] : [480,800,1200]} sizes={showFullImage ? '100vw' : '(max-width: 1023px) 94vw, 52vw'} fetchPriority="high" decoding="async" alt={productImageAlt(product, isBouquet ? chosen?.name : undefined, photoIndex)}
                 className={`w-full object-contain transition-all duration-300 ${showFullImage ? 'max-h-[80vh]' : 'jb-product-photo aspect-[4/5] max-h-[650px]'}`}/>
                 : <div className="flex aspect-[4/5] w-full items-center justify-center font-serif text-xl text-stone-400"><CustomerCopy id={"productExtra.0"} fallback={"Photograph unavailable"}/></div>}
               <span className="absolute bottom-4 right-4 border border-stone-200 bg-white/90 px-3 py-2 text-[11px] text-stone-800">
@@ -149,7 +150,7 @@ export default function ProductPage({
               {photos.map((url, index) => <button key={index} type="button" aria-label={`View photo ${index + 1}`}
                 aria-pressed={photoIndex === index} onClick={() => { setPhotoIndex(index); setShowFullImage(false); }}
                 className={`border-2 ${photoIndex === index ? 'border-stone-900' : 'border-transparent'}`}>
-                <img src={url} alt="" className="h-14 w-14 object-cover" />
+                <OptimizedProductImage src={url} widthHint={160} loading="lazy" decoding="async" alt="" className="h-14 w-14 object-cover" />
               </button>)}
             </div>}
           </div>
@@ -290,7 +291,7 @@ export default function ProductPage({
                 return <a key={item.id} href={`/products/${encodeURIComponent(item.id)}`} onClick={event => { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return; event.preventDefault(); onSelectProduct(item.id); }}
                   className="group overflow-hidden border border-stone-200 bg-white text-left transition hover:border-stone-400">
                   <div className="aspect-[4/5] overflow-hidden bg-stone-100">
-                    {item.imageUrl && <img src={item.imageUrl} alt={productImageAlt(item)} loading="lazy" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"/>}
+                    {item.imageUrl && <OptimizedProductImage src={item.imageUrl} widthHint={480} widths={[320,480,640]} sizes="(max-width: 639px) 48vw, 25vw" decoding="async" alt={productImageAlt(item)} loading="lazy" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"/>}
                   </div>
                   <div className="p-3 sm:p-4">
                     <p className="text-[10px] text-stone-500">{item.category}</p>

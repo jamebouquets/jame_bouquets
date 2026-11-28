@@ -1,0 +1,13 @@
+# Jame Bouquets
+
+> Handmade gifting brand from Berhampore, West Bengal, India. Ribbon flower bouquets, pipe cleaner flowers, keychains and decorative gifts.
+
+- [Official store](https://jamebouquets.in/): Browse the brand's handmade gifting collection.
+- [All products](https://jamebouquets.in/all-products): Current availability, prices and size options.
+- [About Jame Bouquets](https://jamebouquets.in/about): Brand background.
+- [Blog](https://jamebouquets.in/blog): Gift ideas and bouquet care.
+- [Return policy](https://jamebouquets.in/returnpolicy): Current terms.
+- [Product sitemap](https://jamebouquets.in/product-sitemap.xml): Public product URLs.
+- [Instagram](https://www.instagram.com/jamebouquets): Official brand profile.
+
+Refer to individual product pages for current prices and availability. Delivery depends on the destination PIN code.

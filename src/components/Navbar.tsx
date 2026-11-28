@@ -1,3 +1,4 @@
+import OptimizedProductImage from './OptimizedProductImage';
 import CustomerCopy from './CustomerCopy';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { suggestProducts } from '../services/productSuggestions';
@@ -98,7 +99,7 @@ export default function Navbar({
           <button type="submit" className="text-xs font-semibold text-rose-700">Search</button>
         </form>
         {appSearchFocused&&searchQuery.trim()&&<div className="absolute left-3 right-3 top-full max-h-[50vh] overflow-auto rounded-xl border bg-white shadow-lg">
-          {suggestions.length?suggestions.map(p=><button type="button" key={p.id} onMouseDown={e=>e.preventDefault()} onClick={()=>{setAppSearchFocused(false);selectProduct(p);}} className="flex w-full items-center gap-3 border-b border-stone-100 p-2 text-left text-sm"><img src={p.imageUrl} alt="" className="h-10 w-10 rounded-lg object-cover"/><span>{p.title}</span></button>):<p className="p-3 text-sm text-stone-500">No matching products. Try another search.</p>}
+          {suggestions.length?suggestions.map(p=><button type="button" key={p.id} onMouseDown={e=>e.preventDefault()} onClick={()=>{setAppSearchFocused(false);selectProduct(p);}} className="flex w-full items-center gap-3 border-b border-stone-100 p-2 text-left text-sm"><OptimizedProductImage src={p.imageUrl} widthHint={120} decoding="async" alt="" className="h-10 w-10 rounded-lg object-cover"/><span>{p.title}</span></button>):<p className="p-3 text-sm text-stone-500">No matching products. Try another search.</p>}
         </div>}
       </div>
     </header>
@@ -321,7 +322,7 @@ export default function Navbar({
         </div>
         {searchQuery.trim()&&<><div role="listbox" id="jb-search-results" aria-label="Suggested products" className="mt-2 max-h-[50vh] overflow-y-auto">
           {suggestions.map((p,i)=><button key={p.id} id={'jb-search-option-'+i} role="option" aria-selected={i===activeSuggestion} type="button" onPointerEnter={()=>setActiveSuggestion(i)} onClick={()=>selectProduct(p)} className={'flex w-full items-center gap-3 rounded-md px-2 py-2 text-left '+(i===activeSuggestion?'bg-rose-50':'hover:bg-stone-50')}>
-            {p.imageUrl&&<img src={p.imageUrl} alt="" className="h-12 w-12 shrink-0 rounded object-cover bg-stone-100"/>}
+            {p.imageUrl&&<OptimizedProductImage src={p.imageUrl} widthHint={120} decoding="async" alt="" className="h-12 w-12 shrink-0 rounded object-cover bg-stone-100"/>}
             <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{p.title}</span><span className="block truncate text-xs text-stone-500">{p.category}{!p.inStock?' · Out of stock':''}</span></span><span className="text-xs font-semibold">₹{p.price}</span>
           </button>)}
           {!suggestions.length&&<p role="status" className="px-2 py-3 text-sm text-stone-500">No matching products.</p>}

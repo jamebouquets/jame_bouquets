@@ -13,36 +13,20 @@ function setMeta(attribute: 'name' | 'property', key: string, value: string) {
   if (!element.isConnected) document.head.append(element);
 }
 
-function describeProduct(product: RibbonBouquet, url: string) {
-  const offers = hasProductSizes(product)
-    ? normalizeProductSizes(product).filter(size => size.available).map(size => size.price)
-    : [product.price];
-  const listedOffers = offers.filter(price => Number.isFinite(price) && price > 0);
-  const inStock = product.inStock && product.stockLeft !== 0;
+export function describeProduct(product: RibbonBouquet, url: string, rating?: { average: number; count: number }) {
+  const sizes = hasProductSizes(product) ? normalizeProductSizes(product).filter(size => size.available) : [];
+  const prices = (sizes.length ? sizes.map(size => size.price) : [product.price]).filter(price => Number.isFinite(price) && price > 0);
+  const availability = 'https://schema.org/' + (product.inStock && product.stockLeft !== 0 ? 'InStock' : 'OutOfStock');
+  const seller = { '@type': 'Organization', '@id': siteUrl + '/#organization', name: 'Jame Bouquets' };
+  const offer = (price: number) => ({ '@type': 'Offer', priceCurrency: 'INR', price, url, availability, seller, itemCondition: 'https://schema.org/NewCondition' });
+  const validRating = rating && Number.isInteger(rating.count) && rating.count > 0 && Number.isFinite(rating.average) && rating.average >= 1 && rating.average <= 5;
   return {
-    '@context': 'https://schema.org',
-    '@type': 'Product',
-    name: product.title,
-    description: product.description,
-    image: [...new Set([product.imageUrl, ...normalizeProductSizes(product).filter(size => size.available).flatMap(size => size.images || [])].filter(Boolean))],
-    sku: product.id,
-    brand: { '@type': 'Brand', name: 'Jame Bouquets' },
-    url,
-    offers: listedOffers.length > 1
-      ? {
-          '@type': 'AggregateOffer',
-          priceCurrency: 'INR',
-          lowPrice: Math.min(...listedOffers),
-          highPrice: Math.max(...listedOffers),
-          offerCount: listedOffers.length,
-        }
-      : listedOffers.length === 1 ? {
-          '@type': 'Offer',
-          priceCurrency: 'INR',
-          price: listedOffers[0],
-          url,
-          availability: `https://schema.org/${inStock ? 'InStock' : 'OutOfStock'}`,
-        } : undefined,
+    '@context': 'https://schema.org', '@type': 'Product',
+    name: product.title, description: product.description, sku: product.id, category: product.category,
+    image: [...new Set([product.imageUrl, ...sizes.flatMap(size => size.images || [])].filter(Boolean))],
+    brand: { '@type': 'Brand', name: 'Jame Bouquets' }, url,
+    ...(validRating ? { aggregateRating: { '@type': 'AggregateRating', ratingValue: rating.average, reviewCount: rating.count, bestRating: 5, worstRating: 1 } } : {}),
+    offers: prices.length > 1 ? { '@type': 'AggregateOffer', priceCurrency: 'INR', lowPrice: Math.min(...prices), highPrice: Math.max(...prices), offerCount: prices.length, availability, offers: prices.map(offer) } : prices.length === 1 ? offer(prices[0]) : undefined,
   };
 }
 
@@ -54,6 +38,7 @@ export function updateStorefrontSeo(options: {
   privatePage: boolean;
   logoUrl?: string;
   missingProduct?: boolean;
+  reviewSummary?: { average: number; count: number };
 }) {
   const { home, allProducts, productId, product, privatePage, missingProduct } = options;
   const brandData = document.getElementById('storefront-brand-data');
@@ -114,6 +99,6 @@ export function updateStorefrontSeo(options: {
   const script = data ?? document.createElement('script');
   script.id = 'storefront-product-data';
   script.setAttribute('type', 'application/ld+json');
-  script.textContent = JSON.stringify(describeProduct(product, pageUrl));
+  script.textContent = JSON.stringify(describeProduct(product, pageUrl, options.reviewSummary));
   if (!script.isConnected) document.head.append(script);
 }

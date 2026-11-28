@@ -1,3 +1,4 @@
+import { notifyIndexNow } from './indexNow';
 import type { Express, RequestHandler } from 'express';
 import { DEFAULT_ABOUT, readAboutContent, type AboutContent } from '../shared/about';
 import { getMongoDb } from './mongodb';
@@ -49,6 +50,7 @@ export function registerAboutRoutes(app: Express, requireOwner: RequestHandler, 
     catch (error) { return res.status(400).json({ error: (error as Error).message }); }
     try {
       await (await collection()).updateOne({ _id: 'about' }, { $set: { content, updatedAt: new Date().toISOString() } }, { upsert: true });
+      void notifyIndexNow(['/about']);
       return res.json({ content });
     } catch { return res.status(503).json({ error: 'Could not save the About Us page. Please retry.' }); }
   });

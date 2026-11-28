@@ -1,3 +1,4 @@
+import { notifyIndexNow } from './indexNow';
 import type { Express, RequestHandler } from 'express';
 import { blogSlug, readBlogBanner, readBlogFields, validBlogSlug, type BlogBanner, type BlogPost } from '../shared/blog';
 import { getMongoDb } from './mongodb';
@@ -290,6 +291,7 @@ ${posts.map(post => `<url><loc>${origin}${postPath(post.slug)}</loc><lastmod>${p
       const post: BlogPost = { ...fields, slug, updatedAt, publishedAt: input.publish ? existing?.publishedAt ?? updatedAt : null };
       if (editing) await collection.updateOne({ _id: slug }, { $set: post }, { upsert: Boolean(starter) });
       else await collection.insertOne({ _id: slug, ...post });
+      if (post.publishedAt || existing?.publishedAt) void notifyIndexNow(['/blog', postPath(slug)]);
       res.json({ post });
     } catch (error) {
       if ((error as { code?: number }).code === 11000) {

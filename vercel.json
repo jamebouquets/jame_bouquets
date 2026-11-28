@@ -37,12 +37,12 @@
       "destination": "/app-shell.html"
     },
     {
-      "source": "/",
-      "destination": "/index.html"
+      "source": "/owner-login",
+      "destination": "/app-shell.html"
     },
     {
-      "source": "/:path*",
-      "destination": "/app-shell.html"
+      "source": "/",
+      "destination": "/index.html"
     }
   ],
   "headers": [
@@ -75,6 +75,17 @@
     }
   ],
   "redirects": [
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.jamebouquets.in"
+        }
+      ],
+      "destination": "https://jamebouquets.in/:path*",
+      "permanent": true
+    },
     {
       "source": "/about.html",
       "destination": "/about",

@@ -1,3 +1,4 @@
+import OptimizedProductImage from './OptimizedProductImage';
 import { productImageAlt } from '../../shared/productSeo';
 import { validParcel, chargeableGrams } from '../../shared/parcelShipping';
 import { useEffect, useState } from 'react';
@@ -65,8 +66,8 @@ export default function BouquetCard({
       <div
         className="jb-card-image relative aspect-square sm:aspect-[4/5] overflow-hidden bg-stone-100 cursor-pointer"
       >
-        <img
-          src={bouquet.imageUrl}
+        <OptimizedProductImage
+          src={bouquet.imageUrl} widthHint={640} widths={[320,480,640,960]} sizes="(max-width: 639px) 48vw, (max-width: 1023px) 45vw, 25vw" decoding="async"
           alt={productImageAlt(bouquet, size ? startingOption?.name : undefined)}
           referrerPolicy="no-referrer"
           className="jb-card-photo w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"

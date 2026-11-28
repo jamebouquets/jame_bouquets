@@ -1,3 +1,4 @@
+import OptimizedProductImage from './components/OptimizedProductImage';
 import giftGuides from '../shared/giftGuides.json';
 import { updateStorefrontSeo } from './services/storefrontSeo';
 import { DELIVERY_ADDRESS_FIELDS, DELIVERY_ADDRESS_LIMIT, normalizeDeliveryAddressBook, type SavedDeliveryAddress } from '../shared/deliveryAddress';
@@ -85,29 +86,20 @@ export default function App() {
   // Core App State
   const [bouquets, setBouquets] = useState<RibbonBouquet[]>([]);
   const [catalogStatus, setCatalogStatus] = useState<'loading' | 'ready' | 'offline'>('loading');
-  // Reveal only after the catalogue request completes and the first product images are ready.
+  // Reveal after catalogue data renders, not after downloading large original photos.
   useEffect(() => {
     if (catalogStatus === 'loading') return;
     let cancelled = false;
-    const reveal = async () => {
-      if (catalogStatus === 'ready') {
-        await Promise.all(bouquets.slice(0, 4).map(product => new Promise<void>(resolve => {
-          if (!product.imageUrl) return resolve();
-          const image = new Image();
-          image.onload = () => resolve();
-          image.onerror = () => resolve();
-          image.src = product.imageUrl;
-          if (image.complete) resolve();
-        })));
-      }
-      if (cancelled) return;
-      requestAnimationFrame(() => requestAnimationFrame(() => {
-        if (!cancelled) document.getElementById('jb-boot-splash')?.remove();
-      }));
-    };
-    void reveal();
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (!cancelled) document.getElementById('jb-boot-splash')?.remove();
+    }));
     return () => { cancelled = true; };
-  }, [catalogStatus, bouquets]);
+  }, [catalogStatus]);
+  // A cold backend must not cover the storefront indefinitely.
+  useEffect(() => {
+    const timer = window.setTimeout(() => document.getElementById('jb-boot-splash')?.remove(), 4500);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const [siteContent, setSiteContent] = useState<SiteContent>(DEFAULT_SITE_CONTENT);
   const [ownerChecked, setOwnerChecked] = useState(false);
@@ -339,8 +331,9 @@ export default function App() {
       privatePage: editorRoute || isOwnerView || window.location.pathname === '/owner-login' || new URLSearchParams(window.location.search).has('owner'),
       missingProduct: Boolean(productId && catalogStatus === 'ready' && !bouquets.some(product => product.id === productId)),
       logoUrl: storeSettings.logoUrl,
+      reviewSummary: productId ? reviewSummaries[productId] : undefined,
     });
-  }, [siteContent.seo, editorRoute, productId, bouquets, allProducts, studioPreview, isOwnerView, catalogStatus, storeSettings.logoUrl]);
+  }, [siteContent.seo, editorRoute, productId, bouquets, allProducts, studioPreview, isOwnerView, catalogStatus, storeSettings.logoUrl, reviewSummaries]);
 
   // Keep the order queue current while the admin is viewing the dashboard.
   useEffect(() => {
@@ -591,7 +584,7 @@ export default function App() {
     <div className="flex items-center justify-between mb-3"><h2 className="text-sm font-semibold text-stone-900">Shop by category</h2><button className="text-xs font-semibold text-rose-700" onClick={()=>navigateCatalogue()}>View all</button></div>
     <div className="flex gap-3 overflow-x-auto pb-1">
       {appCategories.map(({id,label,Icon,test})=>{const picture=catalogStatus==='ready'?bouquets.find(p=>test(p.category)&&p.imageUrl)?.imageUrl:undefined;return <button key={id} type="button" aria-pressed={allProducts&&selectedCategory===id} onClick={()=>navigateCatalogue(id)} className="flex w-[76px] shrink-0 flex-col items-center gap-1.5 text-center">
-        <span className={`flex h-14 w-14 items-center justify-center overflow-hidden rounded-full border ${allProducts&&selectedCategory===id?'border-rose-600 ring-2 ring-rose-200':'border-stone-200'} bg-rose-50 text-rose-700`}>{picture?<img src={picture} alt="" className="h-full w-full object-cover" loading="lazy" onError={e=>{e.currentTarget.style.display='none';}}/>:<Icon size={23}/>}</span>
+        <span className={`flex h-14 w-14 items-center justify-center overflow-hidden rounded-full border ${allProducts&&selectedCategory===id?'border-rose-600 ring-2 ring-rose-200':'border-stone-200'} bg-rose-50 text-rose-700`}>{picture?<OptimizedProductImage src={picture} widthHint={160} decoding="async" alt="" className="h-full w-full object-cover" loading="lazy" onError={e=>{e.currentTarget.style.display='none';}}/>:<Icon size={23}/>}</span>
         <span className="text-[11px] font-medium leading-tight text-stone-700">{label}</span>
       </button>})}
     </div>

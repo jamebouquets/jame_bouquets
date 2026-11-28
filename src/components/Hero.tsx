@@ -1,3 +1,4 @@
+import OptimizedProductImage from './OptimizedProductImage';
 import { ArrowRight, BadgePercent, Gift } from 'lucide-react';
 import type { RibbonBouquet } from '../types';
 import { DEFAULT_SITE_CONTENT } from '../../shared/siteEditor';
@@ -78,7 +79,7 @@ export default function Hero({
             className="jb-featured-panel group relative block w-full max-w-md justify-self-center text-left lg:justify-self-end"
             aria-label={`View featured product: ${featuredProduct.title}`}>
             <div className="jb-featured-photo relative aspect-[4/5] overflow-hidden bg-[#E9E0D9] shadow-[0_18px_56px_rgba(64,45,41,0.10)]">
-              <img src={featuredProduct.imageUrl} alt={featuredProduct.title}
+              <OptimizedProductImage src={featuredProduct.imageUrl} widthHint={960} widths={[480,800,960]} sizes="(max-width: 767px) 90vw, 448px" fetchPriority="high" decoding="async" alt={featuredProduct.title}
                 className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.04]" loading="eager"/>
               <span className="absolute left-5 top-5 bg-[#FCFAF7]/95 px-3 py-2 text-[10px] uppercase tracking-[0.2em] text-stone-800">Featured piece</span>
             </div>
