@@ -1582,3 +1582,14 @@
 /* Android app header stays light even when the website uses a dark seasonal navbar. */
 .site-shell[data-site-theme] .jb-android-header #cart-btn { color: #292524 !important; background-color: #f5f5f4 !important; }
 .site-shell[data-site-theme] .jb-android-header #cart-btn img { filter: brightness(0) saturate(100%); opacity: .82; }
+
+/* Default storefront type follows the blog while studio text slots retain their selected fonts. */
+.site-shell {
+  --font-serif: var(--font-sans);
+}
+.site-shell h1, .site-shell h2, .site-shell h3 {
+  font-weight: 500;
+}
+.site-shell :is(.font-bold, .font-extrabold, .font-black) {
+  font-weight: 600;
+}

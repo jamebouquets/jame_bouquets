@@ -48,3 +48,21 @@ export function readBlogFields(input: Record<string, unknown>, publish: boolean)
   }
   return fields;
 }
+
+export interface BlogBanner {
+  imageUrl: string;
+  alt: string;
+}
+
+export function readBlogBanner(input: unknown): BlogBanner {
+  const { imageUrl, alt } = (input ?? {}) as Partial<BlogBanner>;
+  if (typeof imageUrl !== 'string' || imageUrl.length > 2048 || typeof alt !== 'string' || alt.length > 180) {
+    throw new Error('Enter a valid banner and an image description of up to 180 characters.');
+  }
+  if (!imageUrl) return { imageUrl: '', alt: '' };
+  if (!/^https:\/\//i.test(imageUrl) || !alt.trim()) {
+    throw new Error('The banner needs an HTTPS image and an image description.');
+  }
+  try { new URL(imageUrl); } catch { throw new Error('The banner image URL is invalid.'); }
+  return { imageUrl, alt: alt.trim() };
+}

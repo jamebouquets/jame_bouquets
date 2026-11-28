@@ -1,5 +1,5 @@
 import type { Express, RequestHandler } from 'express';
-import { blogSlug, readBlogFields, validBlogSlug, type BlogPost } from '../shared/blog';
+import { blogSlug, readBlogBanner, readBlogFields, validBlogSlug, type BlogBanner, type BlogPost } from '../shared/blog';
 import { getMongoDb } from './mongodb';
 
 const origin = 'https://jamebouquets.in';
@@ -58,7 +58,7 @@ const dateLabel = (value: string) => new Date(value).toLocaleDateString('en-IN',
 });
 const postPath = (slug: string) => '/blog/' + slug;
 
-function page(title: string, description: string, pathname: string, content: string, post?: BlogPost) {
+function page(title: string, description: string, pathname: string, content: string, post?: BlogPost, query = '') {
   const canonical = origin + pathname;
   const fullTitle = title + ' | Jame Bouquets';
   const metadata = post?.publishedAt ? {
@@ -74,25 +74,57 @@ function page(title: string, description: string, pathname: string, content: str
 <meta property="og:type" content="${post ? 'article' : 'website'}"><meta property="og:title" content="${escapeHtml(fullTitle)}">
 <meta property="og:description" content="${escapeHtml(description)}"><meta property="og:url" content="${canonical}">
 <meta property="og:image" content="${escapeHtml(post?.coverUrl || origin + '/social-preview.svg')}">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+${query ? '<meta name="robots" content="noindex,follow">' : ''}
 <meta name="twitter:card" content="${post?.coverUrl ? 'summary_large_image' : 'summary'}">
 ${metadata ? `<script type="application/ld+json">${JSON.stringify(metadata).replace(/</g, '\\u003c')}</script>` : ''}
 <style>
-*{box-sizing:border-box}body{margin:0;background:#fffaf6;color:#441124;font:1rem/1.7 system-ui,sans-serif}
-.wrap{width:min(68rem,100% - 2.5rem);margin-inline:auto}header,footer{border-block-end:1px solid #ead6dd}
-header nav,footer nav{display:flex;flex-wrap:wrap;align-items:center;gap:1rem 1.75rem;padding-block:1.1rem}
-header nav a:first-child{font:700 1.2rem Georgia,serif;margin-inline-end:auto}a{color:inherit;text-underline-offset:4px}
-a:hover{text-decoration-thickness:2px}main{min-height:62vh;padding-block:clamp(2rem,7vw,5rem)}
-h1,h2{font-family:Georgia,serif;line-height:1.14;margin:0}h1{font-size:clamp(2.4rem,7vw,4.5rem);max-width:19ch}
-h2{font-size:1.65rem}p{margin:.8rem 0}.intro{max-width:56ch;color:#674351}time{font-size:.8rem;color:#674351}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr));gap:1.2rem;margin-block-start:2rem;padding:0;list-style:none}
-.card{border:1px solid #ead6dd;background:white}.card img,.cover{display:block;width:100%;object-fit:cover}.card img{aspect-ratio:16/9}
-.card-copy{padding:1.4rem}article{max-width:44rem;margin-inline:auto}.cover{max-height:33rem;margin-block:1.7rem}
-.article-body{margin-block-start:2rem}.article-body h2{margin-block-start:1.7em}.shop{display:inline-block;background:#59182f;color:white;padding:.7rem 1.15rem;margin-block-start:1rem}
-footer{border-block-start:1px solid #ead6dd;background:#441124;color:#fffaf6}
+*{box-sizing:border-box}body{margin:0;background:#fff;color:#282126;font:400 .9375rem/1.65 "Plus Jakarta Sans",Arial,sans-serif}
+.wrap{width:min(80rem,100% - 2rem);margin-inline:auto}
+header{border-bottom:1px solid #eee8eb;background:white}
+header nav{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:clamp(.75rem,3vw,2.5rem);padding-block:.8rem}
+a{color:inherit;text-decoration:none}a:hover{color:#84314b}a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #84314b;outline-offset:3px}
+.brand,.store{display:inline-flex;align-items:center;gap:.45rem;font-weight:500;white-space:nowrap}.brand img{width:32px;height:32px;object-fit:contain}
+.store svg,.search svg{width:18px;height:18px;flex:none}
+.search{display:flex;min-width:0;border:1px solid #e4dce0;background:#faf8f9}
+.search input{min-width:0;width:100%;border:0;background:transparent;padding:.55rem .75rem;color:inherit;font:inherit}
+.search button{display:grid;place-items:center;border:0;background:transparent;color:#64273b;padding:0 .75rem;cursor:pointer}
+main{padding-block:1.15rem 2rem}
+h1,h2,h3{font:500 1rem/1.3 "Plus Jakarta Sans",Arial,sans-serif;margin:0;overflow-wrap:anywhere}
+h1{font-size:clamp(1.75rem,4vw,2.8rem);letter-spacing:-.035em}
+h2{font-size:1.25rem}p{margin:.65rem 0}.intro{color:#63575e}time{font-size:.75rem;color:#695d65}
+.banner{background:#f5edf0;min-height:clamp(8rem,18vw,14rem);display:grid;align-content:center;padding:1rem clamp(1rem,4vw,3.2rem);margin-bottom:1.1rem}
+.banner-photo{padding:0;min-height:0}.banner img{display:block;width:100%;height:auto;aspect-ratio:4/1;object-fit:contain;background:#f5edf0}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.85rem;margin:.75rem 0 0;padding:0;list-style:none}
+.card{border:1px solid #eee8eb;background:#fdfbfc;min-width:0}.card>a{display:block;height:100%}
+.card img,.card-placeholder,.cover,.related img{display:block;width:100%;object-fit:cover}
+.card img,.card-placeholder{aspect-ratio:16/9}.card-placeholder{background:#f1e6eb}
+.card-copy{padding:.7rem .8rem}.card-copy h2{font-size:1rem;margin:.2rem 0}.card-copy p{font-size:.82rem;line-height:1.5;margin:.35rem 0 0;color:#63575e;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.article-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(13rem,17rem);gap:clamp(1.25rem,4vw,3.5rem);align-items:start}
+article{max-width:52rem;min-width:0}.back{font-size:.82rem;color:#752e47}.cover{max-height:34rem;margin-block:1.1rem}
+.article-body{margin-block-start:1.25rem}.article-body h2{margin-block-start:1.5em}.article-body p{overflow-wrap:anywhere}
+.related{border-left:1px solid #eee8eb;padding-left:1rem}.related ul{list-style:none;padding:0;margin:.6rem 0}
+.related a{display:flex;align-items:center;gap:.6rem;padding:.65rem 0;border-bottom:1px solid #eee8eb;line-height:1.4}
+.related img{width:68px;aspect-ratio:16/10;flex:none}.shop{display:inline-block;background:#64273b;color:white;padding:.6rem .85rem;margin-block-start:.6rem}.shop:hover{color:white;background:#84314b}
+@media(max-width:720px){
+  header nav{grid-template-columns:1fr auto;gap:.55rem}
+  .search{grid-column:1/-1;grid-row:2}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem}
+  .card-copy{padding:.55rem}.card-copy h2{font-size:.88rem}
+  .article-layout{grid-template-columns:1fr}.related{border:0;border-top:1px solid #eee8eb;padding:1rem 0 0}
+}
 </style></head><body>
-<header><nav class="wrap" aria-label="Main navigation"><a href="/">Jame Bouquets</a><a href="/blog">Blog</a><a href="/all-products">Shop</a></nav></header>
+<header><nav class="wrap" aria-label="Main navigation">
+<a class="brand" href="/blog" aria-label="Jame Bouquets blog"><img src="/favicon.png" alt="">Jame Bouquets</a>
+<form class="search" role="search" action="/blog" method="get">
+<input name="q" type="search" maxlength="100" placeholder="Search articles" aria-label="Search articles" value="${escapeHtml(query)}">
+<button type="submit" aria-label="Search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 4.5 4.5"/></svg></button>
+</form>
+<a class="store" href="/all-products"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 10v10h16V10M3 10l2-6h14l2 6M3 10c0 3 4.5 3 4.5 0 0 3 4.5 3 4.5 0 0 3 4.5 3 4.5 0 0 3 4.5 3 4.5 0M10 20v-5h4v5"/></svg>Shop Bouquets</a>
+</nav></header>
 <main class="wrap">${content}</main>
-<footer><nav class="wrap" aria-label="Footer"><a href="/">Home</a><a href="/all-products">Shop handmade gifts</a><a href="/blog">Blog</a><a href="/returnpolicy">Return policy</a></nav></footer>
 </body></html>`;
 }
 
@@ -100,6 +132,17 @@ async function blogCollection() {
   const db = await getMongoDb();
   if (!db) throw new Error('Blog database is temporarily unavailable.');
   return db.collection<BlogPost & { _id: string }>('blog_posts');
+}
+
+async function bannerCollection() {
+  const db = await getMongoDb();
+  if (!db) throw new Error('Blog database is temporarily unavailable.');
+  return db.collection<BlogBanner & { _id: string }>('blog_settings');
+}
+
+async function getBanner(): Promise<BlogBanner> {
+  return await (await bannerCollection()).findOne({ _id: 'banner' }, { projection: { _id: 0 } })
+    ?? { imageUrl: '', alt: '' };
 }
 
 async function listPosts(publishedOnly: boolean) {
@@ -115,15 +158,23 @@ const image = (post: BlogPost, className = '') => post.coverUrl
 const message = (title: string) => `<h1>${title}</h1><p><a href="/blog">Back to the blog</a></p>`;
 
 export function registerBlogRoutes(app: Express, requireOwner: RequestHandler, requireClientHeader: RequestHandler) {
-  app.get('/blog', async (_req, res) => {
+  app.get('/blog', async (req, res) => {
+    const query = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 100) : '';
     try {
-      const posts = await listPosts(true);
-      const cards = posts.map(post => `<li class="card">${image(post)}<div class="card-copy">
+      const [posts, banner] = await Promise.all([listPosts(true), getBanner()]);
+      const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+      const cards = posts.filter(post => {
+        const text = [post.title, post.description, post.body].join(' ').toLowerCase();
+        return terms.every(term => text.includes(term));
+      }).map(post => `<li class="card"><a href="${postPath(post.slug)}">${image(post) || '<div class="card-placeholder" aria-hidden="true"></div>'}<div class="card-copy">
         <time datetime="${post.publishedAt}">${dateLabel(post.publishedAt!)}</time>
-        <h2><a href="${postPath(post.slug)}">${escapeHtml(post.title)}</a></h2>
-        <p>${escapeHtml(post.description)}</p></div></li>`).join('');
-      res.send(page('Blog', intro, '/blog', `<h1>Jame Bouquets Blog</h1><p class="intro">${intro}</p>
-        ${cards ? `<ul class="grid">${cards}</ul>` : '<p>New articles coming soon.</p>'}`));
+        <h2>${escapeHtml(post.title)}</h2>
+        <p>${escapeHtml(post.description)}</p></div></a></li>`).join('');
+      const hero = banner.imageUrl
+        ? `<div class="banner banner-photo"><img src="${escapeHtml(banner.imageUrl)}" alt="${escapeHtml(banner.alt)}"></div><h1>Jame Bouquets Blog</h1>`
+        : `<section class="banner"><h1>Jame Bouquets Blog</h1><p class="intro">${intro}</p></section>`;
+      res.send(page('Blog', intro, '/blog', `${query ? `<h1>Search results</h1><p>Articles matching “${escapeHtml(query)}”</p>` : hero}
+        ${cards ? `<ul class="grid">${cards}</ul>` : query ? '<p>No articles found. <a class="back" href="/blog">See all articles</a></p>' : '<p>New articles coming soon.</p>'}`, undefined, query));
     } catch {
       res.status(503).send(page('Blog', intro, '/blog', message('The blog is temporarily unavailable')));
     }
@@ -142,12 +193,15 @@ export function registerBlogRoutes(app: Express, requireOwner: RequestHandler, r
         res.status(404).send(page('Article unavailable', intro, '/blog', message('Article unavailable')));
         return;
       }
-      res.send(page(post.title, post.description, postPath(slug), `<article>
-        <p><a href="/blog">All articles</a></p><h1>${escapeHtml(post.title)}</h1>
+      const related = (await listPosts(true)).filter(item => item.slug !== slug).slice(0, 4);
+      const sidebar = related.length ? `<aside class="related" aria-labelledby="related-title"><h2 id="related-title">More articles</h2>
+        <ul>${related.map(item => `<li><a href="${postPath(item.slug)}">${image(item)}<span>${escapeHtml(item.title)}</span></a></li>`).join('')}</ul></aside>` : '';
+      res.send(page(post.title, post.description, postPath(slug), `<div class="article-layout"><article>
+        <p><a class="back" href="/blog">All articles</a></p><h1>${escapeHtml(post.title)}</h1>
         <p><time datetime="${post.publishedAt}">${dateLabel(post.publishedAt)}</time></p>
         ${image(post, 'cover')}<div class="article-body">${renderBlogBody(post.body)}</div>
         <a class="shop" href="${escapeHtml(post.productPath || '/all-products')}">${post.productPath ? 'View the featured product' : 'Browse handmade gifts'}</a>
-        </article>`, post));
+        </article>${sidebar}</div>`, post));
     } catch {
       res.status(503).send(page('Blog', intro, '/blog', message('The blog is temporarily unavailable')));
     }
@@ -164,6 +218,21 @@ ${posts.map(post => `<url><loc>${origin}${postPath(post.slug)}</loc><lastmod>${p
     } catch {
       res.sendStatus(503);
     }
+  });
+
+  app.get('/api/admin/blog/banner', requireOwner, async (_req, res) => {
+    try { res.json({ banner: await getBanner() }); }
+    catch { res.status(503).json({ error: 'Could not load the banner.' }); }
+  });
+
+  app.put('/api/admin/blog/banner', requireOwner, requireClientHeader, async (req, res) => {
+    let banner;
+    try { banner = readBlogBanner(req.body); }
+    catch (error) { res.status(400).json({ error: (error as Error).message }); return; }
+    try {
+      await (await bannerCollection()).updateOne({ _id: 'banner' }, { $set: banner }, { upsert: true });
+      res.json({ banner });
+    } catch { res.status(503).json({ error: 'Could not save the banner.' }); }
   });
 
   app.get('/api/admin/blog', requireOwner, async (_req, res) => {

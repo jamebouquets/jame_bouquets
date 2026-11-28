@@ -1,4 +1,4 @@
-import type { BlogFields, BlogPost } from '../../shared/blog';
+import type { BlogBanner, BlogFields, BlogPost } from '../../shared/blog';
 import type { SavedDeliveryAddress } from '../../shared/deliveryAddress';
 import { RibbonBouquet, Order, StoreSettings, UserAccount, OrderStatus, Coupon } from '../types';
 
@@ -489,4 +489,16 @@ export async function apiSaveBlogPost(fields: BlogFields, publish: boolean, slug
     ...authOptions, method: 'PUT', headers: jsonHeaders, body: JSON.stringify({ ...fields, publish, slug }),
   });
   return (await parseResponse<{ post: BlogPost }>(res)).post;
+}
+
+export async function apiGetBlogBanner() {
+  const res = await fetch(`${API_URL}/api/admin/blog/banner`, authOptions);
+  return (await parseResponse<{ banner: BlogBanner }>(res)).banner;
+}
+
+export async function apiSaveBlogBanner(banner: BlogBanner) {
+  const res = await fetch(`${API_URL}/api/admin/blog/banner`, {
+    ...authOptions, method: 'PUT', headers: jsonHeaders, body: JSON.stringify(banner),
+  });
+  return (await parseResponse<{ banner: BlogBanner }>(res)).banner;
 }

@@ -1,3 +1,4 @@
+import BlogBannerEditor from "./BlogBannerEditor";
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { blogSlug, emptyBlogFields, type BlogFields, type BlogPost } from '../../shared/blog';
 import { apiListBlogPosts, apiSaveBlogPost } from '../services/api';
@@ -69,6 +70,7 @@ export default function BlogEditor() {
       <div><h2 className="text-lg font-semibold">Blog</h2><a className="text-sm text-rose-800 underline" href="/blog">View public blog</a></div>
       <button type="button" className={buttonClass} disabled={busy} onClick={() => open()}>New post</button>
     </div>
+    <BlogBannerEditor/>
     <div className="grid gap-5 lg:grid-cols-[minmax(12rem,1fr)_minmax(0,2fr)]">
       <div className="space-y-2">
         {loading && <p role="status" className="text-sm text-stone-500">Loading posts…</p>}
