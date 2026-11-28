@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { productSearchTitle, productSearchDescription, sanitizeProductSeo, productImageAlt, productBreadcrumbs } from '../shared/productSeo';
 test('product SEO defaults preserve original name and add brand', () => {
  const product = { title: 'Paradise Red Bouquet', category: 'Ribbon Bouquets', description: 'Red handmade ribbon flowers.' };
- assert.match(productSearchTitle(product), /^Paradise Red Bouquet/);
+ assert.equal(productSearchTitle(product), 'Paradise Red Ribbon Flower Bouquet | Jame Bouquets');
+ assert.equal(productSearchTitle({title:'Cherry Keychain',category:'Pipecleaner Keychains'}), 'Cherry Pipe Cleaner Keychain | Jame Bouquets');
  assert.match(productSearchTitle(product), /Ribbon Flower/);
  assert.match(productSearchTitle(product), /\| Jame Bouquets$/);
  assert.equal(productSearchDescription(product), product.description);

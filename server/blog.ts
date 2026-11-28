@@ -159,6 +159,25 @@ async function listPosts(publishedOnly: boolean) {
 
 const image = (post: BlogPost, className = '') => post.coverUrl
   ? `<img class="${className}" src="${escapeHtml(post.coverUrl)}" alt="${escapeHtml(post.coverAlt)}">` : '';
+// Use current public catalogue records rather than hard-coded or stale product IDs.
+async function relatedProducts(post: BlogPost): Promise<string> {
+  try {
+    const db = await getMongoDb();
+    if (!db) return '';
+    const records = await db.collection('products').find({ inStock: { $ne: false }, stockLeft: { $ne: 0 } },
+      { projection: { _id: 0, id: 1, title: 1, category: 1 } }).limit(100).toArray();
+    const text = (post.title + ' ' + post.description).toLowerCase();
+    const score = (product: typeof records[number]) => {
+      const category = String(product.category || '').toLowerCase();
+      return (category.includes('bouquet') ? 2 : 0) + (text.includes('ribbon') && category.includes('ribbon') ? 3 : 0)
+        + (text.includes('keychain') && category.includes('keychain') ? 3 : 0);
+    };
+    const links = records.filter(product => typeof product.id === 'string' && product.id && typeof product.title === 'string' && product.title)
+      .sort((a, b) => score(b) - score(a)).slice(0, 3)
+      .map(product => '<li><a class="back" href="/products/' + escapeHtml(encodeURIComponent(product.id)) + '">' + escapeHtml(product.title) + '</a></li>');
+    return links.length ? '<section aria-label="Gifts from our collection"><h2>Explore our handmade gifts</h2><ul>' + links.join('') + '</ul></section>' : '';
+  } catch { return ''; }
+}
 const message = (title: string) => `<h1>${title}</h1><p><a href="/blog">Back to the blog</a></p>`;
 
 export function registerBlogRoutes(app: Express, requireOwner: RequestHandler, requireClientHeader: RequestHandler) {
@@ -198,6 +217,7 @@ export function registerBlogRoutes(app: Express, requireOwner: RequestHandler, r
         return;
       }
       const related = (await listPosts(true)).filter(item => item.slug !== slug).slice(0, 4);
+      const productLinks = await relatedProducts(post);
       const sidebar = related.length ? `<aside class="related" aria-labelledby="related-title"><h2 id="related-title">More articles</h2>
         <ul>${related.map(item => `<li><a href="${postPath(item.slug)}">${image(item)}<span>${escapeHtml(item.title)}</span></a></li>`).join('')}</ul></aside>` : '';
       res.send(page(post.title, post.description, postPath(slug), `<div class="article-layout"><article>
@@ -205,7 +225,7 @@ export function registerBlogRoutes(app: Express, requireOwner: RequestHandler, r
         <p><time datetime="${post.publishedAt}">${dateLabel(post.publishedAt)}</time></p>
         ${image(post, 'cover')}<div class="article-body">${renderBlogBody(post.body)}</div>
         <a class="shop" href="${escapeHtml(post.productPath || '/all-products')}">${post.productPath ? 'View the featured product' : 'Browse handmade gifts'}</a>
-        <p><a class="back" href="/about">About Jame Bouquets</a></p>
+        ${productLinks}<p><a class="back" href="/about">About Jame Bouquets</a></p>
         </article>${sidebar}</div>`, post));
     } catch {
       res.status(503).send(page('Blog', intro, '/blog', message('The blog is temporarily unavailable')));

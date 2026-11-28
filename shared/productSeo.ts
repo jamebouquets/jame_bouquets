@@ -21,10 +21,15 @@ export function productSearchTitle(product: ProductSeoInput): string {
   const custom = sanitizeProductSeo(product).seoTitle;
   const name = cleanSeoText(product.title, 140) || 'Handmade gift';
   const kind = productKind(product.category);
-  const words = kind.toLowerCase().split(' ');
+  const words = kind.split(' ');
   const nameWords = name.toLowerCase().split(/\W+/);
-  const extra = kind ? words.filter(word => !nameWords.includes(word)).join(' ') : '';
-  const descriptive = custom || (extra ? name + ' ' + extra.replace(/\b\w/g, c => c.toUpperCase()) : name);
+  const noun = words[words.length - 1] || '';
+  const hasNoun = noun && new RegExp('\\b' + noun + 's?$', 'i').test(name);
+  const extra = words.filter(word => word && !nameWords.includes(word.toLowerCase()) && (!hasNoun || !['Handmade', noun].includes(word)));
+  const automatic = !kind || !extra.length ? name : hasNoun
+    ? name.replace(new RegExp('\\b' + noun + 's?$', 'i'), match => [...extra, match].join(' '))
+    : [name, ...extra].join(' ');
+  const descriptive = custom || automatic;
   const suffix = ' | Jame Bouquets';
   const withoutBrand = descriptive.replace(/\s*\|\s*Jame Bouquets\s*$/i, '');
   return cleanSeoText(withoutBrand, 80 - suffix.length) + suffix;
