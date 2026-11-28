@@ -570,15 +570,13 @@ export async function mongoGetOrdersForCustomer(email: string) {
   return await database.collection('orders').find({ customerEmail: String(email).trim().toLowerCase() }).sort({ createdAt: -1 }).toArray();
 }
 
-export async function mongoFindOrderForCustomer(orderNumber: string, customerEmail?: string) {
+export async function mongoFindOrderForCustomer(orderNumber: string, customerEmail: string) {
   const database = await getMongoDb();
   if (!database) return null;
-  const filter: any = { orderNumber: orderNumber.toUpperCase() };
-  if (customerEmail) filter.customerEmail = customerEmail.toLowerCase();
-  const order = await database.collection('orders').findOne(filter);
-  if (!order) return null;
-  // Guest tracking is intentionally limited to order number; it does not expose the whole order unless the exact order number is known.
-  return order;
+  return database.collection('orders').findOne({
+    orderNumber: orderNumber.toUpperCase(),
+    customerEmail: customerEmail.toLowerCase(),
+  });
 }
 
 export async function mongoCreateOrder(

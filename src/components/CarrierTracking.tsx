@@ -1,14 +1,43 @@
 import type { Order } from '../types';
-export default function CarrierTracking({order}:{order:Order}) {
-  const shipment=order.courierShipment;
-  if(shipment?.provider!=='shadowfax'||!shipment.waybill)return null;
-  const history=shipment.trackingHistory||[];
-  const eta=shipment.promisedDeliveryDate?.slice(0,10);
-  return <section className="rounded-2xl border border-stone-200 bg-stone-50 p-4 space-y-2" aria-label="Courier tracking">
-    <p className="text-[11px] font-bold uppercase tracking-wider text-stone-500">Shadowfax delivery tracking</p>
-    <p className="text-base font-semibold text-stone-900">{shipment.trackingStatus||'Awaiting courier tracking update'}</p>
-    <p className="text-xs text-stone-600">AWB: <span className="font-mono">{shipment.waybill}</span></p>
-    {eta&&order.status!=='Delivered'&&order.status!=='Cancelled'&&<p className="text-xs text-stone-600">Courier estimated delivery: {eta}</p>}
-    {history.length>0&&<ol className="space-y-2 border-l border-stone-300 pl-4 mt-3">{[...history].reverse().map(e=><li key={e.at+'-'+e.code} className="text-xs"><p className="font-medium text-stone-800">{e.label}</p><time className="text-stone-500" dateTime={e.at}>{new Date(e.at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST</time></li>)}</ol>}
-  </section>;
+
+function trackingDate(value: string) {
+  return new Date(value + 'T12:00:00Z').toLocaleDateString('en-IN', {
+    timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric',
+  });
+}
+
+export default function CarrierTracking({ order }: { order: Order }) {
+  if (order.orderType === 'Custom' && !order.courierShipment?.waybill) return null;
+  const shipment = order.courierShipment;
+  const courier = shipment?.provider === 'shadowfax' ? 'Shadowfax' : shipment?.provider === 'delhivery' ? 'Delhivery' : null;
+  const history = shipment?.trackingHistory ?? [];
+  const courierEta = shipment?.promisedDeliveryDate?.slice(0, 10);
+  const eta = courierEta || order.shippingEstimate?.estimatedDeliveryDate;
+  const complete = order.status === 'Delivered' || order.status === 'Cancelled';
+  const orderStage = order.status === 'Pending' ? 'Preparing your order' :
+    order.status === 'Ready for Ship' && shipment?.waybill ? 'Awaiting courier pickup or first scan' : order.status;
+  const status = complete ? order.status : shipment?.trackingStatus || orderStage;
+
+  return (
+    <section className="space-y-2 rounded-2xl border border-stone-200 bg-stone-50 p-4" aria-label="Delivery tracking">
+      <h3 className="text-[11px] font-bold uppercase tracking-wider text-stone-500">Delivery tracking</h3>
+      <p className="text-base font-semibold text-stone-900" aria-live="polite">{status}</p>
+      {shipment?.waybill && <p className="text-xs text-stone-600">{courier ? `${courier} AWB` : 'Tracking number'}{' '}
+        <span className="font-mono">{shipment.waybill}</span>
+      </p>}
+      {eta && !complete && <p className="text-xs text-stone-600">
+        {courierEta ? 'Courier estimated delivery' : 'Estimated delivery'} {trackingDate(eta)}
+      </p>}
+      {history.length > 0 && <ol className="mt-3 space-y-2 border-l border-stone-300 pl-4">
+        {[...history].reverse().map(event => (
+          <li key={event.at + '-' + event.code} className="text-xs">
+            <p className="font-medium text-stone-800">{event.label}</p>
+            <time className="text-stone-500" dateTime={event.at}>
+              {new Date(event.at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST
+            </time>
+          </li>
+        ))}
+      </ol>}
+    </section>
+  );
 }

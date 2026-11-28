@@ -42,3 +42,16 @@ test('delivery totals cover free, paid and legacy products in the same bag', () 
     { bouquet: {}, quantity: 1 },
   ]), 119.85);
 });
+
+test('each size retains its own shipping parcel and rejects incomplete measurements', () => {
+  const small = { parcelHeightCm: 9, parcelWidthCm: 12, parcelLengthCm: 17, parcelWeightGrams: 200 };
+  const large = { parcelHeightCm: 15, parcelWidthCm: 24, parcelLengthCm: 40, parcelWeightGrams: 650 };
+  const sizeOptions = [
+    { size: 'S', price: 199, flowerCount: 3, available: true, parcel: small },
+    { size: 'L', price: 449, flowerCount: 15, available: true, parcel: large },
+  ];
+  const product = { price: 199, flowerCount: 3, sizeOptions };
+  assert.deepEqual(productSizeFor(product, 'S')?.parcel, small);
+  assert.deepEqual(productSizeFor(product, 'L')?.parcel, large);
+  assert.equal(isValidProductSizeOption({ ...sizeOptions[0], parcel: { parcelWeightGrams: 200 } }), false);
+});

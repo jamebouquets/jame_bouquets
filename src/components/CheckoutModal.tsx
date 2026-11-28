@@ -15,10 +15,11 @@ interface CheckoutModalProps {
   storeSettings: StoreSettings;
   activeUser: UserAccount | null;
   onAddressSaved?: (user: UserAccount) => void;
+  onTrackOrder?: (orderNumber: string) => void;
   onOrderSuccess: (order: Order) => Promise<Order>;
 }
 
-export default function CheckoutModal({ isOpen, initialDeliveryMode='standard', onClose, cartItems, storeSettings, activeUser, onAddressSaved, onOrderSuccess }:  CheckoutModalProps) {
+export default function CheckoutModal({ isOpen, initialDeliveryMode='standard', onClose, cartItems, storeSettings, activeUser, onAddressSaved, onTrackOrder, onOrderSuccess }:  CheckoutModalProps) {
   const [step, setStep] = useState<'details' | 'confirmed'>('details');
   const [submittedOrder, setSubmittedOrder] = useState<Order | null>(null);
   const [busy, setBusy] = useState(false);
@@ -191,6 +192,8 @@ export default function CheckoutModal({ isOpen, initialDeliveryMode='standard', 
             <p className="mt-4 text-sm leading-6 text-stone-600">{submittedOrder?.payment.method==='COD'?'Cash on Delivery selected. Pay the final order amount on delivery.':'Prepaid selected — payment is Unpaid. Our team will contact you to arrange payment before shipping.'}</p>
             {addressNotice && <p role="status" className="mt-3 text-xs text-stone-600">{addressNotice}</p>}
             <p className="mt-5 text-sm text-stone-600">Order reference: <strong className="text-stone-900">{submittedOrder?.orderNumber}</strong></p>
+            {submittedOrder && onTrackOrder && <button type="button" onClick={() => onTrackOrder(submittedOrder.orderNumber)}
+              className="mt-6 block w-full text-sm font-semibold text-rose-800 underline">Track this order</button>}
             <button type="button" onClick={onClose} className="mt-9 bg-stone-900 px-9 py-3 text-xs uppercase tracking-widest text-white hover:bg-stone-700"><CustomerCopy id={"checkout.1"} fallback={"Continue shopping"}/></button>
           </div>
         ) : (

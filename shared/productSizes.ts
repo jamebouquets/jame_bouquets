@@ -1,3 +1,5 @@
+import { validParcel, type Parcel } from './parcelShipping';
+
 export const PRODUCT_SIZE_KEYS = ['S', 'M', 'L', 'XL'] as const;
 export type ProductSizeKey = typeof PRODUCT_SIZE_KEYS[number];
 export const PRODUCT_SIZE_LABELS: Record<ProductSizeKey, string> = {
@@ -11,6 +13,7 @@ export type ProductSizeOption = {
   name?: string;
   originalPrice?: number;
   images?: string[];
+  parcel?: Parcel;
 };
 export const DEFAULT_CUSTOM_SIZE_FLOWERS: Record<ProductSizeKey, number> = {
   S: 25, M: 50, L: 75, XL: 100,
@@ -46,6 +49,7 @@ export function isValidProductSizeOption(input: unknown): input is ProductSizeOp
     && typeof x.available === 'boolean'
     && (x.name === undefined || (typeof x.name === 'string' && x.name.trim().length > 0 && x.name.length <= 60))
     && (x.originalPrice == null || (Number.isFinite(x.originalPrice) && x.originalPrice > x.price && x.originalPrice <= 500000))
+    && (x.parcel === undefined || validParcel(x.parcel))
     && (x.images === undefined || (Array.isArray(x.images) && x.images.length <= 12 && x.images.every(validProductImage)));
 }
 export function normalizeProductSizes(product: {
@@ -57,7 +61,7 @@ export function normalizeProductSizes(product: {
     const x = array.find(item => item?.size === key);
     if (isValidProductSizeOption(x)) valid.push({
       size: key, flowerCount: x.flowerCount, price: x.price, available: x.available,
-      name: x.name, originalPrice: x.originalPrice, images: x.images,
+      name: x.name, originalPrice: x.originalPrice, images: x.images, ...(x.parcel ? { parcel: x.parcel } : {}),
     });
   }
   // Existing items keep their existing price and flower count until owner sets their size chart.

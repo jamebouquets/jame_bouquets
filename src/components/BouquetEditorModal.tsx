@@ -6,6 +6,14 @@ import { PRODUCT_SIZE_KEYS, PRODUCT_SIZE_LABELS, normalizeProductSizes, discount
 import type { ProductSizeKey, ProductSizeOption } from '../../shared/productSizes';
 import { uploadImageToCloudinary } from '../services/cloudinary';
 
+const parcelFields = [
+  ['parcelHeightCm', 'Height (cm)'],
+  ['parcelWidthCm', 'Width (cm)'],
+  ['parcelLengthCm', 'Length (cm)'],
+  ['parcelWeightGrams', 'Weight (grams)'],
+] as const;
+type ParcelFields = Record<(typeof parcelFields)[number][0], string>;
+
 const fieldClass = 'mt-1 block w-full rounded-lg border border-stone-300 bg-white px-3 py-2';
 
 interface BouquetEditorModalProps {
@@ -29,10 +37,6 @@ export default function BouquetEditorModal({
 
   const [title, setTitle] = useState(bouquetToEdit?.title || '');
   const [stockLeft, setStockLeft] = useState(bouquetToEdit?.stockLeft?.toString() ?? '');
-  const [parcelHeight, setParcelHeight] = useState(String(bouquetToEdit?.parcelHeightCm ?? ''));
-  const [parcelWidth, setParcelWidth] = useState(String(bouquetToEdit?.parcelWidthCm ?? ''));
-  const [parcelLength, setParcelLength] = useState(String(bouquetToEdit?.parcelLengthCm ?? ''));
-  const [parcelWeight, setParcelWeight] = useState(String(bouquetToEdit?.parcelWeightGrams ?? ''));
   const [description, setDescription] = useState(bouquetToEdit?.description || '');
   const [ribbonColorsText, setRibbonColorsText] = useState(
     bouquetToEdit?.ribbonColors.join(', ') || ''
@@ -50,9 +54,12 @@ export default function BouquetEditorModal({
         flowers: String(row?.flowerCount ?? ''),
         price: String(row?.price ?? ''),
         originalPrice: String(row?.originalPrice ?? legacyOriginal ?? ''),
+        parcel: Object.fromEntries(parcelFields.map(([field]) => [
+          field, String(row?.parcel?.[field] ?? (row ? bouquetToEdit?.[field] : undefined) ?? ''),
+        ])) as ParcelFields,
         images: row?.images?.length ? row.images : row && bouquetToEdit?.imageUrl ? [bouquetToEdit.imageUrl] : [],
       }];
-    })) as Record<ProductSizeKey, { enabled: boolean; name: string; flowers: string; price: string; originalPrice: string; images: string[] }>;
+    })) as Record<ProductSizeKey, { enabled: boolean; name: string; flowers: string; price: string; originalPrice: string; images: string[]; parcel: ParcelFields }>;
   });
   const updateRow = (key: ProductSizeKey, patch: Partial<typeof sizeRows[ProductSizeKey]>) =>
     setSizeRows(previous => ({ ...previous, [key]: { ...previous[key], ...patch } }));
@@ -100,9 +107,6 @@ export default function BouquetEditorModal({
       setSaveError('Enter a valid stock quantity.');
       return;
     }
-    if (!validParcel({parcelHeightCm:Number(parcelHeight),parcelWidthCm:Number(parcelWidth),parcelLengthCm:Number(parcelLength),parcelWeightGrams:Number(parcelWeight)})) {
-      setSaveError('Enter all four packed-box measurements (cm and grams) within the supported limits.'); return;
-    }
     if (description.trim().length < 12) { setSaveError('Add a product description of at least 12 characters.'); return; }
     const colors = ribbonColorsText
       .split(',')
@@ -113,7 +117,13 @@ export default function BouquetEditorModal({
     for (const size of PRODUCT_SIZE_KEYS) {
       const row = sizeRows[size];
       if (!row.enabled) continue;
+      const parcel = Object.fromEntries(parcelFields.map(([field]) => [field, Number(row.parcel[field])]));
+      if (!validParcel(parcel)) {
+        setSaveError(`Enter valid packed-box measurements for ${row.name || PRODUCT_SIZE_LABELS[size]}.`);
+        return;
+      }
       const option = {
+        parcel,
         size, name: row.name.trim(), flowerCount: Number(row.flowers), price: Number(row.price),
         originalPrice: row.originalPrice ? Number(row.originalPrice) : undefined,
         images: row.images, available: true,
@@ -125,7 +135,7 @@ export default function BouquetEditorModal({
       sizeOptions.push(option);
     }
     const defaultOption = sizeOptions.find(item => item.size === 'M') || sizeOptions[0];
-    if (!defaultOption) { setSaveError('Enable at least one product category.'); return; }
+    if (!defaultOption) { setSaveError('Enable at least one product size.'); return; }
     const saved: RibbonBouquet = {
       id: bouquetToEdit?.id || `bouq-${Date.now()}`,
       title: title.trim(),
@@ -133,10 +143,7 @@ export default function BouquetEditorModal({
       originalPrice: defaultOption.originalPrice,
       imageUrl: defaultOption.images![0],
       stockLeft: Number(stockLeft),
-      parcelHeightCm: parcelHeight ? Number(parcelHeight) : undefined,
-      parcelWidthCm: parcelWidth ? Number(parcelWidth) : undefined,
-      parcelLengthCm: parcelLength ? Number(parcelLength) : undefined,
-      parcelWeightGrams: parcelWeight ? Number(parcelWeight) : undefined,
+      ...defaultOption.parcel,
       description: description.trim(),
       ribbonColors: colors.length > 0 ? colors : ['Custom Ribbon Colors'],
       ribbonMaterial: bouquetToEdit?.ribbonMaterial || 'Handcrafted',
@@ -213,26 +220,12 @@ export default function BouquetEditorModal({
             </label>
             <p className="self-center text-xs text-stone-500">Delivery charges are calculated automatically using the destination PIN and packed parcel measurements.</p>
           </div>
-          <section className="space-y-3 rounded-xl border border-stone-200 bg-stone-50 p-4" aria-label="Packed parcel specifications">
-            <h3 className="font-semibold text-stone-900">Packed parcel measurements (required)</h3><p className="text-xs text-stone-600">Measure the exterior shipping box and weigh it including packaging. If sizes differ, enter the largest packed dimensions and heaviest packed weight as a conservative shared estimate.</p>
-            <div className="grid grid-cols-2 gap-3">
-              {([
-                ['Height (cm)', parcelHeight, setParcelHeight],
-                ['Width (cm)', parcelWidth, setParcelWidth],
-                ['Length (cm)', parcelLength, setParcelLength],
-                ['Weight (grams)', parcelWeight, setParcelWeight],
-              ] as const).map(([label, value, setter]) => (
-                <label key={label} className="text-xs text-stone-700">{label}
-                  <input className={fieldClass} type="number" required min="0.01" step="any" value={value} onChange={e => setter(e.target.value)} placeholder="Enter packed measurement" />
-                </label>
-              ))}
-            </div>
-            {validParcel({parcelHeightCm:Number(parcelHeight),parcelWidthCm:Number(parcelWidth),parcelLengthCm:Number(parcelLength),parcelWeightGrams:Number(parcelWeight)})&&<p className="text-xs font-medium">Estimated chargeable weight: {chargeableGrams({parcelHeightCm:Number(parcelHeight),parcelWidthCm:Number(parcelWidth),parcelLengthCm:Number(parcelLength),parcelWeightGrams:Number(parcelWeight)})} g</p>}
-          </section>
-          <section className="space-y-3 rounded-xl border border-stone-200 bg-stone-50 p-4" aria-label="Product categories">
-            <h3 className="font-serif text-xl text-stone-900">Product categories</h3>
+          <section className="space-y-3 rounded-xl border border-stone-200 bg-stone-50 p-4" aria-label="Product sizes">
+            <h3 className="font-serif text-xl text-stone-900">Product sizes</h3>
+            <p className="text-xs text-stone-600">Measure the outside of each size’s shipping box and include packaging in the weight.</p>
             {PRODUCT_SIZE_KEYS.map(size => {
               const row = sizeRows[size];
+              const parcel = Object.fromEntries(parcelFields.map(([field]) => [field, Number(row.parcel[field])]));
               const discount = discountPercent(Number(row.price), Number(row.originalPrice));
               return <fieldset key={size} className="space-y-3 border-t border-stone-200 pt-3">
                 <label className="flex items-center gap-2 font-medium">
@@ -241,7 +234,7 @@ export default function BouquetEditorModal({
                 </label>
                 {row.enabled && <>
                   <div className="grid grid-cols-2 gap-3">
-                    <label>Category name<input className={fieldClass} required maxLength={60} value={row.name}
+                    <label>Size name<input className={fieldClass} required maxLength={60} value={row.name}
                       onChange={event => updateRow(size, { name: event.target.value })} /></label>
                     <label>Flower count<input className={fieldClass} type="number" required min="1" max="500"
                       value={row.flowers} onChange={event => updateRow(size, { flowers: event.target.value })} /></label>
@@ -250,6 +243,16 @@ export default function BouquetEditorModal({
                     <label>Strikethrough Price (₹)<input className={fieldClass} type="number" min="0.01" max="500000" step="0.01"
                       value={row.originalPrice} onChange={event => updateRow(size, { originalPrice: event.target.value })} /></label>
                   </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    {parcelFields.map(([field, label]) => (
+                      <label key={field}>{label}
+                        <input className={fieldClass} type="number" required min="0.01" step="any"
+                          max={field === 'parcelWeightGrams' ? 100000 : 300} value={row.parcel[field]}
+                          onChange={event => updateRow(size, { parcel: { ...row.parcel, [field]: event.target.value } })} />
+                      </label>
+                    ))}
+                  </div>
+                  {validParcel(parcel) && <p className="text-xs text-stone-600">Estimated chargeable weight {chargeableGrams(parcel)} g</p>}
                   {discount > 0 && <p className="rounded bg-rose-100 px-3 py-1.5 font-medium text-rose-800">{discount}% off</p>}
                   <div className="flex flex-wrap gap-2">
                     {row.images.map((url, index) => <div key={index} className="relative">

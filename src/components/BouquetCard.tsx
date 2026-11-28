@@ -1,13 +1,14 @@
-import { validParcel, chargeableGrams, estimateParcel } from '../../shared/parcelShipping';
+import { validParcel, chargeableGrams } from '../../shared/parcelShipping';
 import { useEffect, useState } from 'react';
 import { Star, ShoppingCart } from 'lucide-react';
 import { apiShippingQuote, apiShippingServiceability, type ReviewSummary } from '../services/api';
 import { RibbonBouquet } from '../types';
-import { hasProductSizes, discountPercent, normalizeProductSizes } from '../../shared/productSizes';
+import { hasProductSizes, discountPercent, normalizeProductSizes, PRODUCT_SIZE_LABELS, type ProductSizeKey } from '../../shared/productSizes';
 
 interface BouquetCardProps {
   key?: string;
   bouquet: RibbonBouquet;
+  size?: ProductSizeKey;
   isOwner?: boolean;
   onSelect: (bouquet: RibbonBouquet) => void;
   onAddToCart: (bouquet: RibbonBouquet) => void;
@@ -18,13 +19,14 @@ interface BouquetCardProps {
 
 export default function BouquetCard({
   bouquet,
+  size,
   onSelect,
   onAddToCart,
   onQuickBuy,
   reviewSummary,
 }: BouquetCardProps) {
   const sizedOptions = hasProductSizes(bouquet)
-    ? normalizeProductSizes(bouquet).filter(option => option.available) : [];
+    ? normalizeProductSizes(bouquet).filter(option => option.available && (!size || option.size === size)) : [];
   const startingOption = sizedOptions.reduce<(typeof sizedOptions)[number] | undefined>(
     (lowest, option) => !lowest || option.price < lowest.price ? option : lowest, undefined);
   const startingPrice = startingOption?.price ?? bouquet.price;
@@ -33,6 +35,7 @@ export default function BouquetCard({
   const [shipping, setShipping] = useState<{ shippingCharge: number; estimatedDeliveryDate: string | null; estimateStatus?: string } | null>(null);
   useEffect(() => {
     let cancelled = false;
+    setShipping(null);
     let pin = '';
     try { pin = localStorage.getItem('jb_delivery_pin') || ''; } catch {}
     if (!/^[0-9]{6}$/.test(pin) || !validParcel(bouquet)) return;
@@ -108,6 +111,8 @@ export default function BouquetCard({
           <h3 className="jb-card-title font-serif font-normal text-stone-900 text-sm leading-snug sm:text-xl hover:text-stone-600 transition-colors line-clamp-2 min-h-9 sm:min-h-0">
             {bouquet.title}
           </h3>
+
+          {size && <p className="mt-1 text-xs text-stone-600">{startingOption?.name || PRODUCT_SIZE_LABELS[size]}</p>}
 
           {reviewSummary && reviewSummary.count > 0 && (
             <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-stone-700"

@@ -1243,7 +1243,7 @@ async function startServer() {
         if(!p||p.inStock===false)return res.status(409).json({success:false,error:'Product unavailable. Refresh your bag.'});
         const sized=hasProductSizes({category:p.category,sizeOptions:p.sizeOptions}),v=sized?productSizeFor(p as any,item.selectedSize||'M'):null;
         if(sized&&!v)return res.status(409).json({success:false,error:'Selected size unavailable.'});
-        subtotal+=Number(v?.price??p.price)*q;items.push({bouquet:p,quantity:q});
+        subtotal+=Number(v?.price??p.price)*q;items.push({bouquet:v?.parcel ?? p,quantity:q});
       }
       const parcel=estimateParcel(items);
       if(!parcel&&!localShipping(pin))return res.status(409).json({success:false,error:'Packed dimensions are not configured or the combined box is too large. Contact the shop.'});
@@ -1272,7 +1272,6 @@ async function startServer() {
       }
       // Shipping fees are calculated server-side from the destination and parcel.
       delete bouquet.deliveryCost;
-      if (!validParcel({parcelLengthCm:bouquet.parcelLengthCm,parcelWidthCm:bouquet.parcelWidthCm,parcelHeightCm:bouquet.parcelHeightCm,parcelWeightGrams:bouquet.parcelWeightGrams})) return res.status(400).json({ success: false, error: 'Invalid packed parcel measurements.' });
       if (hasProductSizes(bouquet)) {
         if (!Array.isArray(bouquet.sizeOptions) || bouquet.sizeOptions.length < 1
             || bouquet.sizeOptions.length > 4
@@ -1284,11 +1283,15 @@ async function startServer() {
           return res.status(400).json({ success: false, error: 'Enable at least one size.' });
         }
         const first = bouquet.sizeOptions.find((option: any) => option.size === 'M' && option.available) || bouquet.sizeOptions.find((option: any) => option.available);
+        Object.assign(bouquet, first.parcel);
         bouquet.price = first.price;
         bouquet.flowerCount = first.flowerCount;
         if (first.name) bouquet.originalPrice = first.originalPrice ?? null;
         if (first.images?.length) bouquet.imageUrl = first.images[0];
       } else bouquet.sizeOptions = [];
+      if (bouquet.sizeOptions.some((option: any) => option.available && !validParcel(option.parcel ?? bouquet)) || !validParcel({ ...bouquet })) {
+        return res.status(400).json({ success: false, error: 'Enter valid packed parcel measurements for each available size.' });
+      }
       const previous = await database.collection('products').findOne({ id: bouquet.id });
       const saved = await mongoSaveBouquet(bouquet);
       if (!saved) return res.status(503).json({ success: false, connected: false, error: 'Database is unavailable.' });
@@ -1607,7 +1610,7 @@ async function startServer() {
     } catch (err: any) { return res.status(500).json({ success: false, error: 'Request failed. Please try again.' }); }
   });
 
-  // Safe customer tracking. Guest users must provide an order number; logged-in customers may access their own orders.
+  // Customers can track orders associated with their verified account email.
   app.post('/api/orders/lookup', requireClientHeader, async (req, res) => {
     try {
       if (!allowLoginAttempt(`lookup:${String(req.ip || 'unknown')}`, 30)) return res.status(429).json({ success: false, error: 'Too many tracking requests. Please try again later.' });
@@ -1764,7 +1767,7 @@ async function startServer() {
           stockReservations.set(id, { quantity: requested, updatedAt: product.updatedAt });
         }
         const itemSnapshot = variant ? {
-          ...product, flowerCount: variant.flowerCount, price: variant.price, imageUrl: variant.images?.[0] || product.imageUrl,
+          ...product, ...variant.parcel, flowerCount: variant.flowerCount, price: variant.price, imageUrl: variant.images?.[0] || product.imageUrl,
         } : product;
         normalizedItems.push({ bouquet: itemSnapshot, quantity, selectedSize: variant?.size });
       }

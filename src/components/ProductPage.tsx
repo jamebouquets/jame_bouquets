@@ -10,7 +10,9 @@ import { apiCartShippingQuote, apiShippingLocation, type CourierQuote } from '..
 import type { ReviewSummary } from '../services/api';
 
 interface Props {
+  key?: string;
   product: RibbonBouquet;
+  initialSize?: ProductSizeKey;
   products: RibbonBouquet[];
   reviewSummaries: Record<string, ReviewSummary>;
   recentlyViewed: string[];
@@ -24,12 +26,17 @@ interface Props {
   showRecommendations?: boolean;
 }
 export default function ProductPage({
-  product, products, reviewSummaries, recentlyViewed, activeUserEmail,
+  product, initialSize, products, reviewSummaries, recentlyViewed, activeUserEmail,
   onSelectProduct, onBackToShop, onAddToCart, onBuyNow, onSignIn, onReviewSubmitted, showRecommendations = true,
 }: Props) {
   const options = useMemo(() => normalizeProductSizes(product), [product]);
   const isBouquet = hasProductSizes(product);
-  const [selectedSize, setSelectedSize] = useState<ProductSizeKey>('M');
+  const defaultSize = options.find(x => x.size === initialSize && x.available)?.size
+    ?? options.find(x => x.size === 'M' && x.available)?.size
+    ?? options.find(x => x.available)?.size ?? 'M';
+  const [selectedSize, setSelectedSize] = useState<ProductSizeKey>(defaultSize);
+  const chosen = productSizeFor(product, selectedSize);
+  const parcel = chosen?.parcel ?? product;
   const [quantity, setQuantity] = useState(1);
   const [notice, setNotice] = useState('');
   const [showFullImage, setShowFullImage] = useState(false);
@@ -68,19 +75,16 @@ export default function ProductPage({
       finally{if(!cancelled)setCourierBusy(false);}
     },300);
     return ()=>{cancelled=true;window.clearTimeout(timer);};
-  },[deliveryPin,product.id,product.parcelWeightGrams,product.parcelLengthCm,product.parcelWidthCm,product.parcelHeightCm,quantity,isBouquet,selectedSize]);
+  },[deliveryPin,product.id,parcel.parcelWeightGrams,parcel.parcelLengthCm,parcel.parcelWidthCm,parcel.parcelHeightCm,quantity,isBouquet,selectedSize]);
 
 
   useEffect(() => {
-    const first = options.find(x => x.size === 'M' && x.available) || options.find(x => x.available);
-    setSelectedSize(first?.size || 'M');
+    setSelectedSize(defaultSize);
     setQuantity(1);
     setNotice('');
     setShowFullImage(false);
     setPhotoIndex(0);
-  }, [product.id]);
-
-  const chosen = productSizeFor(product, selectedSize);
+  }, [product.id, defaultSize, initialSize]);
   const chosenPrice = isBouquet ? chosen?.price : product.price;
   const originalPrice = isBouquet
     ? chosen?.originalPrice ?? (chosen?.price === product.price && !chosen?.name ? product.originalPrice : undefined)
@@ -190,7 +194,7 @@ export default function ProductPage({
                   <p className="text-[11px] opacity-80">Estimated arrival, not guaranteed. Prepaid orders may take longer if payment is delayed. Final cart charges are verified at checkout.</p>
                 </fieldset>:<p role="status" className="text-xs">{courierMessage||'Enter PIN to check delivery methods and charges.'}</p>}
               </div>
-              <p className="mt-2 text-xs text-stone-500">Packed size: {product.parcelLengthCm || '—'} × {product.parcelWidthCm || '—'} × {product.parcelHeightCm || '—'} cm · {product.parcelWeightGrams || '—'} g</p>
+              <p className="mt-2 text-xs text-stone-500">Packed size: {parcel.parcelLengthCm || '—'} × {parcel.parcelWidthCm || '—'} × {parcel.parcelHeightCm || '—'} cm · {parcel.parcelWeightGrams || '—'} g</p>
             </section>
             <p className="mt-6 text-sm leading-7 text-stone-700">{product.description}</p>
 

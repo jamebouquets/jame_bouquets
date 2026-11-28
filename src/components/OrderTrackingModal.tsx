@@ -9,6 +9,7 @@ import { apiLookupOrder } from '../services/api';
 interface OrderTrackingModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onSignIn: () => void;
   orders: Order[];
   activeUser: UserAccount | null;
   storeSettings: StoreSettings;
@@ -18,66 +19,46 @@ interface OrderTrackingModalProps {
 export default function OrderTrackingModal({
   isOpen,
   onClose,
+  onSignIn,
   orders,
   activeUser,
   storeSettings,
   preselectedOrderId,
 }: OrderTrackingModalProps) {
   const [searchQuery, setSearchQuery] = useState(preselectedOrderId || '');
-  const [selectedOrder, setSelectedOrder] = useState<Order | null>(() => {
-    if (preselectedOrderId) {
-      return orders.find((o) => o.id === preselectedOrderId || o.orderNumber === preselectedOrderId) || null;
-    }
-    // If logged in, pick the most recent order for this user
-    if (activeUser) {
-      const userOrders = orders.filter(
-        (o) =>
-          o.customer.email.toLowerCase() === activeUser.email.toLowerCase() ||
-          (activeUser.phone && o.customer.phone.includes(activeUser.phone))
-      );
-      return userOrders[0] || null;
-    }
-    return orders[0] || null;
-  });
+  const [requestedReference, setRequestedReference] = useState(preselectedOrderId || '');
+  const [refreshCount, setRefreshCount] = useState(0);
+  const [lookup, setLookup] = useState<{ reference: string; email: string; order?: Order; error?: string } | null>(null);
+  const email = activeUser?.email.toLowerCase();
+  const userPastOrders = email ? orders.filter(order => order.customer.email.toLowerCase() === email) : [];
+  const reference = requestedReference || userPastOrders[0]?.orderNumber || '';
+  const currentLookup = lookup?.reference === reference && lookup.email === email ? lookup : null;
+  const selectedOrder = currentLookup?.order ?? (currentLookup?.error ? null :
+    userPastOrders.find(order => order.orderNumber.toUpperCase() === reference.toUpperCase()));
 
   useEffect(() => {
-    if (!isOpen || !preselectedOrderId) return;
-    const local = orders.find((o) => o.orderNumber === preselectedOrderId || o.id === preselectedOrderId);
-    if (local) setSelectedOrder(local);
-    apiLookupOrder(preselectedOrderId).then((result) => {
-      if (result.success && result.order) setSelectedOrder(result.order);
-    });
-  }, [isOpen, preselectedOrderId, orders]);
+    if (!isOpen || !email || !reference) return;
+    let cancelled = false;
+    const refresh = async (initial: boolean) => {
+      const result = await apiLookupOrder(reference);
+      if (cancelled) return;
+      if (result.success && result.order) setLookup({ reference, email, order: result.order });
+      else if (initial) setLookup({ reference, email, error: result.error || 'Could not load this order.' });
+    };
+    void refresh(true);
+    const timer = window.setInterval(() => void refresh(false), 30000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [isOpen, email, reference, refreshCount]);
 
-  useEffect(()=>{
-    if(!isOpen||!activeUser||!selectedOrder?.orderNumber)return;
-    let cancelled=false;const ref=selectedOrder.orderNumber;
-    const refresh=async()=>{const result=await apiLookupOrder(ref);if(!cancelled&&result.success&&result.order)setSelectedOrder(result.order);};
-    void refresh();const timer=window.setInterval(refresh,30000);
-    return ()=>{cancelled=true;window.clearInterval(timer);};
-  },[isOpen,activeUser?.email,selectedOrder?.orderNumber]);
   if (!isOpen) return null;
 
-  const handleSearch = async (e: FormEvent) => {
+  const handleSearch = (e: FormEvent) => {
     e.preventDefault();
-    const query = searchQuery.trim();
-    if (!query) return;
-
-    const localMatch = orders.find((o) => o.orderNumber.toLowerCase() === query.toLowerCase() || o.id.toLowerCase() === query.toLowerCase());
-    if (localMatch) setSelectedOrder(localMatch);
-
-    const result = await apiLookupOrder(query);
-    setSelectedOrder(result.success && result.order ? result.order : null);
+    if (!searchQuery.trim()) return;
+    setRequestedReference(searchQuery.trim());
+    setLookup(null);
+    setRefreshCount(count => count + 1);
   };
-
-  // Find user-related orders if logged in
-  const userPastOrders = activeUser
-    ? orders.filter(
-        (o) =>
-          o.customer.email.toLowerCase() === activeUser.email.toLowerCase() ||
-          (activeUser.phone && o.customer.phone.includes(activeUser.phone))
-      )
-    : [];
 
   const getStatusStepIndex = (status: OrderStatus): number => {
     switch (status) {
@@ -113,7 +94,7 @@ export default function OrderTrackingModal({
                 Track Your Order
               </h2>
               <p className="text-xs text-stone-500">
-                Order status and contact details
+                Order progress, courier updates and estimated delivery
               </p>
             </div>
           </div>
@@ -132,7 +113,8 @@ export default function OrderTrackingModal({
               <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-3" />
               <input
                 type="text"
-                placeholder="Enter your order reference (e.g. JB-...)"
+                aria-label="Order reference"
+                placeholder="Enter your order reference"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full pl-10 pr-3 py-2.5 text-xs rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-rose-500 bg-white"
@@ -142,9 +124,16 @@ export default function OrderTrackingModal({
               type="submit"
               className="px-5 py-2.5 rounded-xl bg-stone-900 hover:bg-rose-700 text-white font-semibold text-xs transition-colors shrink-0 cursor-pointer"
             >
-              Lookup
+              Track
             </button>
           </form>
+
+          {!email && <p className="mt-3 text-xs text-stone-600">
+            <button type="button" onClick={onSignIn} className="font-semibold text-rose-800 underline">Sign in</button>
+            {' with the email used at checkout to track your order.'}
+          </p>}
+          {email && reference && !currentLookup && <p role="status" className="mt-3 text-xs text-stone-600">Checking order status…</p>}
+          {currentLookup?.error && <p role="alert" className="mt-3 text-xs text-rose-800">{currentLookup.error}</p>}
 
           {/* User past order quick tags */}
           {userPastOrders.length > 0 && (
@@ -153,7 +142,7 @@ export default function OrderTrackingModal({
               {userPastOrders.map((ord) => (
                 <button
                   key={ord.id}
-                  onClick={() => setSelectedOrder(ord)}
+                  onClick={() => { setSearchQuery(ord.orderNumber); setRequestedReference(ord.orderNumber); }}
                   className={`px-2.5 py-1 rounded-full text-[11px] font-mono border transition-all ${
                     selectedOrder?.id === ord.id
                       ? 'border-rose-600 bg-rose-50 text-rose-900 font-bold'
@@ -171,9 +160,11 @@ export default function OrderTrackingModal({
         <div className="p-6 sm:p-8 overflow-y-auto max-h-[60vh] space-y-6">
           {!selectedOrder ? (
             <div className="text-center py-12 space-y-3">
-              <p className="text-sm font-semibold text-stone-700"><CustomerCopy id={"tracking.1"} fallback={"No order found matching your search"}/></p>
+              <p className="text-sm font-semibold text-stone-700">{!email ? 'Sign in to see your delivery updates' : currentLookup?.error ?
+                <CustomerCopy id={"tracking.1"} fallback={"Could not load order tracking"}/> :
+                reference ? 'Loading delivery updates' : 'Enter an order reference'}</p>
               <p className="text-xs text-stone-400 max-w-sm mx-auto">
-                Please verify your Order Number (e.g. JB-8492) from your order confirmation.
+                Use the order reference from your confirmation.
               </p>
             </div>
           ) : (

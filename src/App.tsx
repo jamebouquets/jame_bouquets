@@ -57,7 +57,7 @@ import {createCanvasSelectionBridge} from './studio/canvasPreviewBridge';
 import {historyShortcut} from './studio/historyShortcuts';
 import BouquetCard from './components/BouquetCard';
 import ProductPage from './components/ProductPage';
-import { PRODUCT_SIZE_LABELS, normalizeProductSizes, productSizeFor, hasProductSizes } from '../shared/productSizes';
+import { PRODUCT_SIZE_LABELS, normalizeProductSizes, productSizeFor, hasProductSizes, isProductSize } from '../shared/productSizes';
 import type { ProductSizeKey } from '../shared/productSizes';
 import CartDrawer from './components/CartDrawer';
 import CheckoutModal from './components/CheckoutModal';
@@ -192,6 +192,7 @@ export default function App() {
     try { return decodeURIComponent(window.location.pathname.slice('/products/'.length)) || null; }
     catch { return null; }
   });
+  const [productSize, setProductSize] = useState(() => new URLSearchParams(window.location.search).get('size'));
   const [recentlyViewed, setRecentlyViewed] = useState<string[]>(() => {
     try {
       const ids = JSON.parse(localStorage.getItem('jb_recent_products_v1') || '[]');
@@ -220,6 +221,7 @@ export default function App() {
   useEffect(() => {
     const onPopState = () => {
       const path = window.location.pathname;
+      setProductSize(new URLSearchParams(window.location.search).get('size'));
       setAllProducts(path.replace(/\/$/,'')==='/all-products');
       if (path.startsWith('/products/')) {
         try { setProductId(decodeURIComponent(path.slice('/products/'.length))); }
@@ -239,14 +241,14 @@ export default function App() {
     });
   }, [productId, bouquets.length]);
 
-  const navigateToProduct = (product: RibbonBouquet | string) => {
+  const navigateToProduct = (product: RibbonBouquet | string, size?: ProductSizeKey) => {
     if(studioPreview)return;
     const id = typeof product === 'string' ? product : product.id;
     if (!id) return;
-    const path = '/products/' + encodeURIComponent(id);
-    if (window.location.pathname !== path) window.history.pushState({}, '', path);
+    const path = '/products/' + encodeURIComponent(id) + (size ? '?size=' + size : '');
+    if (window.location.pathname + window.location.search !== path) window.history.pushState({}, '', path);
     setIsOwnerView(false);
-    setProductId(id);setAllProducts(false);
+    setProductId(id);setProductSize(size ?? null);setAllProducts(false);
     window.scrollTo(0, 0);
   };
   const navigateCatalogue=(category='ALL',preserveSearch=false)=>{
@@ -368,7 +370,7 @@ export default function App() {
     const size = needsSize ? selectedSize || normalizeProductSizes(bouquet).find(v => v.available)?.size : undefined;
     const variant = needsSize ? productSizeFor(bouquet, size) : null;
     if (needsSize && !variant) { showToast('Select an available size for this product.'); return; }
-    const chosenBouquet = variant ? { ...bouquet, price: variant.price, flowerCount: variant.flowerCount, imageUrl: variant.images?.[0] || bouquet.imageUrl } : bouquet;
+    const chosenBouquet = variant ? { ...bouquet, ...variant.parcel, price: variant.price, flowerCount: variant.flowerCount, imageUrl: variant.images?.[0] || bouquet.imageUrl } : bouquet;
     if (bouquet.inStock === false || bouquet.stockLeft === 0) { showToast('This piece is currently unavailable.'); return; }
     const existingIndex = cart.findIndex(item => item.bouquet.id === bouquet.id && item.selectedSize === size);
     const alreadyInBag = existingIndex >= 0 ? cart[existingIndex].quantity : 0;
@@ -431,7 +433,7 @@ export default function App() {
     const size = needsSize ? selectedSize || normalizeProductSizes(bouquet).find(v => v.available)?.size : undefined;
     const variant = needsSize ? productSizeFor(bouquet, size) : null;
     if (needsSize && !variant) { showToast('Select an available size first.'); return; }
-    const selectedProduct = variant ? { ...bouquet, price: variant.price, flowerCount: variant.flowerCount, imageUrl: variant.images?.[0] || bouquet.imageUrl } : bouquet;
+    const selectedProduct = variant ? { ...bouquet, ...variant.parcel, price: variant.price, flowerCount: variant.flowerCount, imageUrl: variant.images?.[0] || bouquet.imageUrl } : bouquet;
     setPreferredDeliveryMode(deliveryMode);
     setDirectBuyItems([{ bouquet: selectedProduct, quantity, selectedSize: size }]);
     setCheckoutModalOpen(true);
@@ -592,7 +594,15 @@ export default function App() {
       </button>})}
     </div>
   </section>;
-  const filteredBouquets = bouquets.filter((b) => {
+  const productListings = bouquets.flatMap(bouquet => {
+    const sizes = bouquet.sizeOptions?.length ? normalizeProductSizes(bouquet).filter(size => size.available) : [];
+    if (!sizes.length) return [{ ...bouquet, listingSize: undefined as ProductSizeKey | undefined }];
+    return sizes.map(size => ({
+      ...bouquet, ...size.parcel, listingSize: size.size,
+      price: size.price, originalPrice: size.originalPrice ?? (!size.name && size.price === bouquet.price ? bouquet.originalPrice : undefined), flowerCount: size.flowerCount, imageUrl: size.images?.[0] ?? bouquet.imageUrl,
+    }));
+  });
+  const filteredBouquets = productListings.filter((b) => {
     const matchesCategory =
       selectedCategory === 'ALL' || (androidApp && selectedCategory.startsWith('__app:') ? Boolean(appGroups.find(g=>g.id===selectedCategory)?.test(b.category)) : b.category.toLowerCase() === selectedCategory.toLowerCase());
 
@@ -614,6 +624,7 @@ export default function App() {
       b.category,
       b.ribbonColors.join(' '),
       b.ribbonMaterial,
+      b.listingSize ? PRODUCT_SIZE_LABELS[b.listingSize] : '',
       `${b.flowerCount} flowers`,
       `₹${b.price}`,
       b.originalPrice ? `₹${b.originalPrice}` : '',
@@ -632,7 +643,7 @@ export default function App() {
   });
 
   const catalogueProducts=filteredBouquets.filter(p=>availability==='all'||(availability==='in'?p.inStock:!p.inStock)).sort((a,b)=>sortBy==='price-low'?a.price-b.price:sortBy==='price-high'?b.price-a.price:sortBy==='name'?a.title.localeCompare(b.title):sortBy==='newest'?(Date.parse(b.createdAt)||0)-(Date.parse(a.createdAt)||0):Number(!!b.featured)-Number(!!a.featured));
-  const featuredProducts=bouquets.filter(p=>p.featured);
+  const featuredProducts=productListings.filter(p=>p.featured);
   // Navigation scroll helpers
   const scrollToSection = (id: string) => {
     if (productId || allProducts) {
@@ -808,12 +819,13 @@ export default function App() {
               <div className="jb-catalog-grid grid grid-cols-2 gap-2.5 sm:grid-cols-2 sm:gap-5 lg:grid-cols-4 lg:gap-6">
                 {shown.map((bouquet) => (
                   <BouquetCard
-                    key={bouquet.id}
+                    key={bouquet.id + (bouquet.listingSize ? ":" + bouquet.listingSize : "")}
                     bouquet={bouquet}
+                    size={bouquet.listingSize}
                     isOwner={isOwner}
-                    onSelect={navigateToProduct}
-                    onAddToCart={bouquet => handleAddToCart(bouquet)}
-                    onQuickBuy={bouquet => handleQuickBuy(bouquet)}
+                    onSelect={() => navigateToProduct(bouquet, bouquet.listingSize)}
+                    onAddToCart={() => handleAddToCart(bouquet, 1, bouquet.listingSize)}
+                    onQuickBuy={() => handleQuickBuy(bouquet, 1, bouquet.listingSize)}
                     onUpdatePhoto={handleUpdateBouquetImage}
                     reviewSummary={reviewSummaries[bouquet.id]}
                   />
@@ -958,7 +970,8 @@ export default function App() {
 
           {productId ? (
             bouquets.find(item => item.id === productId) ? (
-              <ProductPage product={bouquets.find(item => item.id === productId)!}
+              <ProductPage key={productId} product={bouquets.find(item => item.id === productId)!}
+                initialSize={isProductSize(productSize) ? productSize : undefined}
                 products={bouquets} reviewSummaries={reviewSummaries} recentlyViewed={recentlyViewed}
                 activeUserEmail={activeUser?.email}
                 onSelectProduct={navigateToProduct} onBackToShop={navigateHome}
@@ -1102,6 +1115,12 @@ renderCatalogue(true)
           storeSettings={storeSettings}
           activeUser={activeUser}
           onAddressSaved={user=>setUser(current=>current?.email===user.email?user:current)}
+          onTrackOrder={orderNumber => {
+            setCheckoutModalOpen(false);
+            setDirectBuyItems(null);
+            setPreselectedTrackingId(orderNumber);
+            setTrackingModalOpen(true);
+          }}
           onOrderSuccess={async (order) => {
             if(studioPreview)throw new Error('Preview cannot submit orders.');
             const savedOrder = await handleOrderSuccess(order);
@@ -1121,6 +1140,7 @@ renderCatalogue(true)
           activeUser={studioPreview?null:activeUser}
           storeSettings={storeSettings}
           preselectedOrderId={preselectedTrackingId}
+          onSignIn={() => setAuthModalOpen(true)}
         />
       )}
 
