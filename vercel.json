@@ -1,5 +1,8 @@
 {
   "rewrites": [
+    { "source": "/blog", "destination": "https://jerrys-garden.onrender.com/blog" },
+    { "source": "/blog/:slug", "destination": "https://jerrys-garden.onrender.com/blog/:slug" },
+    { "source": "/blog-sitemap.xml", "destination": "https://jerrys-garden.onrender.com/blog-sitemap.xml" },
     {
       "source": "/returnpolicy",
       "destination": "/return-policy.html"

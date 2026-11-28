@@ -142,6 +142,7 @@ export default function Footer({
                   <CustomerCopy id="footer.track" fallback="Track Your Order"/>
                 </button>
               </li>
+              <li><a href="/blog" className="hover:text-rose-400 transition-colors">Blog</a></li>
               <li>
                 <span className="text-stone-400"><CustomerCopy id={"footer.0"} fallback={"Berhampore deliveries · by confirmation"}/></span>
               </li>

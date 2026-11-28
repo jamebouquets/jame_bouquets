@@ -71,7 +71,7 @@ const catalogue = index
   .replace('</head>', `  <link rel="canonical" href="${origin}/all-products">\n  </head>`);
 await writeFile(new URL('catalogue.html', output), catalogue);
 
-const routes = ['/', '/all-products', ...guides.map(guidePath)];
+const routes = ['/', '/all-products', '/blog', ...guides.map(guidePath)];
 await writeFile(new URL('sitemap.xml', output), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${routes.map((route) => `  <url><loc>${origin}${route}</loc></url>`).join('\n')}

@@ -1,3 +1,4 @@
+import { registerBlogRoutes } from './server/blog';
 import { normalizeDeliveryAddress, normalizeDeliveryAddressBook } from './shared/deliveryAddress.js';
 import { preparationDaysFor, enabledCourierModes, carrierModeCode, carrierShippingName, customerShippingFee, type CourierMode, type DeliveryMode } from './shared/deliveryModes';
 import { validParcel, estimateParcel, chargeableGrams } from './shared/parcelShipping';
@@ -390,6 +391,8 @@ async function startServer() {
 
   app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
+  registerBlogRoutes(app, requireOwner, requireClientHeader);
+
   // API Health check
   app.get('/api/health', (req, res) => {
     res.json({
@@ -423,6 +426,7 @@ async function startServer() {
       const managedFolder = folder === 'jame_bouquets_branding' ? 'jame_bouquets_branding'
         : folder === 'jame_bouquets_collections' ? 'jame_bouquets_collections'
         : folder === 'jame_bouquets_themes' ? 'jame_bouquets_themes'
+        : folder === 'jame_bouquets_blog' ? 'jame_bouquets_blog'
         : 'jerrys_garden_bouquets';
       const payload = image.split(',')[1] || '';
       const bytes = Buffer.from(payload, 'base64');

@@ -1,3 +1,4 @@
+import type { BlogFields, BlogPost } from '../../shared/blog';
 import type { SavedDeliveryAddress } from '../../shared/deliveryAddress';
 import { RibbonBouquet, Order, StoreSettings, UserAccount, OrderStatus, Coupon } from '../types';
 
@@ -476,4 +477,16 @@ export async function apiMarkOrderPaid(id:string):Promise<{success:boolean;order
 }
 export async function apiReadyForPickup(id:string,payload:{parcel:import('../../shared/parcelShipping').Parcel;pickupDate:string;pickupTime:string;paymentConfirmed:boolean;confirmSingleBox:boolean;acceptedCourierFee:number}):Promise<{success:boolean;order:Order}>{
   return parseResponse(await fetch(API_URL+'/api/admin/orders/'+encodeURIComponent(id)+'/ready-for-pickup',{method:'POST',headers:jsonHeaders,credentials:'include',body:JSON.stringify(payload)}));
+}
+
+export async function apiListBlogPosts() {
+  const res = await fetch(`${API_URL}/api/admin/blog`, authOptions);
+  return (await parseResponse<{ posts: BlogPost[] }>(res)).posts;
+}
+
+export async function apiSaveBlogPost(fields: BlogFields, publish: boolean, slug?: string) {
+  const res = await fetch(`${API_URL}/api/admin/blog`, {
+    ...authOptions, method: 'PUT', headers: jsonHeaders, body: JSON.stringify({ ...fields, publish, slug }),
+  });
+  return (await parseResponse<{ post: BlogPost }>(res)).post;
 }

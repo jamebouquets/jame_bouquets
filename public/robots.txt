@@ -5,3 +5,4 @@ User-agent: OAI-SearchBot
 Allow: /
 
 Sitemap: https://jamebouquets.in/sitemap.xml
+Sitemap: https://jamebouquets.in/blog-sitemap.xml
