@@ -1,5 +1,6 @@
 import { sanitizeProductSeo } from './shared/productSeo';
 import { registerBlogRoutes } from './server/blog';
+import { registerAboutRoutes } from './server/about';
 import { normalizeDeliveryAddress, normalizeDeliveryAddressBook } from './shared/deliveryAddress.js';
 import { preparationDaysFor, enabledCourierModes, carrierModeCode, carrierShippingName, customerShippingFee, type CourierMode, type DeliveryMode } from './shared/deliveryModes';
 import { validParcel, estimateParcel, chargeableGrams } from './shared/parcelShipping';
@@ -393,6 +394,7 @@ async function startServer() {
   app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
   registerBlogRoutes(app, requireOwner, requireClientHeader);
+  registerAboutRoutes(app, requireOwner, requireClientHeader);
 
   // API Health check
   app.get('/api/health', (req, res) => {
@@ -2075,7 +2077,6 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), 'dist');
-    app.get('/about', (_req, res) => res.sendFile(path.join(distPath, 'about.html')));
     app.use(express.static(distPath));
     app.get('*', (req, res) => {
       res.sendFile(path.join(distPath, 'app-shell.html'));

@@ -1,4 +1,5 @@
 import BlogEditor from './BlogEditor';
+import AboutEditor from './AboutEditor';
 import { useState, useEffect, type FormEvent } from 'react';
 import { 
   Package, 
@@ -77,7 +78,7 @@ export default function OwnerDashboard({
   onCloseDashboard,
   onOpenSiteEditor,
 }: OwnerDashboardProps) {
-  const [activeTab, setActiveTab] = useState<'orders' | 'catalog' | 'stock' | 'customers' | 'coupons' | 'reviews' | 'blog' | 'settings'>('orders');
+  const [activeTab, setActiveTab] = useState<'orders' | 'catalog' | 'stock' | 'customers' | 'coupons' | 'reviews' | 'blog' | 'about' | 'settings'>('orders');
   const [statusFilter, setStatusFilter] = useState<'ALL' | OrderStatus>('ALL');
   const [orderSearch, setOrderSearch] = useState('');
   const [orderFrom, setOrderFrom] = useState('');
@@ -330,6 +331,7 @@ export default function OwnerDashboard({
             ['coupons', 'Offers', coupons.length],
             ['reviews', 'Reviews', null],
             ['blog', 'Blog', null],
+            ['about', 'About Us', null],
             ['settings', 'Settings', null],
           ] as const).map(([tab, label, count]) => (
             <button key={tab} type="button" onClick={() => setActiveTab(tab)}
@@ -669,6 +671,7 @@ export default function OwnerDashboard({
 
         {activeTab === 'reviews' && <ReviewModerationPanel/>}
         {activeTab === 'blog' && <BlogEditor/>}
+        {activeTab === 'about' && <AboutEditor/>}
         {activeTab === 'settings' && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             

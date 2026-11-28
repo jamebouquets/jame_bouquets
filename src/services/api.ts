@@ -1,3 +1,4 @@
+import type { AboutContent } from '../../shared/about';
 import { sanitizeProductSeo } from '../../shared/productSeo';
 import type { BlogBanner, BlogFields, BlogPost } from '../../shared/blog';
 import type { SavedDeliveryAddress } from '../../shared/deliveryAddress';
@@ -503,4 +504,13 @@ export async function apiSaveBlogBanner(banner: BlogBanner) {
     ...authOptions, method: 'PUT', headers: jsonHeaders, body: JSON.stringify(banner),
   });
   return (await parseResponse<{ banner: BlogBanner }>(res)).banner;
+}
+
+export async function apiGetAbout(): Promise<AboutContent> {
+  const res = await fetch(`${API_URL}/api/admin/about`, { ...authOptions, cache: 'no-store' });
+  return (await parseResponse<{ content: AboutContent }>(res)).content;
+}
+export async function apiSaveAbout(content: AboutContent): Promise<AboutContent> {
+  const res = await fetch(`${API_URL}/api/admin/about`, { ...authOptions, method: 'PUT', headers: jsonHeaders, body: JSON.stringify(content) });
+  return (await parseResponse<{ content: AboutContent }>(res)).content;
 }

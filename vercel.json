@@ -18,7 +18,7 @@
     },
     {
       "source": "/about",
-      "destination": "/about.html"
+      "destination": "https://jerrys-garden.onrender.com/about"
     },
     {
       "source": "/returnpolicy",
@@ -72,6 +72,13 @@
           "value": "noindex"
         }
       ]
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/about.html",
+      "destination": "/about",
+      "permanent": true
     }
   ]
 }
