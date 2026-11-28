@@ -50,7 +50,7 @@ export default function BouquetCard({
     return () => { cancelled = true; };
   }, [bouquet.id, bouquet.parcelWeightGrams,bouquet.parcelLengthCm,bouquet.parcelWidthCm,bouquet.parcelHeightCm]);
   return (
-    <div role="link" tabIndex={0} onKeyDown={event => { if (event.target !== event.currentTarget) return; if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelect(bouquet); } }} onClick={event => { if ((event.target as HTMLElement).closest("button")) return; onSelect(bouquet); }} className="jb-product-card group bg-white border border-stone-200/60 hover:border-stone-300 transition-all duration-300 flex flex-col overflow-hidden relative cursor-pointer no-underline">
+    <div onClick={event => { if ((event.target as HTMLElement).closest("button, a")) return; onSelect(bouquet); }} className="jb-product-card group bg-white border border-stone-200/60 hover:border-stone-300 transition-all duration-300 flex flex-col overflow-hidden relative cursor-pointer no-underline">
       {/* Labels sit above the image, never over the product photo. */}
       <div className="relative flex min-h-9 items-center justify-between gap-1 border-b border-stone-100 bg-white px-2 py-1 sm:px-3">
         {bouquet.featured && (
@@ -109,7 +109,7 @@ export default function BouquetCard({
           </div>
 
           <h3 className="jb-card-title font-serif font-normal text-stone-900 text-sm leading-snug sm:text-xl hover:text-stone-600 transition-colors line-clamp-2 min-h-9 sm:min-h-0">
-            {bouquet.title}
+            <a href={`/products/${encodeURIComponent(bouquet.id)}${size ? `?size=${encodeURIComponent(size)}` : ''}`} onClick={event => { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return; event.preventDefault(); onSelect(bouquet); }} className="focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-700">{bouquet.title}</a>
           </h3>
 
           {size && <p className="mt-1 text-xs text-stone-600">{startingOption?.name || PRODUCT_SIZE_LABELS[size]}</p>}

@@ -336,9 +336,11 @@ export default function App() {
       allProducts,
       productId,
       product: bouquets.find(product => product.id === productId),
-      privatePage: editorRoute || isOwnerView || Boolean(productId && catalogStatus === 'ready' && !bouquets.some(product => product.id === productId)),
+      privatePage: editorRoute || isOwnerView || window.location.pathname === '/owner-login' || new URLSearchParams(window.location.search).has('owner'),
+      missingProduct: Boolean(productId && catalogStatus === 'ready' && !bouquets.some(product => product.id === productId)),
+      logoUrl: storeSettings.logoUrl,
     });
-  }, [siteContent.seo, editorRoute, productId, bouquets, allProducts, studioPreview, isOwnerView, catalogStatus]);
+  }, [siteContent.seo, editorRoute, productId, bouquets, allProducts, studioPreview, isOwnerView, catalogStatus, storeSettings.logoUrl]);
 
   // Keep the order queue current while the admin is viewing the dashboard.
   useEffect(() => {

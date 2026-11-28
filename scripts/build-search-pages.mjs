@@ -68,10 +68,19 @@ const catalogue = index
   .replace(/(<meta (?:name|property)="(?:description|og:description|twitter:description)" content=")[^"]*/g, `$1${escapeHtml(catalogueDescription)}`)
   .replace(/(<meta (?:name|property)="(?:og:title|twitter:title)" content=")[^"]*/g, `$1${escapeHtml(catalogueTitle)}`)
   .replace(/(<meta property="og:url" content=")[^"]*/, `$1${origin}/all-products`)
-  .replace('</head>', `  <link rel="canonical" href="${origin}/all-products">\n  </head>`);
+  .replace(/<link rel="canonical"[^>]*>/, `<link rel="canonical" href="${origin}/all-products">`)
+  .replace(/<script id="storefront-brand-data"[^>]*>[\s\S]*?<\/script>/, '');
 await writeFile(new URL('catalogue.html', output), catalogue);
 
-const routes = ['/', '/all-products', '/blog', ...guides.map(guidePath)];
+// Shared SPA routes must not inherit the homepage canonical or homepage-only schema.
+const shell = index
+  .replace(/<link rel="canonical"[^>]*>/, '')
+  .replace(/<script id="storefront-brand-data"[^>]*>[\s\S]*?<\/script>/, '')
+  .replace(/<meta property="og:url"[^>]*>/, '')
+  .replace(/<main style="padding:32px;text-align:center;font-family:Arial,sans-serif">[\s\S]*?<\/main>/, '<p>Enable JavaScript to browse Jame Bouquets. <a href="/all-products">Browse the collection</a></p>');
+await writeFile(new URL('app-shell.html', output), shell);
+
+const routes = ['/', '/all-products', '/blog', '/returnpolicy', ...guides.map(guidePath)];
 await writeFile(new URL('sitemap.xml', output), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${routes.map((route) => `  <url><loc>${origin}${route}</loc></url>`).join('\n')}

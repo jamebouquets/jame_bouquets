@@ -857,8 +857,8 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
     heroBackground: '#F4F0EA', storyBackground: '#EDE7E0', customBackground: '#F1ECE5', footerBackground: '#292524',
   },
   seo: {
-    title: 'Jame Bouquets · Handmade Ribbon Bouquets in Berhampore',
-    description: 'Shop handcrafted ribbon bouquets, keychains and gifts from Jame Bouquets in Berhampore, Murshidabad.',
+    title: 'Jame Bouquets | Handmade Flower Bouquets',
+    description: 'Discover handcrafted ribbon flower bouquets, pipe cleaner flowers, keychains and thoughtful gifts for your loved ones at Jame Bouquets.',
   },
   hero: {
     eyebrow: 'Jame Bouquets · Handmade Gifts',
@@ -1240,8 +1240,8 @@ export function sanitizeSiteContent(value: unknown, includeLibrary = true): Site
       footerBackground: hex(raw.appearance?.footerBackground, d.appearance.footerBackground),
     },
     seo: {
-      title: fieldText(raw.seo, 'title', d.seo.title, 70),
-      description: fieldText(raw.seo, 'description', d.seo.description, 160),
+      title: fieldText(raw.seo, 'title', d.seo.title, 70) === 'Jame Bouquets · Handmade Ribbon Bouquets in Berhampore' ? d.seo.title : fieldText(raw.seo, 'title', d.seo.title, 70),
+      description: fieldText(raw.seo, 'description', d.seo.description, 160) === 'Shop handcrafted ribbon bouquets, keychains and gifts from Jame Bouquets in Berhampore, Murshidabad.' ? d.seo.description : fieldText(raw.seo, 'description', d.seo.description, 160),
     },
     hero: {
       eyebrow: fieldText(raw.hero, 'eyebrow', d.hero.eyebrow),

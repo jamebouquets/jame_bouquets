@@ -51,8 +51,23 @@ export function updateStorefrontSeo(options: {
   productId: string | null;
   product?: RibbonBouquet;
   privatePage: boolean;
+  logoUrl?: string;
+  missingProduct?: boolean;
 }) {
-  const { home, allProducts, productId, product, privatePage } = options;
+  const { home, allProducts, productId, product, privatePage, missingProduct } = options;
+  const brandData = document.getElementById('storefront-brand-data');
+  if (privatePage || productId || allProducts) brandData?.remove();
+  else {
+    const logo = options.logoUrl && /^https:\/\//i.test(options.logoUrl) ? options.logoUrl : `${siteUrl}/favicon.png`;
+    const brand = brandData ?? document.createElement('script');
+    brand.id = 'storefront-brand-data';
+    brand.setAttribute('type', 'application/ld+json');
+    brand.textContent = JSON.stringify({ '@context': 'https://schema.org', '@graph': [
+      { '@type': 'OnlineStore', '@id': `${siteUrl}/#organization`, name: 'Jame Bouquets', url: `${siteUrl}/`, logo, description: home.description, sameAs: ['https://www.instagram.com/jamebouquets'] },
+      { '@type': 'WebSite', '@id': `${siteUrl}/#website`, name: 'Jame Bouquets', url: `${siteUrl}/`, publisher: { '@id': `${siteUrl}/#organization` }, inLanguage: 'en-IN' },
+    ] });
+    if (!brand.isConnected) document.head.append(brand);
+  }
   const pageUrl = siteUrl + (productId ? `/products/${encodeURIComponent(productId)}` : allProducts ? '/all-products' : '/');
   const title = productId ? `${product?.title ?? 'Product'} | Jame Bouquets` : allProducts ? catalogueTitle : home.title;
   const description = productId ? product?.description || home.description : allProducts ? catalogueDescription : home.description;
@@ -63,8 +78,10 @@ export function updateStorefrontSeo(options: {
   setMeta('property', 'og:title', title);
   setMeta('property', 'og:description', description);
   setMeta('property', 'og:url', pageUrl);
+  setMeta('property', 'og:type', product ? 'product' : 'website');
+  setMeta('property', 'og:site_name', 'Jame Bouquets');
   setMeta('property', 'og:image', image);
-  setMeta('property', 'og:image:alt', product?.title || 'Jame Bouquets — handmade ribbon bouquets and keepsakes');
+  setMeta('property', 'og:image:alt', product?.title || 'Jame Bouquets handmade ribbon bouquets and keepsakes');
   setMeta('name', 'twitter:title', title);
   setMeta('name', 'twitter:description', description);
   setMeta('name', 'twitter:image', image);
@@ -72,10 +89,10 @@ export function updateStorefrontSeo(options: {
   const canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]') ?? document.createElement('link');
   canonical.rel = 'canonical';
   canonical.href = pageUrl;
-  if (privatePage) canonical.remove();
+  if (privatePage || missingProduct || (productId && !product)) canonical.remove();
   else if (!canonical.isConnected) document.head.append(canonical);
 
-  if (privatePage) setMeta('name', 'robots', 'noindex');
+  if (privatePage || missingProduct) setMeta('name', 'robots', 'noindex');
   else document.head.querySelector('meta[name="robots"]')?.remove();
 
   const data = document.getElementById('storefront-product-data');

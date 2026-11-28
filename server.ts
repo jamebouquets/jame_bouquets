@@ -1224,6 +1224,21 @@ async function startServer() {
     catch { return res.status(502).json({ success: false, error: 'Courier shipping estimate is currently unavailable.' }); }
   });
 
+  // Public catalogue URLs only; stock changes do not remove an otherwise valid product page.
+  app.get('/product-sitemap.xml', async (_req, res) => {
+    try {
+      const database = await getMongoDb();
+      if (!database) return res.status(503).send('Catalogue temporarily unavailable.');
+      const records = await database.collection('products').find({}, { projection: { _id: 0, id: 1 } }).toArray();
+      const ids = [...new Set(records.map(record => record.id).filter((id): id is string => typeof id === 'string' && id.length > 0))];
+      const urls = ids.map(id => '<url><loc>https://jamebouquets.in/products/' + encodeURIComponent(id).replace(/'/g, '%27') + '</loc></url>');
+      res.set('Cache-Control', 'public, max-age=300, s-maxage=900');
+      return res.type('application/xml').send('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + urls.join('\n') + '\n</urlset>');
+    } catch {
+      return res.status(503).send('Catalogue temporarily unavailable.');
+    }
+  });
+
   app.get('/api/bouquets', async (req, res) => {
     try {
       const bouquets = await mongoGetBouquets();
@@ -2060,7 +2075,7 @@ async function startServer() {
     const distPath = path.join(process.cwd(), 'dist');
     app.use(express.static(distPath));
     app.get('*', (req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
+      res.sendFile(path.join(distPath, 'app-shell.html'));
     });
   }
 

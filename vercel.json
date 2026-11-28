@@ -1,8 +1,21 @@
 {
   "rewrites": [
-    { "source": "/blog", "destination": "https://jerrys-garden.onrender.com/blog" },
-    { "source": "/blog/:slug", "destination": "https://jerrys-garden.onrender.com/blog/:slug" },
-    { "source": "/blog-sitemap.xml", "destination": "https://jerrys-garden.onrender.com/blog-sitemap.xml" },
+    {
+      "source": "/blog",
+      "destination": "https://jerrys-garden.onrender.com/blog"
+    },
+    {
+      "source": "/blog/:slug",
+      "destination": "https://jerrys-garden.onrender.com/blog/:slug"
+    },
+    {
+      "source": "/blog-sitemap.xml",
+      "destination": "https://jerrys-garden.onrender.com/blog-sitemap.xml"
+    },
+    {
+      "source": "/product-sitemap.xml",
+      "destination": "https://jerrys-garden.onrender.com/product-sitemap.xml"
+    },
     {
       "source": "/returnpolicy",
       "destination": "/return-policy.html"
@@ -13,15 +26,19 @@
     },
     {
       "source": "/admin/editor",
-      "destination": "/index.html"
+      "destination": "/app-shell.html"
     },
     {
       "source": "/products/:productId",
+      "destination": "/app-shell.html"
+    },
+    {
+      "source": "/",
       "destination": "/index.html"
     },
     {
       "source": "/:path*",
-      "destination": "/index.html"
+      "destination": "/app-shell.html"
     }
   ],
   "headers": [
