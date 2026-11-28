@@ -1,3 +1,4 @@
+import { PRODUCT_SEO_LIMITS } from '../../shared/productSeo';
 import { validParcel, chargeableGrams } from '../../shared/parcelShipping';
 import { useState, type FormEvent, type ChangeEvent } from 'react';
 import { X, Sparkles, Check, Loader2 } from 'lucide-react';
@@ -38,6 +39,9 @@ export default function BouquetEditorModal({
   const [title, setTitle] = useState(bouquetToEdit?.title || '');
   const [stockLeft, setStockLeft] = useState(bouquetToEdit?.stockLeft?.toString() ?? '');
   const [description, setDescription] = useState(bouquetToEdit?.description || '');
+  const [seoTitle, setSeoTitle] = useState(bouquetToEdit?.seoTitle || '');
+  const [seoDescription, setSeoDescription] = useState(bouquetToEdit?.seoDescription || '');
+  const [imageAlt, setImageAlt] = useState(bouquetToEdit?.imageAlt || '');
   const [ribbonColorsText, setRibbonColorsText] = useState(
     bouquetToEdit?.ribbonColors.join(', ') || ''
   );
@@ -145,6 +149,7 @@ export default function BouquetEditorModal({
       stockLeft: Number(stockLeft),
       ...defaultOption.parcel,
       description: description.trim(),
+      seoTitle: seoTitle.trim(), seoDescription: seoDescription.trim(), imageAlt: imageAlt.trim(),
       ribbonColors: colors.length > 0 ? colors : ['Custom Ribbon Colors'],
       ribbonMaterial: bouquetToEdit?.ribbonMaterial || 'Handcrafted',
       flowerCount: defaultOption.flowerCount,
@@ -288,6 +293,19 @@ export default function BouquetEditorModal({
             />
           </div>
 
+          <section className="space-y-3 rounded-xl border border-stone-200 p-4" aria-label="Product search visibility">
+            <h3 className="text-sm font-semibold text-stone-800">Search visibility (SEO)</h3>
+            <p className="text-xs text-stone-500">Optional. Leave blank to use the product name and description automatically. These fields do not rename the product in the shop.</p>
+            <label className="block text-xs text-stone-700">Search title ({seoTitle.length}/{PRODUCT_SEO_LIMITS.seoTitle})
+              <input className="mt-1 w-full rounded-lg border border-stone-200 p-2" value={seoTitle} onChange={e=>setSeoTitle(e.target.value)} maxLength={PRODUCT_SEO_LIMITS.seoTitle} placeholder="Paradise Red Ribbon Flower Bouquet"/>
+            </label>
+            <label className="block text-xs text-stone-700">Search description ({seoDescription.length}/{PRODUCT_SEO_LIMITS.seoDescription})
+              <textarea className="mt-1 w-full rounded-lg border border-stone-200 p-2" rows={3} value={seoDescription} onChange={e=>setSeoDescription(e.target.value)} maxLength={PRODUCT_SEO_LIMITS.seoDescription} placeholder="Describe what makes this gift special."/>
+            </label>
+            <label className="block text-xs text-stone-700">Product photo description (alt text)
+              <input className="mt-1 w-full rounded-lg border border-stone-200 p-2" value={imageAlt} onChange={e=>setImageAlt(e.target.value)} maxLength={PRODUCT_SEO_LIMITS.imageAlt} placeholder="Describe the actual product shown in the photos"/>
+            </label>
+          </section>
           <div>
             <label className="block text-xs font-medium text-stone-700 mb-2">What's Inside · One item per line</label>
             <textarea

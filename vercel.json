@@ -17,6 +17,10 @@
       "destination": "https://jerrys-garden.onrender.com/product-sitemap.xml"
     },
     {
+      "source": "/about",
+      "destination": "/about.html"
+    },
+    {
       "source": "/returnpolicy",
       "destination": "/return-policy.html"
     },

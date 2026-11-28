@@ -15,6 +15,9 @@ export interface RibbonBouquet {
   parcelWeightGrams?: number;
   imageUrl: string;
   description: string;
+  seoTitle?: string;
+  seoDescription?: string;
+  imageAlt?: string;
   ribbonColors: string[];
   ribbonMaterial: string;
   flowerCount: number;

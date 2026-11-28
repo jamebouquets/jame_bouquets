@@ -1,3 +1,4 @@
+import { productSearchTitle, productSearchDescription, productImageAlt, productBreadcrumbs } from '../../shared/productSeo';
 import { hasProductSizes, normalizeProductSizes } from '../../shared/productSizes';
 import type { RibbonBouquet } from '../types';
 
@@ -23,7 +24,7 @@ function describeProduct(product: RibbonBouquet, url: string) {
     '@type': 'Product',
     name: product.title,
     description: product.description,
-    image: product.imageUrl || undefined,
+    image: [...new Set([product.imageUrl, ...normalizeProductSizes(product).filter(size => size.available).flatMap(size => size.images || [])].filter(Boolean))],
     sku: product.id,
     brand: { '@type': 'Brand', name: 'Jame Bouquets' },
     url,
@@ -69,8 +70,8 @@ export function updateStorefrontSeo(options: {
     if (!brand.isConnected) document.head.append(brand);
   }
   const pageUrl = siteUrl + (productId ? `/products/${encodeURIComponent(productId)}` : allProducts ? '/all-products' : '/');
-  const title = productId ? `${product?.title ?? 'Product'} | Jame Bouquets` : allProducts ? catalogueTitle : home.title;
-  const description = productId ? product?.description || home.description : allProducts ? catalogueDescription : home.description;
+  const title = productId ? (product ? productSearchTitle(product) : 'Product | Jame Bouquets') : allProducts ? catalogueTitle : home.title;
+  const description = productId ? (product ? productSearchDescription(product) : home.description) : allProducts ? catalogueDescription : home.description;
   const image = product?.imageUrl || `${siteUrl}/social-preview.svg`;
 
   document.title = title;
@@ -81,7 +82,7 @@ export function updateStorefrontSeo(options: {
   setMeta('property', 'og:type', product ? 'product' : 'website');
   setMeta('property', 'og:site_name', 'Jame Bouquets');
   setMeta('property', 'og:image', image);
-  setMeta('property', 'og:image:alt', product?.title || 'Jame Bouquets handmade ribbon bouquets and keepsakes');
+  setMeta('property', 'og:image:alt', product ? productImageAlt(product) : 'Jame Bouquets handmade ribbon bouquets and keepsakes');
   setMeta('name', 'twitter:title', title);
   setMeta('name', 'twitter:description', description);
   setMeta('name', 'twitter:image', image);
@@ -95,6 +96,15 @@ export function updateStorefrontSeo(options: {
   if (privatePage || missingProduct) setMeta('name', 'robots', 'noindex');
   else document.head.querySelector('meta[name="robots"]')?.remove();
 
+  const breadcrumbs = document.getElementById('storefront-breadcrumb-data');
+  if (!product || privatePage || missingProduct) breadcrumbs?.remove();
+  else {
+    const crumb = breadcrumbs ?? document.createElement('script');
+    crumb.id = 'storefront-breadcrumb-data';
+    crumb.setAttribute('type', 'application/ld+json');
+    crumb.textContent = JSON.stringify(productBreadcrumbs(product));
+    if (!crumb.isConnected) document.head.append(crumb);
+  }
   const data = document.getElementById('storefront-product-data');
   if (!product || privatePage) {
     data?.remove();

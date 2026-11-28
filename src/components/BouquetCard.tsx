@@ -1,3 +1,4 @@
+import { productImageAlt } from '../../shared/productSeo';
 import { validParcel, chargeableGrams } from '../../shared/parcelShipping';
 import { useEffect, useState } from 'react';
 import { Star, ShoppingCart } from 'lucide-react';
@@ -66,7 +67,7 @@ export default function BouquetCard({
       >
         <img
           src={bouquet.imageUrl}
-          alt={bouquet.title}
+          alt={productImageAlt(bouquet, size ? startingOption?.name : undefined)}
           referrerPolicy="no-referrer"
           className="jb-card-photo w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
           loading="lazy"

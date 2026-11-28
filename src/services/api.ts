@@ -1,3 +1,4 @@
+import { sanitizeProductSeo } from '../../shared/productSeo';
 import type { BlogBanner, BlogFields, BlogPost } from '../../shared/blog';
 import type { SavedDeliveryAddress } from '../../shared/deliveryAddress';
 import { RibbonBouquet, Order, StoreSettings, UserAccount, OrderStatus, Coupon } from '../types';
@@ -213,6 +214,7 @@ export function normalizeCatalogProducts(value: unknown): RibbonBouquet[] {
     if (!Number.isFinite(price) || price < 0) return [];
     return [{
       ...item,
+      ...sanitizeProductSeo(item),
       id: item.id,
       title: typeof item.title === 'string' ? item.title : 'Handmade bouquet',
       category: typeof item.category === 'string' ? item.category : 'Ribbon Bouquets',

@@ -1,3 +1,4 @@
+import { sanitizeProductSeo } from './shared/productSeo';
 import { registerBlogRoutes } from './server/blog';
 import { normalizeDeliveryAddress, normalizeDeliveryAddressBook } from './shared/deliveryAddress.js';
 import { preparationDaysFor, enabledCourierModes, carrierModeCode, carrierShippingName, customerShippingFee, type CourierMode, type DeliveryMode } from './shared/deliveryModes';
@@ -1312,6 +1313,7 @@ async function startServer() {
         return res.status(400).json({ success: false, error: 'Enter valid packed parcel measurements for each available size.' });
       }
       const previous = await database.collection('products').findOne({ id: bouquet.id });
+      Object.assign(bouquet, sanitizeProductSeo({ ...previous, ...bouquet }));
       const saved = await mongoSaveBouquet(bouquet);
       if (!saved) return res.status(503).json({ success: false, connected: false, error: 'Database is unavailable.' });
       const cleanup = previous && previous.imageUrl !== saved.imageUrl
@@ -2073,6 +2075,7 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), 'dist');
+    app.get('/about', (_req, res) => res.sendFile(path.join(distPath, 'about.html')));
     app.use(express.static(distPath));
     app.get('*', (req, res) => {
       res.sendFile(path.join(distPath, 'app-shell.html'));

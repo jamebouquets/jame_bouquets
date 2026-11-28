@@ -1,3 +1,4 @@
+import { productImageAlt } from '../../shared/productSeo';
 import type { DeliveryMode } from '../../shared/deliveryModes';
 import CustomerCopy from './CustomerCopy';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -126,9 +127,9 @@ export default function ProductPage({
     <main id="product-page" className="flex-1 bg-[#FAF8F5] text-stone-900">
       <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-8 lg:px-12">
         <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-xs text-stone-500">
-          <button onClick={() => onBackToShop()} className="hover:text-stone-900"><CustomerCopy id={"product.0"} fallback={"Home"}/></button>
+          <a href="/" className="hover:text-stone-900"><CustomerCopy id={"product.0"} fallback={"Home"}/></a>
           <ChevronRight className="h-3.5 w-3.5"/>
-          <button onClick={() => onBackToShop(product.category)} className="hover:text-stone-900">{product.category}</button>
+          <a href="/all-products" onClick={event => { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return; event.preventDefault(); onBackToShop(); }} className="hover:text-stone-900">All products</a>
           <ChevronRight className="h-3.5 w-3.5"/>
           <span className="max-w-48 truncate text-stone-800 sm:max-w-none">{product.title}</span>
         </nav>
@@ -137,7 +138,7 @@ export default function ProductPage({
             <button type="button" style={{touchAction:"pan-y pinch-zoom"}} onTouchStart={e => { suppressClick.current=false; const t=e.touches[0]; touchStart.current=e.touches.length===1?{x:t.clientX,y:t.clientY}:null; }} onTouchCancel={()=>{touchStart.current=null;}} onTouchEnd={e=>{const start=touchStart.current; touchStart.current=null; if(!start||photos.length<2||!e.changedTouches.length)return; const t=e.changedTouches[0]; const dx=t.clientX-start.x; const dy=t.clientY-start.y; if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.4){suppressClick.current=true;setPhotoIndex(i=>(i+(dx<0?1:photos.length-1))%photos.length);}}} onClick={() => { if(suppressClick.current){suppressClick.current=false;return;} setShowFullImage(v => !v); }}
               className="jb-product-gallery relative flex w-full items-center justify-center overflow-hidden border border-stone-200 bg-[#EEEAE5]"
               aria-label={showFullImage ? 'Fit product photo' : 'Enlarge product photo'}>
-              {photo ? <img src={photo} alt={product.title}
+              {photo ? <img src={photo} alt={productImageAlt(product, isBouquet ? chosen?.name : undefined, photoIndex)}
                 className={`w-full object-contain transition-all duration-300 ${showFullImage ? 'max-h-[80vh]' : 'jb-product-photo aspect-[4/5] max-h-[650px]'}`}/>
                 : <div className="flex aspect-[4/5] w-full items-center justify-center font-serif text-xl text-stone-400"><CustomerCopy id={"productExtra.0"} fallback={"Photograph unavailable"}/></div>}
               <span className="absolute bottom-4 right-4 border border-stone-200 bg-white/90 px-3 py-2 text-[11px] text-stone-800">
@@ -286,10 +287,10 @@ export default function ProductPage({
                 const variants = hasProductSizes(item) ? normalizeProductSizes(item).filter(v => v.available) : [];
                 const minimum = variants.length ? Math.min(...variants.map(v => v.price)) : item.price;
                 const summary = reviewSummaries[item.id];
-                return <button key={item.id} type="button" onClick={() => onSelectProduct(item.id)}
+                return <a key={item.id} href={`/products/${encodeURIComponent(item.id)}`} onClick={event => { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return; event.preventDefault(); onSelectProduct(item.id); }}
                   className="group overflow-hidden border border-stone-200 bg-white text-left transition hover:border-stone-400">
                   <div className="aspect-[4/5] overflow-hidden bg-stone-100">
-                    {item.imageUrl && <img src={item.imageUrl} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"/>}
+                    {item.imageUrl && <img src={item.imageUrl} alt={productImageAlt(item)} loading="lazy" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"/>}
                   </div>
                   <div className="p-3 sm:p-4">
                     <p className="text-[10px] text-stone-500">{item.category}</p>
@@ -297,7 +298,7 @@ export default function ProductPage({
                     <p className="mt-2 text-sm font-semibold">From ₹{minimum.toLocaleString('en-IN')}</p>
                     {summary?.count > 0 && <p className="mt-1 flex items-center gap-1 text-xs text-stone-600"><Star className="h-3.5 w-3.5 text-[#AC7D55]" fill="currentColor"/> {summary.average.toFixed(1)} ({summary.count})</p>}
                   </div>
-                </button>;
+                </a>;
               })}
             </div>
           </section>
@@ -306,6 +307,7 @@ export default function ProductPage({
           <button type="button" onClick={() => onBackToShop(product.category)} className="inline-flex items-center gap-2 text-xs font-medium text-stone-700 underline underline-offset-4">
             <ArrowLeft className="h-4 w-4"/> Back to the collection
           </button>
+          <a href="/blog" className="ml-5 inline-block text-xs text-stone-700 underline underline-offset-4">Gift ideas and bouquet care</a>
         </div>
       </div>
     </main>
