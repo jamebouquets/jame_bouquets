@@ -1,3 +1,4 @@
+import { productImageUrl } from '../../shared/productImages';
 import OptimizedProductImage from './OptimizedProductImage';
 import CustomerCopy from './CustomerCopy';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -126,15 +127,15 @@ export default function Navbar({
       {themeExtras?.navImageUrl && (
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
           <picture>
-            {themeExtras.navMobileImageUrl && <source media="(max-width: 680px)" srcSet={themeExtras.navMobileImageUrl}/>}
-            <img src={themeExtras.navImageUrl} alt="" loading="eager"
+            {themeExtras.navMobileImageUrl && <source media="(max-width: 680px)" srcSet={productImageUrl(themeExtras.navMobileImageUrl, 800)}/>}
+            <img src={productImageUrl(themeExtras.navImageUrl, 1440)} alt="" loading="eager" decoding="async" fetchPriority="low"
               className="jb-nav-photo h-full w-full object-cover"
               style={{
                 '--jb-nav-desktop-crop': `${themeExtras.navImageCrop.x}% ${themeExtras.navImageCrop.y}%`,
                 '--jb-nav-mobile-crop': `${themeExtras.navMobileCrop.x}% ${themeExtras.navMobileCrop.y}%`,
                 opacity: themeExtras.navImageOpacity,
               } as import('react').CSSProperties}
-              onError={event => { event.currentTarget.style.display = 'none'; }}/>
+              onError={event => { const img=event.currentTarget; if (img.dataset.originalFallback !== '1') { img.dataset.originalFallback='1'; img.parentElement?.querySelector('source')?.removeAttribute('srcset'); img.src=themeExtras.navImageUrl; } else img.style.display='none'; }}/>
           </picture>
           <div className="jb-nav-photo-scrim absolute inset-0"/>
         </div>

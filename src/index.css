@@ -1593,3 +1593,10 @@
 .site-shell :is(.font-bold, .font-extrabold, .font-black) {
   font-weight: 600;
 }
+
+/* Keep decorative effects inexpensive on small displays while retaining theme artwork. */
+@media (max-width: 700px) {
+  .jb-hero-photo-parallax { transform: none !important; }
+  .jb-photo-snowflake:nth-of-type(n+13) { display: none; }
+  .jb-nav-surface { backdrop-filter: none; }
+}

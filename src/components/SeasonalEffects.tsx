@@ -40,7 +40,7 @@ export default function SeasonalEffects({
     const maxShift = mobile ? 16 : 36;
     let frame = 0;
     const clear = () => rootNode.style.setProperty('--jb-photo-parallax', '0px');
-    if (support || !desktopPhoto || !settings.parallax || reduceMotion) {
+    if (support || !desktopPhoto || !settings.parallax || reduceMotion || (mobile && !editorScroll)) {
       clear();
       return;
     }
@@ -84,7 +84,7 @@ export default function SeasonalEffects({
   const retinaSrcSet = (url: string, widths: number[]) =>
     widths.map(width => `${cdn(url, width)} ${width}w`).join(', ');
   const showSnow = showDecoration && theme === 'winter' && settings.snowEnabled;
-  const winterFlakes = showSnow ? Math.max(6, Math.min(32, Math.round(settings.snowDensity / 3))) : 0;
+  const winterFlakes = showSnow ? Math.max(6, Math.min(20, Math.round(settings.snowDensity / 3))) : 0;
 
   return (
     <div ref={root} aria-hidden="true" className={`jb-photo-atmosphere pointer-events-none absolute inset-0 z-0 overflow-hidden jb-seasonal-${theme}`}>
@@ -92,11 +92,11 @@ export default function SeasonalEffects({
         <picture className="absolute inset-0 h-full w-full">
           {mobilePhotoUrl && (
             <source media="(max-width: 700px)"
-              srcSet={retinaSrcSet(mobilePhotoUrl, [480, 720, 960, 1200, 1440, 1920])}
+              srcSet={retinaSrcSet(mobilePhotoUrl, [400, 640, 800, 960, 1200])}
               sizes="100vw"/>
           )}
           <img src={cdn(desktopPhoto, 1920)}
-            srcSet={retinaSrcSet(desktopPhoto, [640, 960, 1280, 1600, 1920, 2400, 3200])}
+            srcSet={retinaSrcSet(desktopPhoto, [640, 960, 1280, 1600, 1920, 2400])}
             sizes="100vw" alt="" draggable={false} fetchPriority="high" decoding="async"
             style={{
               '--jb-photo-crop-desktop': `${imageCrop?.desktop.x ?? 50}% ${imageCrop?.desktop.y ?? imagePosition}%`,

@@ -1,3 +1,4 @@
+import { productImageUrl } from '../../shared/productImages';
 import CustomerCopy from './CustomerCopy';
 import { Instagram, Mail, MapPin, Phone, MessageCircle, ShieldCheck } from 'lucide-react';
 import Logo from './Logo';
@@ -60,15 +61,15 @@ export default function Footer({
           {footerMode === 'image' && themeExtras?.footerImageUrl ? (
             <picture className="absolute inset-0">
               {themeExtras.footerMobileImageUrl &&
-                <source media="(max-width: 680px)" srcSet={themeExtras.footerMobileImageUrl}/>}
-              <img src={themeExtras.footerImageUrl} alt="" draggable={false}
+                <source media="(max-width: 680px)" srcSet={productImageUrl(themeExtras.footerMobileImageUrl, 800)}/>}
+              <img src={productImageUrl(themeExtras.footerImageUrl, 1440)} alt="" draggable={false}
                 loading="lazy" decoding="async"
                 className="jb-festival-real-image h-full w-full object-contain object-bottom"
                 style={{
                   '--jb-footer-desktop-crop': `${themeExtras.footerImageCrop.x}% ${themeExtras.footerImageCrop.y}%`,
                   '--jb-footer-mobile-crop': `${themeExtras.footerMobileCrop.x}% ${themeExtras.footerMobileCrop.y}%`,
                 } as import('react').CSSProperties}
-                onError={event => { event.currentTarget.style.display = 'none'; }}/>
+                onError={event => { const img=event.currentTarget;if(img.dataset.originalFallback!=='1'){img.dataset.originalFallback='1';img.parentElement?.querySelector('source')?.removeAttribute('srcset');img.src=themeExtras.footerImageUrl;}else img.style.display='none'; }}/>
             </picture>
           ) : (
             <div className="jb-festival-silhouette absolute inset-0"

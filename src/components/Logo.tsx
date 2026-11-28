@@ -1,3 +1,4 @@
+import OptimizedProductImage from './OptimizedProductImage';
 import { useState } from 'react';
 import CustomerCopy from './CustomerCopy';
 interface LogoProps {
@@ -27,7 +28,7 @@ export default function Logo({ size = 'md', showSubtitle = true, logoUrl, fallba
   return (
     <div className="flex items-center gap-2.5 group cursor-pointer select-none">
       {imageUrl ? (
-        <img key={imageUrl} src={imageUrl} alt="" decoding="async" onError={() => setFailedUrls(prev => prev.includes(imageUrl) ? prev : [...prev, imageUrl])} className={`block shrink-0 rounded-full object-contain border border-white/20 ${size === 'lg' ? 'h-14 w-14' : size === 'sm' ? 'h-8 w-8' : 'h-10 w-10'}`} />
+        <OptimizedProductImage key={imageUrl} src={imageUrl} widthHint={160} alt="" decoding="async" onError={() => setFailedUrls(prev => prev.includes(imageUrl) ? prev : [...prev, imageUrl])} className={`block shrink-0 rounded-full object-contain border border-white/20 ${size === 'lg' ? 'h-14 w-14' : size === 'sm' ? 'h-8 w-8' : 'h-10 w-10'}`} />
       ) : (
       // Default handcrafted emblem when no custom image is configured.
 

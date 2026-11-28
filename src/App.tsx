@@ -4,7 +4,7 @@ import { updateStorefrontSeo } from './services/storefrontSeo';
 import { DELIVERY_ADDRESS_FIELDS, DELIVERY_ADDRESS_LIMIT, normalizeDeliveryAddressBook, type SavedDeliveryAddress } from '../shared/deliveryAddress';
 import type { DeliveryMode } from '../shared/deliveryModes';
 import { CustomerTextContext } from './services/customerText';
-import { useState, useEffect, type CSSProperties } from 'react';
+import { useState, useEffect, lazy, Suspense, type CSSProperties } from 'react';
 import { Filter, Check, ShoppingBag, ArrowRight, Flower2, KeyRound, Gift, Sprout, LayoutGrid } from 'lucide-react';
 import {
   RibbonBouquet,
@@ -60,14 +60,6 @@ import BouquetCard from './components/BouquetCard';
 import ProductPage from './components/ProductPage';
 import { PRODUCT_SIZE_LABELS, normalizeProductSizes, productSizeFor, hasProductSizes, isProductSize } from '../shared/productSizes';
 import type { ProductSizeKey } from '../shared/productSizes';
-import CartDrawer from './components/CartDrawer';
-import CheckoutModal from './components/CheckoutModal';
-import OrderTrackingModal from './components/OrderTrackingModal';
-import AuthModal from './components/AuthModal';
-import OwnerLoginModal from './components/OwnerLoginModal';
-import OwnerDashboard from './components/OwnerDashboard';
-import OrderDetailsModal from './components/OrderDetailsModal';
-import BouquetEditorModal from './components/BouquetEditorModal';
 import RibbonStory from './components/RibbonStory';
 import CustomOrderSection from './components/CustomOrderSection';
 import SectionErrorBoundary from './components/SectionErrorBoundary';
@@ -75,13 +67,38 @@ import Footer from './components/Footer';
 import CustomerReviewsSection from './components/CustomerReviewsSection';
 import StorePolicies, { type PolicyType } from './components/StorePolicies';
 import CollectionShowcase from './components/CollectionShowcase';
-import WebsiteStudio from './studio/WebsiteStudio';
 import StudioErrorBoundary from './components/StudioErrorBoundary';
 import CustomPageBlock from './components/CustomPageBlock';
 import { DEFAULT_SITE_CONTENT, FONT_STACKS, safeEditorLink, sanitizeSiteContent } from '../shared/siteEditor';
 import type { SiteContent } from '../shared/siteEditor';
 import { storeDesignStyle, PromotionPopup } from './components/StoreDesignControls';
 
+const OwnerDashboard = lazy(() => import('./components/OwnerDashboard'));
+const WebsiteStudio = lazy(() => import('./studio/WebsiteStudio'));
+const BouquetEditorModal = lazy(() => import('./components/BouquetEditorModal'));
+const OrderDetailsModal = lazy(() => import('./components/OrderDetailsModal'));
+const CheckoutModal = lazy(() => import('./components/CheckoutModal'));
+const CartDrawer = lazy(() => import('./components/CartDrawer'));
+const AuthModal = lazy(() => import('./components/AuthModal'));
+const OwnerLoginModal = lazy(() => import('./components/OwnerLoginModal'));
+const OrderTrackingModal = lazy(() => import('./components/OrderTrackingModal'));
+const SITE_CACHE_KEY = 'jb-published-site-v2';
+function readPublishedCache(): SiteContent | null {
+  try {
+    const raw = localStorage.getItem(SITE_CACHE_KEY);
+    if (!raw) return null;
+    const entry = JSON.parse(raw);
+    if (!entry.content || typeof entry.savedAt !== 'number' || Date.now() - entry.savedAt > 120000) return null;
+    return sanitizeSiteContent(entry.content);
+  } catch { return null; }
+}
+const initialPublished = readPublishedCache();
+function cachePublished(content: SiteContent) {
+  try { localStorage.setItem(SITE_CACHE_KEY, JSON.stringify({ content, savedAt: Date.now() })); } catch {}
+}
+function ModalLoading() {
+  return <div role="status" className="fixed inset-0 z-50 grid place-items-center bg-black/30"><p className="rounded bg-white px-5 py-3 text-sm text-stone-800">Loading…</p></div>;
+}
 export default function App() {
   // Core App State
   const [bouquets, setBouquets] = useState<RibbonBouquet[]>([]);
@@ -101,12 +118,27 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, []);
 
-  const [siteContent, setSiteContent] = useState<SiteContent>(DEFAULT_SITE_CONTENT);
+  const [siteContent, setSiteContent] = useState<SiteContent>(() => initialPublished ?? DEFAULT_SITE_CONTENT);
+  const [publishedReady, setPublishedReady] = useState(Boolean(initialPublished));
   const [ownerChecked, setOwnerChecked] = useState(false);
   const editorRoute = window.location.pathname.startsWith('/admin/editor');
   const androidApp = !editorRoute && /\bJameBouquetsAndroid\/1\.1\b/.test(navigator.userAgent);
   const studioPreview = window.parent !== window && new URLSearchParams(window.location.search).get('studio-preview') === '1';
   const [previewReady,setPreviewReady] = useState(false);
+  // Give the published layout a brief opportunity to arrive before painting the defaults.
+  useEffect(() => {
+    if (studioPreview || editorRoute) { setPublishedReady(true); return; }
+    let active = true;
+    const timeout = window.setTimeout(() => { if (active) setPublishedReady(true); }, 1800);
+    apiGetPublishedSiteContent().then(content => {
+      if (!active) return;
+      cachePublished(content);
+      setSiteContent(content);
+    }).catch(() => {}).finally(() => {
+      if (active) { window.clearTimeout(timeout); setPublishedReady(true); }
+    });
+    return () => { active = false; window.clearTimeout(timeout); };
+  }, [studioPreview, editorRoute]);
   // The Studio is a viewport-sized workspace. A crop dialog is portalled to
   // document.body; without locking document scrolling, closing the dialog can
   // leave the browser scrolled below the fixed editor (a completely blank view).
@@ -296,9 +328,6 @@ export default function App() {
     };
     initRemoteData();
     refreshReviewDisplays();
-    if(!studioPreview) void apiGetPublishedSiteContent().then(setSiteContent).catch(() => {
-      // Render may be cold or offline; keep the storefront usable regardless.
-    });
 
     const refreshCatalog = async () => { const response = await apiGetBouquets(); if (response.connected) { setBouquets(response.bouquets); setCatalogStatus('ready'); } else setCatalogStatus('offline'); }
     const onVisible = () => { if (document.visibilityState === 'visible') void refreshCatalog(); };
@@ -314,7 +343,7 @@ export default function App() {
   useEffect(() => {
     const sync = () => {
       if (studioPreview || document.visibilityState !== 'visible') return;
-      void apiGetPublishedSiteContent().then(setSiteContent).catch(() => {});
+      void apiGetPublishedSiteContent().then(content => { cachePublished(content); setSiteContent(current => JSON.stringify(current) === JSON.stringify(content) ? current : content); }).catch(() => {});
     };
     document.addEventListener('visibilitychange', sync);
     const timer = window.setInterval(sync, 120000);
@@ -829,6 +858,7 @@ export default function App() {
             )}
 
           {featuredOnly&&<div className="text-center"><a href="/all-products" onClick={e=>{e.preventDefault();navigateCatalogue();}} className="inline-flex items-center gap-2 rounded border border-stone-400 px-6 py-3 text-sm font-semibold hover:bg-stone-100"><CustomerCopy id="shop.viewMore" fallback="View more"/><ArrowRight size={16}/></a></div>}</main>);};
+  if (!publishedReady && !studioPreview && !editorRoute) return <div className="min-h-screen bg-[#FAF8F5]" role="status" aria-label="Loading Jame Bouquets"/>;
   if(studioPreview&&(!ownerChecked||!isOwner||!previewReady))return <div className="p-8 text-sm">{ownerChecked&&!isOwner?'Owner session required for preview.':'Preparing secure storefront preview…'}</div>;
   return (
     <div className={`site-shell flex flex-col selection:bg-rose-100 selection:text-rose-900 ${editorRoute ? 'min-h-0 md:fixed md:inset-0 md:h-dvh md:w-screen md:overflow-hidden' : 'min-h-screen'} ${androidApp&&!isOwnerView?'pb-24':''}`} style={storefrontStyle} data-store-design={!editorRoute && siteContent.storeDesign.enabled ? "on" : "off"} data-site-theme={siteContent.theme} data-hover-lift={siteContent.effects.hoverLift ? "on" : "off"} data-festive-decor={siteContent.effects.enabled && siteContent.effects.illustrationEnabled ? "on" : "off"} data-illustration-placement={siteContent.effects.illustrationPlacement} data-festive-motion={siteContent.effects.enabled && siteContent.effects.artworkMotion ? "on" : "off"}>
@@ -845,8 +875,8 @@ export default function App() {
       {editorRoute ? (
         isOwner ? (
           <StudioErrorBoundary label="Website Studio">
-            <WebsiteStudio products={bouquets} onPublished={setSiteContent}
-              onExit={() => window.location.assign('/?owner=dashboard')}/>
+            <Suspense fallback={<div className="p-8 text-sm">Loading Website Editor…</div>}><WebsiteStudio products={bouquets} onPublished={setSiteContent}
+              onExit={() => window.location.assign('/?owner=dashboard')}/></Suspense>
           </StudioErrorBoundary>
         ) : (
           <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#F4F0EB] px-6 text-center">
@@ -863,7 +893,7 @@ export default function App() {
           </div>
         )
       ) : isOwner && isOwnerView ? (
-        <OwnerDashboard
+        <Suspense fallback={<div className="p-8 text-sm">Loading owner dashboard…</div>}><OwnerDashboard
           orders={orders}
           bouquets={bouquets}
           storeSettings={storeSettings}
@@ -886,7 +916,7 @@ export default function App() {
           onLogoutOwner={handleLogoutOwner}
           onCloseDashboard={() => setIsOwnerView(false)}
           onOpenSiteEditor={() => window.location.assign('/admin/editor')}
-        />
+        /></Suspense>
       ) : (
         /* CUSTOMER SHOP VIEW */
         <>
@@ -987,7 +1017,7 @@ export default function App() {
             <ThemeBanner theme={siteContent.theme} config={siteContent.themeBanners[siteContent.theme]} editorPreview={false}/>
             <section className="mx-3 mt-3 flex min-h-32 overflow-hidden rounded-2xl border border-rose-100 bg-rose-50 text-stone-900">
               <div className="flex flex-1 flex-col items-start justify-center gap-2 p-4"><span className="text-[10px] font-semibold uppercase tracking-wider text-rose-700">Handmade gifts</span><h1 className="text-xl font-semibold leading-tight">Flowers that last forever.</h1><button onClick={()=>navigateCatalogue()} className="rounded-full bg-stone-900 px-4 py-2 text-xs font-semibold text-white">Shop now</button></div>
-              {catalogStatus==='ready'&&bouquets.find(p=>p.featured&&p.imageUrl)?.imageUrl&&<img src={bouquets.find(p=>p.featured&&p.imageUrl)?.imageUrl} alt="" className="w-[40%] object-cover"/>}
+              {catalogStatus==='ready'&&bouquets.find(p=>p.featured&&p.imageUrl)?.imageUrl&&<OptimizedProductImage src={bouquets.find(p=>p.featured&&p.imageUrl)?.imageUrl || ''} widthHint={480} decoding="async" alt="" className="w-[40%] object-cover"/>}
             </section>
             {renderAppCategories()}
             {renderCatalogue(true)}
@@ -1083,6 +1113,7 @@ renderCatalogue(true)
         </>
       )}
 
+      <Suspense fallback={<ModalLoading/>}>
       {/* Cart Drawer */}
       {cartDrawerOpen && (
         <CartDrawer
@@ -1193,6 +1224,7 @@ renderCatalogue(true)
         />
       )}
 
+      </Suspense>
       </CustomerTextContext.Provider></CanvasOffsetContext.Provider>
     </div>
   );

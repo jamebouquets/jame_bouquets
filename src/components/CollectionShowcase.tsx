@@ -1,3 +1,4 @@
+import OptimizedProductImage from './OptimizedProductImage';
 import { ArrowUpRight } from 'lucide-react';
 import type { RibbonBouquet } from '../types';
 import type { SiteContent, TextPresentation, TextSlot } from '../../shared/siteEditor';
@@ -39,7 +40,7 @@ export default function CollectionShowcase({ content, products, onCategoryClick,
                 style={{ background: 'var(--jb-card-dark, #201C17)', color: content.text }}
                 aria-label={`View ${card.title} collection`}>
                 {imageUrl && (
-                  <img src={imageUrl} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
+                  <OptimizedProductImage src={imageUrl} widthHint={480} widths={[320,480,640]} sizes="(max-width: 767px) 48vw, (max-width: 1023px) 32vw, 20vw" alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
                     className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.06]"
                     style={{ objectPosition: card.imagePosition }}/>
                 )}

@@ -1,3 +1,4 @@
+import OptimizedProductImage from './OptimizedProductImage';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { DEFAULT_STORE_DESIGN, DEFAULT_PROMOTION, promotionActive, safeEditorLink } from '../../shared/siteEditor';
 import type { StoreDesign, PromotionConfig } from '../../shared/siteEditor';
@@ -52,7 +53,7 @@ export function PromotionPopup({config:c,product}:{config:PromotionConfig;produc
   return <dialog ref={ref} aria-label={c.title} onClose={()=>setOpen(false)} className="m-auto w-[min(92vw,440px)] max-h-[85vh] overflow-auto rounded-xl p-0 shadow-2xl backdrop:bg-black/50">
     <button type="button" autoFocus aria-label="Close promotion" onClick={close} className="absolute right-2 top-2 rounded bg-white px-3 py-2 text-stone-900">×</button>
     <div style={{background:c.background,color:c.textColor}} className="p-6 text-center">
-      {c.imageUrl&&<img src={c.imageUrl} alt="" className="mb-3 max-h-64 w-full object-contain"/>}<h2 className="font-serif text-2xl">{c.title}</h2><p className="mt-3 whitespace-pre-wrap text-sm">{c.message}</p>
+      {c.imageUrl&&<OptimizedProductImage src={c.imageUrl} widthHint={640} decoding="async" alt="" className="mb-3 max-h-64 w-full object-contain"/>}<h2 className="font-serif text-2xl">{c.title}</h2><p className="mt-3 whitespace-pre-wrap text-sm">{c.message}</p>
       {c.buttonText&&<a href={safeEditorLink(c.link)} onClick={close} className="mt-4 inline-block rounded border border-current px-4 py-2 text-sm">{c.buttonText}</a>}
     </div></dialog>;
 }

@@ -1,3 +1,4 @@
+import OptimizedProductImage from './OptimizedProductImage';
 import type { CSSProperties } from 'react';
 import { ArrowUpRight, Check } from 'lucide-react';
 import type { PageBlock } from '../../shared/siteEditor';
@@ -43,7 +44,7 @@ export default function CustomPageBlock({ block, preview = false }: Props) {
         {block.kind === 'image-text' ? (
           <div className="grid items-center gap-8 md:grid-cols-2 md:gap-14">
             {block.imageUrl && <div className="overflow-hidden bg-black/5">
-              <img src={block.imageUrl} alt={block.title} loading="lazy" className="aspect-[5/4] w-full object-cover"/>
+              <OptimizedProductImage src={block.imageUrl} widthHint={960} widths={[480,800,1200]} sizes="(max-width: 767px) 95vw, 50vw" decoding="async" alt={block.title} loading="lazy" className="aspect-[5/4] w-full object-cover"/>
             </div>}
             <div className={`flex flex-col ${alignment}`}>{intro}{link}</div>
           </div>
@@ -53,7 +54,7 @@ export default function CustomPageBlock({ block, preview = false }: Props) {
             {block.images.length > 0 ? (
               <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
                 {block.images.map((url, i) => (
-                  <img key={url + i} src={url} alt={`${block.title} photograph ${i + 1}`} loading="lazy"
+                  <OptimizedProductImage key={url + i} src={url} widthHint={640} widths={[320,640,960]} sizes="(max-width: 767px) 48vw, 33vw" decoding="async" alt={`${block.title} photograph ${i + 1}`} loading="lazy"
                     className="aspect-square w-full bg-black/5 object-cover"/>
                 ))}
               </div>

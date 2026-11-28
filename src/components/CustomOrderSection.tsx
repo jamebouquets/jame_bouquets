@@ -1,3 +1,4 @@
+import { productImageUrl } from '../../shared/productImages';
 import CustomerCopy from './CustomerCopy';
 import { useEffect, useMemo, useState, type FormEvent, type CSSProperties } from 'react';
 import { ArrowRight, CheckCircle2, Flower2, Gift, Minus, Plus } from 'lucide-react';
@@ -153,11 +154,11 @@ export default function CustomOrderSection({ onSubmit, mobileOpen, onMobileToggl
         <div className="jb-val-custom-photo-layer pointer-events-none absolute inset-0" aria-hidden="true">
           {(customPhoto || mobilePhoto) && (
             <picture>
-              {mobilePhoto && <source media="(max-width: 680px)" srcSet={mobilePhoto}/>}
+              {mobilePhoto && <source media="(max-width: 680px)" srcSet={productImageUrl(mobilePhoto, 800)}/>}
               <img className="jb-custom-photo absolute inset-0 h-full w-full object-cover"
-                src={customPhoto || mobilePhoto}
+                src={productImageUrl(customPhoto || mobilePhoto, 1440)}
                 alt="" loading="lazy" decoding="async"
-                onError={event => { event.currentTarget.style.visibility = 'hidden'; }}
+                onError={event => { const img=event.currentTarget; if(img.dataset.originalFallback !== '1'){img.dataset.originalFallback='1';img.parentElement?.querySelector('source')?.removeAttribute('srcset');img.src=customPhoto||mobilePhoto;}else img.style.visibility='hidden'; }}
                 style={{
                   '--jb-custom-desktop-crop': `${customCrop?.desktop.x ?? 50}% ${customCrop?.desktop.y ?? photoPosition}%`,
                   '--jb-custom-mobile-crop': `${customCrop?.mobile.x ?? 50}% ${customCrop?.mobile.y ?? photoPosition}%`,

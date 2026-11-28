@@ -1,9 +1,9 @@
+import OptimizedProductImage from './OptimizedProductImage';
 import type { ThemeBanner as ThemeBannerConfig, ThemeId } from '../../shared/siteEditor';
 import type { CSSProperties } from 'react';
 import { safeEditorLink } from '../../shared/siteEditor';
 import { ArrowUpRight } from 'lucide-react';
 import RichText from './RichText';
-import { optimizedCloudinaryUrl } from '../services/visualCrop';
 
 interface Props {
   theme: ThemeId;
@@ -12,7 +12,7 @@ interface Props {
 }
 export default function ThemeBanner({ theme, config, editorPreview = false }: Props) {
   if (!config.enabled) return null;
-  const media = optimizedCloudinaryUrl(config.imageUrl, 1600);
+  const media = config.imageUrl;
   const contentAlign = config.align || 'center';
   const alignClass = contentAlign === 'left' ? 'items-start text-left' :
     contentAlign === 'right' ? 'items-end text-right' : 'items-center text-center';
@@ -35,7 +35,7 @@ export default function ThemeBanner({ theme, config, editorPreview = false }: Pr
         '--jb-banner-accent': config.accentColor,
       } as CSSProperties}>
       {media && (
-        <img src={media} alt="" loading="eager" decoding="async" draggable={false}
+        <OptimizedProductImage src={media} widthHint={960} widths={[400,640,960,1440]} sizes="100vw" alt="" loading="eager" decoding="async" draggable={false}
           className="pointer-events-none absolute inset-0 h-full w-full object-cover"
           style={{ opacity: config.imageOpacity }}/>
       )}
