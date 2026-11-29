@@ -438,7 +438,7 @@ export default function App() {
       ];
     }
     updateCart(updatedCart);
-    if(!studioPreview)flyBouquet(source);
+    if(!studioPreview)flyBouquet(source,chosenBouquet.imageUrl);
     showToast(`Added ${quantity}× "${bouquet.title}" to bag!`);
   };
 

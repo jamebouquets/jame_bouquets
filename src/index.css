@@ -1610,14 +1610,14 @@
 .jb-heart-burst i{position:absolute;left:50%;top:50%;font-size:10px;font-style:normal;animation:jb-heart-burst .55s ease-out both}
 @keyframes jb-heart-burst{0%{transform:translate(-50%,-50%) rotate(var(--angle)) translateX(5px);opacity:1}100%{transform:translate(-50%,-50%) rotate(var(--angle)) translateX(32px) scale(.4);opacity:0}}
 @media(hover:hover) and (pointer:fine){
-.jb-catalog-grid:has(.jb-motion-card:hover) .jb-motion-card:not(:hover){opacity:.78}
+.site-shell .jb-catalog-grid:has(.jb-motion-card:hover) .jb-motion-card:not(:hover){transform:scale(.94);opacity:.87}
 .jb-motion-card{transition:transform .24s cubic-bezier(.2,.7,.25,1),opacity .24s,border-color .2s}
-.jb-motion-card:hover,.jb-motion-card:focus-within{transform:translateY(-4px) scale(1.015);z-index:2;opacity:1!important;border-color:#a8838c}
-.jb-motion-card:active{transform:scale(.98)}
+.site-shell[data-hover-lift] .jb-motion-card:hover,.site-shell .jb-motion-card:focus-within{transform:translateY(-5px) scale(1.065);z-index:3;opacity:1!important;border-color:#a8838c}
+.site-shell[data-hover-lift] .jb-motion-card:active{transform:scale(1.025)}
 }
 .jb-product-enter{animation:jb-product-pose .32s cubic-bezier(.18,.75,.25,1) both}
 @keyframes jb-product-pose{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
-.jb-cart-flight{position:fixed;z-index:2147483000;pointer-events:none;font-size:29px;line-height:1}
+.jb-cart-flight{position:fixed;z-index:2147483000;pointer-events:none;display:grid;place-items:center;width:56px;height:56px;border-radius:50%;overflow:hidden;background:#fff;border:2px solid #fff;box-shadow:0 3px 14px #0003;font-size:27px;line-height:1}.jb-cart-flight img{width:100%;height:100%;object-fit:cover}
 .jb-swipe-photo{transform:translateX(var(--jb-drag-x,0px));transition:transform .18s cubic-bezier(.2,.8,.2,1)}
 .jb-swipe-photo[data-swipe="1"]{animation:jb-swipe-next .34s cubic-bezier(.45,0,.25,1)}
 .jb-swipe-photo[data-swipe="-1"]{animation:jb-swipe-prev .34s cubic-bezier(.45,0,.25,1)}
@@ -1629,3 +1629,16 @@
 .jb-wishlist-dialog::backdrop{background:rgba(0,0,0,.35)}
 @keyframes jb-wishlist-in{from{transform:translateX(100%)}to{transform:translateX(0)}}
 @media(prefers-reduced-motion:reduce){.jb-motion-card,.jb-motion-card *, .jb-wish-button,.jb-wish-button *,.jb-snappy-button,.jb-product-enter,.jb-swipe-photo,.jb-admin-tab-motion,.jb-wishlist-dialog[open]{animation:none!important;transition:none!important;transform:none!important}.jb-catalog-grid:has(.jb-motion-card:hover) .jb-motion-card:not(:hover){opacity:1}.jb-heart-burst{display:none}}
+
+/* Quiet text navigation; expressive motion reserved for actual actions. */
+.site-shell .jb-nav-inner > nav button,.site-shell .jb-nav-inner > nav a,.site-shell .jb-mobile-menu > button{transition:color .15s ease,background-color .15s ease!important;transform:none!important;animation:none!important}
+.site-shell .jb-nav-inner > nav button:hover,.site-shell .jb-nav-inner > nav a:hover,.site-shell .jb-mobile-menu > button:hover{color:inherit!important;text-decoration:none;filter:none;letter-spacing:inherit}
+@media(prefers-reduced-motion:no-preference){
+.site-shell button:not(:disabled):not(.jb-wish-button):not([role=tab]):not(.jb-product-gallery){transition-property:transform,background-color,color,border-color,opacity;transition-duration:160ms;transition-timing-function:cubic-bezier(.2,.8,.2,1)}
+.site-shell button:not(:disabled):active:not(.jb-product-gallery){transform:scale(.88,1.09)}
+.site-shell .jb-nav-inner > nav button:active,.site-shell .jb-mobile-menu > button:active{transform:none!important}
+.site-shell button:not(:disabled):focus-visible{outline-offset:3px}
+.site-shell .jb-wish-button:active,.site-shell .jb-snappy-button:active{transform:scale(.86,1.12)}
+.site-shell .jb-motion-card button:not(:disabled):active{transform:scale(.86,1.1)}
+}
+@media(prefers-reduced-motion:reduce){.site-shell .jb-catalog-grid:has(.jb-motion-card:hover) .jb-motion-card:not(:hover){transform:none!important;opacity:1}.site-shell[data-hover-lift] .jb-motion-card:hover{transform:none!important}}

@@ -73,7 +73,7 @@ export default function BouquetCard({
           src={bouquet.imageUrl} widthHint={640} widths={[320,480,640,960]} sizes="(max-width: 639px) 48vw, (max-width: 1023px) 45vw, 25vw" decoding="async"
           alt={productImageAlt(bouquet, size ? startingOption?.name : undefined)}
           referrerPolicy="no-referrer"
-          className="jb-card-photo w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+          className="jb-card-photo w-full h-full object-cover transition-transform duration-500"
           loading="lazy"
         />
         <div className="absolute inset-0 bg-black/10 opacity-0 transition-opacity" />
