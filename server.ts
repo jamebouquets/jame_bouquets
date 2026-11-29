@@ -1677,7 +1677,7 @@ async function startServer() {
     }catch{return res.status(500).json({success:false,error:'Could not update expiry dates.'});}
   });
   app.delete('/api/coupons/:id', requireOwner, requireClientHeader, async (req, res) => {
-    try { const ok = await mongoDeleteCoupon(req.params.id); return ok ? res.json({ success: true }) : res.status(404).json({ success: false, error: 'Coupon not found.' }); }
+    try { const ok = await mongoDeleteCoupon(req.params.id); return ok ? res.json({ success: true }) : res.status(409).json({ success: false, error: 'Coupon not found or already redeemed.' }); }
     catch (err: any) { return res.status(500).json({ success: false, error: 'Request failed. Please try again.' }); }
   });
 

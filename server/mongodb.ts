@@ -723,9 +723,7 @@ export async function mongoSetCouponActive(id:string,active:boolean){
 export async function mongoDeleteCoupon(id: string) {
   const database = await getMongoDb();
   if (!database) return false;
-  const unique=await database.collection('coupons').updateOne({id,singleUse:true},{$set:{active:false,updatedAt:new Date().toISOString()}});
-  if(unique.matchedCount)return true;
-  const result = await database.collection('coupons').deleteOne({ id,singleUse:{$ne:true} });
+  const result = await database.collection('coupons').deleteOne({id,redeemedAt:{$exists:false}});
   return result.deletedCount > 0;
 }
 
