@@ -1,3 +1,4 @@
+import {apiDeleteOrder} from '../services/api';
 import SheetSyncButton from './SheetSyncButton';
 import {apiSetCouponActive} from '../services/api';
 import BlogEditor from './BlogEditor';
@@ -57,6 +58,7 @@ interface OwnerDashboardProps {
   bouquets: RibbonBouquet[];
   storeSettings: StoreSettings;
   onUpdateOrderStatus: (orderId: string, status: OrderStatus) => void;
+  onOrderDeleted:(id:string)=>void;
   onOpenOrderDetails: (order: Order) => void;
   onOpenBouquetEditor: (bouquet?: RibbonBouquet) => void;
   onDeleteBouquet: (id: string) => void;
@@ -72,6 +74,7 @@ export default function OwnerDashboard({
   bouquets,
   storeSettings,
   onUpdateOrderStatus,
+  onOrderDeleted,
   onOpenOrderDetails,
   onOpenBouquetEditor,
   onDeleteBouquet,
@@ -468,6 +471,7 @@ export default function OwnerDashboard({
                           <td className="py-3.5 px-4 whitespace-nowrap">
                             <span className="font-mono font-bold text-stone-900 text-sm block">
                               {order.orderNumber}
+                              {order.cancelledBy==='customer'&&<span title="Cancelled by customer" className="ml-2 inline-flex rounded-full bg-red-100 px-2 text-xs text-red-700 shadow-[0_0_12px_#ef4444]">ⓘ Customer cancelled</span>}
                             </span>
                             {order.orderType === 'Custom' && (
                               <span className="mt-1 inline-block border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-widest text-rose-800">Custom</span>
@@ -540,6 +544,8 @@ export default function OwnerDashboard({
                               <Eye className="w-3.5 h-3.5" />
                               <span>View Details</span>
                             </button>
+                            {order.refundPending&&<p className="mt-1 text-xs text-red-700">Refund review required</p>}{order.returnRequest&&<p className="mt-1 text-xs text-amber-700" title={order.returnRequest.details}>Return requested: {order.returnRequest.reason}</p>}
+                            <button type="button" className="ml-2 text-xs text-red-700 underline" onClick={async()=>{const confirmation=prompt('Type DELETE ORDER to permanently remove this order from the active list.');if(confirmation!=='DELETE ORDER')return;try{await apiDeleteOrder(order.id,confirmation);onOrderDeleted(order.id);}catch(e){alert(e instanceof Error?e.message:'Could not delete order.');}}}>Delete</button>
                           </td>
 
                         </tr>
@@ -646,7 +652,7 @@ export default function OwnerDashboard({
 
         {/* TAB 3: REGISTERED CUSTOMERS (MONGODB ATLAS & LOCAL) */}
         {activeTab === 'customers' && (
-          <div><SheetSyncButton kind="users"/><details className="mb-4 rounded-xl border border-stone-200 bg-white p-3 text-xs text-stone-600"><summary className="cursor-pointer font-semibold">ID format guide</summary><p className="mt-2">Customer: C-DDMMYY#Serial — C-010126#73 means customer 73, registered 1 January 2026. The serial is global, not reset daily.</p><p className="mt-1">Order: O-DDMMYY#CustomerSerial-OrderSequence — O-010126#73-7 means customer 73's seventh order, placed 1 January 2026. G denotes guest orders. Legacy accounts may not yet have a customer ID.</p></details><CustomerInsights customers={customers} orders={orders} onViewOrder={onOpenOrderDetails}/></div>
+          <div><SheetSyncButton kind="users"/><details className="mb-4 rounded-xl border border-stone-200 bg-white p-3 text-xs text-stone-600"><summary className="cursor-pointer font-semibold">ID format guide</summary><p className="mt-2">Customer: C-DDMMYY#Serial — C-010126#73 means customer 73, registered 1 January 2026. The serial is global, not reset daily.</p><p className="mt-1">Order: O-DDMMYY#CustomerSerial-OrderSequence — O-010126#73-7 means customer 73's seventh order, placed 1 January 2026. G denotes guest orders. Legacy accounts may not yet have a customer ID.</p></details><CustomerInsights customers={customers} orders={orders} onViewOrder={onOpenOrderDetails} onCustomerChanged={(id,user)=>setCustomers(old=>user?old.map(c=>c.id===id?user:c):old.filter(c=>c.id!==id))}/></div>
         )}
 
         {/* TAB 4: UPI & STORE SETTINGS */}

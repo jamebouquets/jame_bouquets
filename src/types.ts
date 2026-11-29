@@ -64,6 +64,8 @@ export interface CustomOrderDetails {
 }
 
 export interface Order {
+  cancelledBy?:'customer'|'admin';cancelledAt?:string;cancellationReason?:string;refundPending?:boolean;stockReserved?:boolean;
+  returnRequest?:{reason:string;details:string;status:string;requestedAt:string};
   deliveryMode?: import('../shared/deliveryModes').DeliveryMode;
   shippingEstimate?: {deliveryMode?:import('../shared/deliveryModes').DeliveryMode;preparationDays?:number;transitDays?:number|null;estimatedDeliveryDate?:string|null;estimatedDispatchDate?:string;shippingCharge:number;localDelivery?:boolean;parcel?:import('../shared/parcelShipping').Parcel;chargeableWeightGrams:number;quotedAt:string};
   courierShipment?: {state:string;provider?:string;trackingCode?:string;trackingStatus?:string;trackingEventAt?:string;trackingHistory?:{code:string;label:string;at:string}[];promisedDeliveryDate?:string|null;waybill?:string;pickupId?:string;estimatedCourierFee:number;customerDeliveryFee:number;environment:string;parcel:import('../shared/parcelShipping').Parcel};
@@ -92,6 +94,7 @@ export interface Order {
 }
 
 export interface UserAccount {
+  bannedUntil?:string;customerId?:string;
   addresses?: string[];
   savedDeliveryAddresses?: import('../shared/deliveryAddress').SavedDeliveryAddress[];
   id: string;

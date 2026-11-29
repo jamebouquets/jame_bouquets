@@ -198,7 +198,7 @@ export default function CheckoutModal({ isOpen, initialDeliveryMode='standard', 
           </div>
         ) : (
           <form onSubmit={submit} className="overflow-y-auto px-7 py-7 sm:px-9">
-            <p className="mb-7 text-sm leading-relaxed text-stone-600"><CustomerCopy id={"checkoutExtra.0"} fallback={"Share your details. Our team will call to confirm your order and discuss payment."}/></p>
+            <p className="mb-7 text-sm leading-relaxed text-stone-600">Enter your delivery details. Our team contacts you for prepaid payment arrangements only. We never ask for OTPs.</p>
             {activeUser && (savedAddresses.length>0 || legacyAddresses.length>0) && <label className="mb-5 block text-sm font-medium">Use a saved address
               <select className="mt-2 w-full rounded border border-stone-300 bg-white p-3 text-sm" value={addressSelection} onChange={e=>chooseAddress(e.target.value)}>
                 <option value="">Enter a new address / edit details</option>

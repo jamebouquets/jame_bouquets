@@ -452,7 +452,7 @@ export const CUSTOMER_TEXT_FIELDS = [
   },
   {
     "id": "cart.3",
-    "label": "No payment now. We'll call to confirm your order.",
+    "label": "COD is paid on delivery. Our team contacts you for prepaid payment arrangements.",
     "section": "cart"
   },
   {
@@ -568,7 +568,7 @@ export const CUSTOMER_TEXT_FIELDS = [
   {"id":"nav.1","label":"Dashboard","section":"nav"},
   {"id":"policies.0","label":"Jame Bouquets · Customer information","section":"policies"},
   {"id":"policies.1","label":"Jame Bouquets · Berhampore, Murshidabad, West Bengal","section":"policies"},
-  {"id":"checkoutExtra.0","label":"Share your details. Our team will call to confirm your order and discuss payment.","section":"checkoutExtra"},
+  {"id":"checkoutExtra.0","label":"Enter your delivery details. Our team contacts you for prepaid payment arrangements only. We never ask for OTPs.","section":"checkoutExtra"},
   {"id":"checkoutExtra.1","label":"Details changed. Reapply your code to confirm eligibility.","section":"checkoutExtra"},
   {"id":"checkoutExtra.2","label":"No payment is taken online. Our team confirms your order, delivery and final amount before proceeding.","section":"checkoutExtra"},
   {"id":"authExtra.0","label":"Signing you in...","section":"authExtra"},
@@ -578,7 +578,7 @@ export const CUSTOMER_TEXT_FIELDS = [
   {"id":"authExtra.4","label":"Jame Bouquets Email Verification","section":"authExtra"},
   {"id":"authExtra.5","label":"Didn't receive email?","section":"authExtra"},
   {"id":"authExtra.6","label":"Verifying Code...","section":"authExtra"},
-  {"id":"trackingExtra.0","label":"Our team will contact you for order confirmation and payment arrangements.","section":"trackingExtra"},
+  {"id":"trackingExtra.0","label":"Our team contacts you for custom orders or prepaid payment arrangements. We never ask for OTPs.","section":"trackingExtra"},
   {"id":"trackingExtra.1","label":"Need immediate help with this order?","section":"trackingExtra"},
   {"id":"trackingExtra.2","label":"Contact Jame Bouquets ribbon studio","section":"trackingExtra"},
   {"id":"trackingExtra.3","label":"Our team will contact you","section":"trackingExtra"},

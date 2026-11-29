@@ -1,3 +1,4 @@
+import CustomerAccountControls from './CustomerAccountControls';
 import { useMemo, useState } from 'react';
 import { ArrowRight, BarChart3, CalendarDays, Mail, Phone, Search, Users } from 'lucide-react';
 import type { Order, UserAccount } from '../types';
@@ -26,10 +27,11 @@ const differenceInDays = (date: string, now: number) => {
   const d = Date.parse(date);
   return Number.isFinite(d) ? Math.max(0, Math.floor((now - d) / 86400000)) : null;
 };
-export default function CustomerInsights({ customers, orders, onViewOrder }: {
+export default function CustomerInsights({ customers, orders, onViewOrder,onCustomerChanged }: {
   customers: UserAccount[];
   orders: Order[];
   onViewOrder: (order: Order) => void;
+  onCustomerChanged:(id:string,user:UserAccount|null)=>void;
 }) {
   const [filter, setFilter] = useState<Segment | 'All'>('All');
   const [query, setQuery] = useState('');
@@ -204,6 +206,7 @@ export default function CustomerInsights({ customers, orders, onViewOrder }: {
               <div><p className="text-[10px] text-stone-500">Open orders</p><p className="mt-2 font-serif text-2xl">{active.openOrders}</p></div>
               <div className="col-span-2"><p className="text-[10px] text-stone-500">Delivered order value · not confirmed payment</p><p className="mt-2 font-serif text-2xl">{money(active.completedValue)}</p></div>
             </div>
+            {active.registered&&customers.find(c=>c.email.toLowerCase()===active.email.toLowerCase())&&<CustomerAccountControls key={active.key} user={customers.find(c=>c.email.toLowerCase()===active.email.toLowerCase())!} onChanged={onCustomerChanged}/>}
             <h4 className="mt-6 text-xs font-medium text-stone-900">Order history</h4>
             <div className="mt-3 space-y-2">
               {!active.orders.length && <p className="text-xs text-stone-500">No orders yet. A welcome follow-up may help.</p>}

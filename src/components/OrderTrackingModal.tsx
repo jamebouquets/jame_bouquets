@@ -1,8 +1,9 @@
+import OrderCustomerActions from './OrderCustomerActions';
 import CarrierTracking from './CarrierTracking';
 import CustomerCopy from './CustomerCopy';
 import { PRODUCT_SIZE_LABELS, productSizeFor } from '../../shared/productSizes';
 import { useState, useEffect, type FormEvent } from 'react';
-import { X, Search, CheckCircle2, Clock, Truck, XCircle, PackageCheck, MapPin, Calendar, Phone, ArrowRight, MessageCircle } from 'lucide-react';
+import { X, Search, CheckCircle2, Clock, Truck, XCircle, PackageCheck, MapPin, Calendar, Phone, ArrowRight } from 'lucide-react';
 import { Order, OrderStatus, StoreSettings, UserAccount } from '../types';
 import { apiLookupOrder } from '../services/api';
 
@@ -22,7 +23,6 @@ export default function OrderTrackingModal({
   onSignIn,
   orders,
   activeUser,
-  storeSettings,
   preselectedOrderId,
 }: OrderTrackingModalProps) {
   const [searchQuery, setSearchQuery] = useState(preselectedOrderId || '');
@@ -198,6 +198,7 @@ export default function OrderTrackingModal({
               </div>
 
               <CarrierTracking order={selectedOrder}/>
+              {email&&currentLookup?.order&&<OrderCustomerActions key={selectedOrder.id} order={selectedOrder} onUpdated={order=>setLookup({reference,email,order})}/> }
               {/* Status Stepper: Order Placed | Pending | Delivered | Cancelled */}
               {selectedOrder.status === 'Cancelled' ? (
                 <div className="p-4 rounded-2xl bg-red-50 border border-red-200 flex items-center gap-3 text-red-800">
@@ -351,16 +352,7 @@ export default function OrderTrackingModal({
                   <p className="font-bold text-stone-800"><CustomerCopy id={"trackingExtra.1"} fallback={"Need immediate help with this order?"}/></p>
                   <p className="text-stone-500 text-[11px]"><CustomerCopy id={"trackingExtra.2"} fallback={"Contact Jame Bouquets ribbon studio"}/></p>
                 </div>
-                {/^\+?[0-9\s()-]{10,20}$/.test(storeSettings.whatsapp || '') ? (
-                  <a href={`https://wa.me/${storeSettings.whatsapp.replace(/\D/g, '')}?text=${encodeURIComponent('Hi Jame Bouquets, checking status for order ' + selectedOrder.orderNumber)}`}
-                    target="_blank" rel="noopener noreferrer"
-                    className="px-3.5 py-2 rounded-lg bg-stone-900 hover:bg-stone-700 text-white font-medium flex items-center gap-1.5 shrink-0">
-                    <MessageCircle className="w-3.5 h-3.5" />
-                    <span><CustomerCopy id={"tracking.4"} fallback={"WhatsApp us"}/></span>
-                  </a>
-                ) : (
-                  <span className="text-[11px] text-stone-600"><CustomerCopy id={"trackingExtra.3"} fallback={"Our team will contact you"}/></span>
-                )}
+                <a className="underline font-semibold" href={'mailto:contactjamebouquets@gmail.com?subject='+encodeURIComponent('Order '+selectedOrder.orderNumber)}>Email us</a><a className="underline" href="https://www.instagram.com/jamebouquets" target="_blank" rel="noopener noreferrer">Instagram</a>
               </div>
 
             </div>

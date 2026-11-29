@@ -913,6 +913,7 @@ export default function App() {
           bouquets={bouquets}
           storeSettings={storeSettings}
           onUpdateOrderStatus={handleUpdateOrderStatus}
+          onOrderDeleted={id=>setOrders(old=>old.filter(o=>o.id!==id))}
           onOpenOrderDetails={(ord) => {setReadyShipIntent(false);setSelectedOrderForDetails(ord);}}
           onOpenBouquetEditor={(b) => {
             setBouquetToEdit(b || null);

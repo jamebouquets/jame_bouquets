@@ -1,6 +1,6 @@
 import { productImageUrl } from '../../shared/productImages';
 import CustomerCopy from './CustomerCopy';
-import { Instagram, Mail, MapPin, Phone, MessageCircle, ShieldCheck } from 'lucide-react';
+import { Instagram, Mail, MapPin, ShieldCheck } from 'lucide-react';
 import Logo from './Logo';
 import WhatsAppIcon from './WhatsAppIcon';
 import { StoreSettings } from '../types';
@@ -114,7 +114,7 @@ export default function Footer({
                 className="inline-flex h-11 w-11 items-center justify-center border border-stone-600 text-stone-200 transition-colors hover:border-stone-300 hover:bg-stone-800">
                 <WhatsAppIcon className="h-5 w-5"/>
               </a>
-              <a href="mailto:jamebouquets@gmail.com" aria-label="Email Jame Bouquets" title="Email"
+              <a href="mailto:contactjamebouquets@gmail.com" aria-label="Email Jame Bouquets" title="Email"
                 className="inline-flex h-11 w-11 items-center justify-center border border-stone-600 text-stone-200 transition-colors hover:border-stone-300 hover:bg-stone-800">
                 <Mail className="h-5 w-5" strokeWidth={1.7}/>
               </a>
@@ -193,18 +193,10 @@ export default function Footer({
                 <MapPin className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
                 <span><CustomerCopy id={"footer.6"} fallback={"Berhampore, Murshidabad, West Bengal"}/></span>
               </div>
-              <div className="flex items-center gap-2">
-                <Phone className="w-4 h-4 text-rose-400 shrink-0" />
-                {/^\+?[0-9\s()-]{10,20}$/.test(storeSettings.phone || '') ?
-                  <a href={`tel:${storeSettings.phone.replace(/[^+0-9]/g, '')}`} className="hover:text-white"><CustomerCopy id="footer.phoneLabel" fallback={storeSettings.phone}/></a> :
-                  <span><CustomerCopy id={"footer.7"} fallback={"Support available after order confirmation"}/></span>}
-              </div>
-              <div className="flex items-center gap-2">
-                <MessageCircle className="w-4 h-4 text-emerald-400 shrink-0" />
-                {/^\+?[0-9\s()-]{10,20}$/.test(storeSettings.whatsapp || '') ?
-                  <a href={`https://wa.me/${storeSettings.whatsapp.replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer" className="hover:text-white"><CustomerCopy id={"footer.8"} fallback={"WhatsApp our team"}/></a> :
-                  <button type="button" onClick={onOpenTracking} className="hover:text-white"><CustomerCopy id={"footer.9"} fallback={"Track or enquire about an order"}/></button>}
-              </div>
+              <p>All India Delivery · subject to PIN serviceability</p>
+              <a className="block break-all hover:text-white" href="mailto:contactjamebouquets@gmail.com">contactjamebouquets@gmail.com</a>
+              <a className="block hover:text-white" href="https://www.instagram.com/jamebouquets" target="_blank" rel="noopener noreferrer">Enquiries: Instagram @jamebouquets</a>
+              <p>Our team contacts customers for custom orders and prepaid payment arrangements. We never ask for OTPs.</p>
             </div>
           </div>
 

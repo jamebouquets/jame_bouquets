@@ -1,3 +1,4 @@
+import {accountBanned,canCancelOrder,canDeleteOrder} from '../shared/accountOrderRules';
 import { DELIVERY_ADDRESS_LIMIT, normalizeDeliveryAddressBook } from '../shared/deliveryAddress.js';
 import 'dotenv/config';
 import { MongoClient, Db } from 'mongodb';
@@ -483,7 +484,7 @@ export async function mongoSaveCustomer(customerData: {
     customerId: `C-${registrationDate}#${customerSerial}`, customerSerial,
     name: customerData.name.trim(), email: normalizedEmail,
     phone: customerData.phone || '', address: customerData.address || '',
-    passwordHash: passwordHash || '', isVerified: customerData.isVerified ?? true,
+    passwordHash: passwordHash || '', sessionVersion:crypto.randomUUID(), isVerified: customerData.isVerified ?? true,
     createdAt: now, updatedAt: now,
   };
   await Promise.all([
@@ -513,6 +514,7 @@ export async function mongoVerifyCustomerLogin(email: string, password: string) 
   let user: any = await database.collection('customers').findOne({ email: normalizedEmail });
   if (!user) user = await database.collection('Customerinfo').findOne({ email: normalizedEmail });
   if (!user) return { success: false, reason: 'NOT_FOUND' };
+  if(accountBanned(user.bannedUntil))return {success:false,reason:'BANNED'};
 
   let valid = Boolean(user.passwordHash && verifyPassword(password, user.passwordHash));
   // One-time migration for old plaintext records created by the previous version.
@@ -608,6 +610,7 @@ export async function mongoCreateOrder(
     await client.withSession(session => session.withTransaction(async () => {
       const email = String(order.customerEmail || '').trim().toLowerCase();
       const account = email ? await database.collection('customers').findOne({ email }, { session }) : null;
+      if(accountBanned(account?.bannedUntil))throw Error('ACCOUNT_BANNED');
       const customerSerial = order.authenticatedCustomer === true && account?.customerSerial ? String(account.customerSerial) : 'G';
       const prefix = `O-${date}#${customerSerial}-`;
       const counterKey = customerSerial === 'G' ? prefix : `customer-orders:${customerSerial}`;
@@ -627,7 +630,7 @@ export async function mongoCreateOrder(
         if (!product) throw unavailable;
         await database.collection('bouquets').updateOne({ id }, { $set: { stockLeft: product.stockLeft } }, { session });
       }
-      savedOrder = { ...order, customerId: customerSerial !== 'G' ? account?.customerId : undefined, orderNumber, updatedAt: new Date().toISOString() };
+      savedOrder = { ...order, stockReserved:stockReservations.size>0, customerId: customerSerial !== 'G' ? account?.customerId : undefined, orderNumber, updatedAt: new Date().toISOString() };
       if(expectedCoupon){
         const current=await database.collection('coupons').findOne({id:expectedCoupon.id,code:expectedCoupon.code,updatedAt:expectedCoupon.updatedAt,active:{$ne:false}},{session});
         if(!current||Boolean(current.singleUse)!==Boolean(expectedCoupon.singleUse))throw new Error('UNIQUE_COUPON_UNAVAILABLE');
@@ -810,4 +813,64 @@ export async function mongoUpdateCustomerProfile(email: string, changes: { name?
     updated = sanitizeCustomer(primary || legacy);
   }));
   return updated;
+}
+
+export async function mongoManageCustomer(id:string,action:'delete'|'ban'|'unban',until:string|null,actor:string){
+ const database=await getMongoDb();if(!database||!client)return null;
+ let result:any=false;
+ await client.withSession(session=>session.withTransaction(async()=>{
+  const primary=database.collection('customers'),legacy=database.collection('Customerinfo');
+  const account=await primary.findOne({id},{session})||await legacy.findOne({id},{session});
+  if(!account)return;
+  const filter={email:account.email,id:account.id};
+  if(action==='delete'){
+   // Keep order and financial history; remove both account copies.
+   await primary.deleteMany(filter,{session});await legacy.deleteMany(filter,{session});result=true;
+  }else{
+   const patch={bannedUntil:action==='unban'?'':until,sessionVersion:crypto.randomUUID(),updatedAt:new Date().toISOString()};
+   await primary.updateMany(filter,{$set:patch},{session});await legacy.updateMany(filter,{$set:patch},{session});
+   result=sanitizeCustomer({...account,...patch});
+  }
+  await database.collection('admin_audit').insertOne({action:'customer_'+action,targetId:id,actor,at:new Date().toISOString(),...(action==='ban'?{until}: {})},{session});
+ }));
+ return result;
+}
+export async function mongoCancelOrder(id:string,email:string|null,reason:string,actor:string){
+ const database=await getMongoDb();if(!database||!client)return null;
+ let result:any=false;
+ await client.withSession(session=>session.withTransaction(async()=>{
+  const orders=database.collection('orders');
+  const order=await orders.findOne({id,...(email?{customerEmail:email}:{})},{session});
+  if(!order||!canCancelOrder(order))return;
+  const at=new Date().toISOString();
+  const patch={status:'Cancelled',cancelledBy:email?'customer':'admin',cancelledAt:at,cancellationReason:reason,refundPending:order.payment?.paymentStatus==='Verified',updatedAt:at};
+  const updated=await orders.findOneAndUpdate({_id:order._id,status:order.status,courierShipment:{$exists:false}},{$set:patch},{session,returnDocument:'after'});
+  if(!updated)return;
+  // Only restore inventory for orders with recorded reservation evidence.
+  if(order.stockReserved===true&&order.orderType!=='Custom'){
+   for(const item of order.items||[]){
+    const productId=item.bouquet?.id,quantity=item.quantity;
+    if(!productId||!Number.isSafeInteger(quantity)||quantity<1)continue;
+    const product=await database.collection('products').findOneAndUpdate({id:productId,stockLeft:{$type:'number'}},{$inc:{stockLeft:quantity}},{session,returnDocument:'after'});
+    if(product)await database.collection('bouquets').updateOne({id:productId},{$set:{stockLeft:product.stockLeft}},{session});
+   }
+  }
+  await database.collection('admin_audit').insertOne({action:'order_cancel',targetId:id,actor,at},{session});
+  result=updated;
+ }));
+ return result;
+}
+export async function mongoDeleteSafeOrder(id:string,actor:string){
+ const database=await getMongoDb();if(!database||!client)return null;
+ let result=false;
+ await client.withSession(session=>session.withTransaction(async()=>{
+  const orders=database.collection('orders'),order=await orders.findOne({id},{session});
+  if(!order||!canDeleteOrder(order))return;
+  // Preserve financial evidence in a separate private archive, not customer-facing order history.
+  await database.collection('deleted_orders_archive').insertOne({order,deletedAt:new Date().toISOString(),actor},{session});
+  await orders.deleteOne({_id:order._id},{session});
+  await database.collection('admin_audit').insertOne({action:'order_delete',targetId:id,actor,at:new Date().toISOString()},{session});
+  result=true;
+ }));
+ return result;
 }

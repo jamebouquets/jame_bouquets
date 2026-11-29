@@ -1,3 +1,4 @@
+import {accountBanned} from './shared/accountOrderRules';
 import {syncGoogleSheets} from './server/googleSheets';
 import {normalizeExpiryEdits,validCouponExpiry} from './shared/couponExpiry';
 import {generateCouponCode,normalizeCouponPrefix,MAX_COUPON_BATCH,uniqueCouponUnavailable} from './shared/uniqueCoupons';
@@ -37,6 +38,9 @@ import {
   mongoUpdateCustomerProfile,
   mongoVerifyCustomerLogin,
   mongoResetCustomerPassword,
+  mongoManageCustomer,
+  mongoCancelOrder,
+  mongoDeleteSafeOrder,
   mongoGetBouquets,
   mongoSaveBouquet,
   mongoDeleteBouquet,
@@ -850,6 +854,13 @@ async function startServer() {
     } catch (err: any) { return res.status(500).json({ success: false, error: 'Request failed. Please try again.' }); }
   });
 
+  app.post('/api/admin/customers/:id/manage',requireOwner,requireClientHeader,async(req,res)=>{
+    const action=req.body?.action,confirmation=req.body?.confirmation;
+    if(!['delete','ban','unban'].includes(action)||confirmation!==(action==='delete'?'DELETE USER':action==='ban'?'BAN USER':'UNBAN USER'))return res.status(400).json({success:false,error:'Confirmation text does not match.'});
+    const days=Number(req.body?.days),permanent=req.body?.permanent===true;
+    if(action==='ban'&&!permanent&&(!Number.isInteger(days)||days<1||days>3650))return res.status(400).json({success:false,error:'Choose 1–3650 days or permanent.'});
+    try{const result=await mongoManageCustomer(req.params.id,action,action==='ban'?(permanent?'permanent':new Date(Date.now()+days*86400000).toISOString()):null,ADMIN_EMAIL);if(result===null)return res.sendStatus(503);if(!result)return res.status(404).json({success:false,error:'Customer not found.'});return res.json({success:true,user:action==='delete'?null:result});}catch{return res.status(500).json({success:false,error:'Account update failed.'});}
+  });
   app.post('/api/customers/register', requireClientHeader, async (req, res) => {
     try {
       const { name, email, phone, address, password, verificationToken } = req.body || {};
@@ -1790,6 +1801,7 @@ async function startServer() {
       const name = String(input.name || '').trim();
       const phone = String(input.phone || '').trim();
       const email = String(input.email || '').trim().toLowerCase();
+      const registered=email?await mongoFindCustomerByEmail(email):null;if(accountBanned(registered?.bannedUntil))return res.status(403).json({success:false,error:'Account ordering is suspended.'});
       const address = String(input.address || '').trim();
       const deliveryDate = String(input.deliveryDate || '').trim();
       const extraNotes = String(input.extraNotes || '').trim();
@@ -1876,7 +1888,9 @@ async function startServer() {
       if (!/^\d{6}$/.test(String(c.pincode).replace(/\s/g, ''))) return res.status(400).json({ success: false, error: 'A valid 6-digit pincode is required.' });
       if (!/^[0-9]{6}$/.test(String(c.pincode || ''))) return res.status(400).json({ success: false, error: 'Enter a valid 6-digit delivery PIN code.' });
 
-      // Requested date is optional; our team confirms availability by phone.
+      const registered=await mongoFindCustomerByEmail(String(c.email).trim().toLowerCase());
+      if(accountBanned(registered?.bannedUntil))return res.status(403).json({success:false,error:'Account ordering is suspended.'});
+      // Requested date is optional.
       const database = await getMongoDb();
       if (!database) return res.status(503).json({ success: false, error: 'Orders are temporarily unavailable. Please try again in a moment.' });
       const normalizedItems: any[] = [];
@@ -2099,6 +2113,20 @@ async function startServer() {
       return res.json({success:true,order:await orders.findOne({id:order.id})});
     }catch{return res.status(500).json({success:false,error:'Unable to update payment status.'});}
   });
+  app.post('/api/customers/orders/:id/cancel',requireClientHeader,async(req,res)=>{
+    const auth=await getCustomerAuth(req);if(!auth?.email)return res.sendStatus(401);
+    try{const order=await mongoCancelOrder(req.params.id,auth.email,String(req.body?.reason||'').trim().slice(0,500),auth.email);if(!order)return res.status(409).json({success:false,error:'Order cannot be cancelled after packing or courier booking.'});return res.json({success:true,order});}catch{return res.status(503).json({success:false,error:'Cancellation unavailable.'});}
+  });
+  app.post('/api/customers/orders/:id/return',requireClientHeader,async(req,res)=>{
+    const auth=await getCustomerAuth(req);if(!auth?.email)return res.sendStatus(401);
+    const reason=String(req.body?.reason||'');const details=String(req.body?.details||'').trim().slice(0,1000);
+    if(!['Damaged or defective','Wrong item','Not as described','Delivery issue','Other concern'].includes(reason)||!details)return res.status(400).json({success:false,error:'Choose a reason and describe the issue.'});
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const order=await db.collection('orders').findOneAndUpdate({id:req.params.id,customerEmail:auth.email,status:'Delivered',returnRequest:{$exists:false}},{$set:{returnRequest:{reason,details,status:'Requested',requestedAt:new Date().toISOString()},updatedAt:new Date().toISOString()}},{returnDocument:'after'});if(!order)return res.status(409).json({success:false,error:'Return request unavailable or already submitted.'});return res.json({success:true,order});}catch{return res.status(503).json({success:false,error:'Could not submit request.'});}
+  });
+  app.delete('/api/admin/orders/:id',requireOwner,requireClientHeader,async(req,res)=>{
+    if(req.body?.confirmation!=='DELETE ORDER')return res.status(400).json({success:false,error:'Type DELETE ORDER exactly.'});
+    try{const ok=await mongoDeleteSafeOrder(req.params.id,ADMIN_EMAIL);if(!ok)return res.status(409).json({success:false,error:'Cancel the order and resolve payment/refund and courier shipment before deleting.'});return res.json({success:true});}catch{return res.status(503).json({success:false,error:'Deletion unavailable.'});}
+  });
   app.patch('/api/orders/:id/status', requireOwner, requireClientHeader, async (req, res) => {
     try {
       const allowed = new Set(['Order Placed', 'Pending', 'Ready for Ship', 'Delivered', 'Cancelled']);
@@ -2107,6 +2135,8 @@ async function startServer() {
       const database=await getMongoDb();if(!database)return res.status(503).json({success:false,error:'Database unavailable.'});
       const orders=database.collection('orders'),order=await orders.findOne({id:req.params.id});
       if(!order)return res.status(404).json({success:false,error:'Order not found.'});
+      if(order.status==='Cancelled'&&status!=='Cancelled')return res.status(409).json({success:false,error:'Cancelled orders cannot be reopened. Create a new order.'});
+      if(status==='Cancelled'&&order.status!=='Cancelled'){const cancelled=await mongoCancelOrder(order.id,null,'Cancelled by administrator',ADMIN_EMAIL);if(!cancelled)return res.status(409).json({success:false,error:'Reconcile shipment before cancelling.'});return res.json({success:true,connected:true,order:cancelled});}
       if(status==='Ready for Ship'){
         if(order.status==='Ready for Ship')return res.json({success:true,connected:true,order});
         if(!['Order Placed','Pending'].includes(order.status))return res.status(409).json({success:false,error:'Only active orders can be prepared for shipping.'});
@@ -2133,7 +2163,7 @@ async function startServer() {
       // Translate old business-name defaults without overwriting intentional custom names.
       const legacyName = /^(jerry(?:'s|s)? garden|jericasgarden)$/i;
       const displaySettings = settings
-        ? { ...settings, preparationDays:preparationDaysFor(settings),standardDeliveryEnabled:settings.standardDeliveryEnabled!==false,expressDeliveryEnabled:settings.expressDeliveryEnabled!==false,customSizeFlowers: customSizeMap(settings.customSizeFlowers), storeName: legacyName.test(String(settings.storeName || '').trim())
+        ? { ...settings, ownerEmail:'contactjamebouquets@gmail.com',address:'Berhampore, Murshidabad, West Bengal', preparationDays:preparationDaysFor(settings),standardDeliveryEnabled:settings.standardDeliveryEnabled!==false,expressDeliveryEnabled:settings.expressDeliveryEnabled!==false,customSizeFlowers: customSizeMap(settings.customSizeFlowers), storeName: legacyName.test(String(settings.storeName || '').trim())
             ? 'Jame Bouquets' : (settings.storeName || 'Jame Bouquets') }
         : null;
       return res.json({ success: true, connected: settings !== null, settings: displaySettings });
@@ -2166,7 +2196,7 @@ async function startServer() {
       if(!Number.isInteger(preparationDays)||preparationDays<0||preparationDays>30||typeof standardDeliveryEnabled!=='boolean'||typeof expressDeliveryEnabled!=='boolean'||(!standardDeliveryEnabled&&!expressDeliveryEnabled))return res.status(400).json({success:false,error:'Set preparation time to 0–30 whole days and enable at least one courier mode.'});
       const saved = await mongoUpdateSettings({
         ...(existing || {
-          tagline: 'Everlasting, by hand.', ownerEmail: ADMIN_EMAIL, upiId: '', upiName: '',
+          tagline: 'Everlasting, by hand.', ownerEmail: 'contactjamebouquets@gmail.com', upiId: '', upiName: '',
           city: 'Berhampore', deliveryFee: 0, freeDeliveryThreshold: 0,
         }), storeName, logoUrl, freeDeliveryThreshold: threshold,preparationDays,standardDeliveryEnabled,expressDeliveryEnabled,
         customSizeFlowers: customSizeMap(settings.customSizeFlowers),
@@ -2177,7 +2207,7 @@ async function startServer() {
         })(),
         phone: String(settings.phone || '').slice(0, 100),
         whatsapp: String(settings.whatsapp || '').slice(0, 100),
-        address: String(settings.address || '').slice(0, 300),
+        address: 'Berhampore, Murshidabad, West Bengal',ownerEmail:'contactjamebouquets@gmail.com',
       });
       if (!saved) return res.status(503).json({ success: false, error: 'Unable to save settings.' });
       const cleanup = existing?.logoUrl && existing.logoUrl !== saved.logoUrl
