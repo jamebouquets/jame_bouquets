@@ -531,3 +531,7 @@ export async function apiUpdateCouponExpiries(edits:{id:string;expiresAt:string}
  const response=await fetch(API_URL+'/api/coupons/expiry',{method:'PATCH',headers:jsonHeaders,credentials:'include',body:JSON.stringify({edits})});
  return (await parseResponse<{coupons:Coupon[]}>(response)).coupons;
 }
+
+export async function apiSetCouponActive(id:string,active:boolean):Promise<Coupon>{
+ return (await parseResponse<{coupon:Coupon}>(await fetch(API_URL+'/api/coupons/'+encodeURIComponent(id)+'/active',{method:'PATCH',headers:jsonHeaders,credentials:'include',body:JSON.stringify({active})}))).coupon;
+}

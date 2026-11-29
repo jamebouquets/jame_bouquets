@@ -582,7 +582,7 @@ export async function mongoFindOrderForCustomer(orderNumber: string, customerEma
 export async function mongoCreateOrder(
   order: any,
   stockReservations = new Map<string, { quantity: number; updatedAt: string | undefined }>(),
-  expectedCoupon?: {id:string;code:string;updatedAt:string;singleUse?:boolean},
+  expectedCoupon?: {id:string;code:string;updatedAt:string;singleUse?:boolean;expiresAt:string},
 ) {
   const database = await getMongoDb();
   if (!database) return null;
@@ -615,6 +615,13 @@ export async function mongoCreateOrder(
         await database.collection('bouquets').updateOne({ id }, { $set: { stockLeft: product.stockLeft } }, { session });
       }
       savedOrder = { ...order, customerId: customerSerial !== 'G' ? account?.customerId : undefined, orderNumber, updatedAt: new Date().toISOString() };
+      if(expectedCoupon){
+        const current=await database.collection('coupons').findOne({id:expectedCoupon.id,code:expectedCoupon.code,updatedAt:expectedCoupon.updatedAt,active:{$ne:false}},{session});
+        if(!current||Boolean(current.singleUse)!==Boolean(expectedCoupon.singleUse))throw new Error('UNIQUE_COUPON_UNAVAILABLE');
+        // Write the coupon document even for regular codes so concurrent edits and orders serialize.
+        const guard=await database.collection('coupons').updateOne({_id:current._id,updatedAt:expectedCoupon.updatedAt},{$inc:{orderRevision:1}},{session});
+        if(guard.matchedCount!==1)throw new Error('UNIQUE_COUPON_UNAVAILABLE');
+      }
       if(expectedCoupon?.singleUse){
         const claimed=await database.collection('coupons').updateOne(
           {id:expectedCoupon.id,code:expectedCoupon.code,updatedAt:expectedCoupon.updatedAt,singleUse:true,active:{$ne:false},redeemedAt:{$exists:false}},
@@ -685,8 +692,32 @@ export async function mongoSaveCoupon(coupon: any) {
     update.$set = doc;
     update.$unset = { usageLimitPerCustomer: '' };
   }
-  await database.collection('coupons').updateOne({ id: doc.id,singleUse:{$ne:true} }, update, { upsert: true });
-  return await database.collection('coupons').findOne({ id: doc.id });
+  if(!client)return null;
+  let saved:any=null;
+  await client.withSession(session=>session.withTransaction(async()=>{
+    const collection=database.collection('coupons');
+    const current=await collection.findOne({id:doc.id},{session});
+    if(current){
+      if(current.redeemedAt)throw new Error('COUPON_REDEEMED');
+      if(current.singleUse&&(current.code!==doc.code||!doc.singleUse))throw new Error('COUPON_UNIQUE_LOCKED');
+      if(doc.singleUse&&!current.singleUse){
+        const used=await database.collection('orders').findOne({couponCode:{$in:[current.code,doc.code]}},{session});
+        if(used)throw new Error('COUPON_ALREADY_USED');
+      }
+      saved=await collection.findOneAndUpdate({_id:current._id,redeemedAt:{$exists:false}},update,{session,returnDocument:'after'});
+      if(!saved)throw new Error('COUPON_REDEEMED');
+    }else{
+      if(doc.singleUse&&await database.collection('orders').findOne({couponCode:doc.code},{session}))throw new Error('COUPON_ALREADY_USED');
+      await collection.insertOne(doc,{session});saved=doc;
+    }
+  }));
+  return saved;
+}
+
+export async function mongoSetCouponActive(id:string,active:boolean){
+ const database=await getMongoDb();if(!database)return null;
+ const result=await database.collection('coupons').findOneAndUpdate({id,redeemedAt:{$exists:false}},{$set:{active,updatedAt:new Date().toISOString()}},{returnDocument:'after'});
+ return result||false;
 }
 
 export async function mongoDeleteCoupon(id: string) {
