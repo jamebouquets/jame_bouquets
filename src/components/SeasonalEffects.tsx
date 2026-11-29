@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { PageEffects, ThemeId, CropPosition } from '../../shared/siteEditor';
-import { optimizedCloudinaryUrl } from '../services/visualCrop';
+import { heroCdn, heroSrcSet, MOBILE_HERO_WIDTHS, DESKTOP_HERO_WIDTHS, HERO_MOBILE_MEDIA } from '../../shared/heroPreload';
 
 type Layer = 'hero' | 'support';
 
@@ -77,12 +77,12 @@ export default function SeasonalEffects({
   // decorative effects only and never remove the published hero photo.
   const showDecoration = theme !== 'default' && settings.illustrationEnabled && settings.enabled;
   const cdn = (url: string, width: number) =>
-    optimizedCloudinaryUrl(url, width, theme === 'valentines');
+    heroCdn(url, width, theme);
   // Valentine's photograph is full-bleed on desktop. The previous 1280px
   // maximum made images soft on large monitors even with a good original.
   // c_limit keeps Cloudinary from pointlessly upscaling a small source.
   const retinaSrcSet = (url: string, widths: number[]) =>
-    widths.map(width => `${cdn(url, width)} ${width}w`).join(', ');
+    heroSrcSet(url, widths, theme);
   const showSnow = showDecoration && theme === 'winter' && settings.snowEnabled;
   const winterFlakes = showSnow ? Math.max(6, Math.min(20, Math.round(settings.snowDensity / 3))) : 0;
 
@@ -91,12 +91,12 @@ export default function SeasonalEffects({
       {!support && Boolean(desktopPhoto) && (
         <picture className="absolute inset-0 h-full w-full">
           {mobilePhotoUrl && (
-            <source media="(max-width: 700px)"
-              srcSet={retinaSrcSet(mobilePhotoUrl, [400, 640, 800, 960, 1200])}
+            <source media={HERO_MOBILE_MEDIA}
+              srcSet={retinaSrcSet(mobilePhotoUrl, MOBILE_HERO_WIDTHS)}
               sizes="100vw"/>
           )}
           <img src={cdn(desktopPhoto, 1920)}
-            srcSet={retinaSrcSet(desktopPhoto, [640, 960, 1280, 1600, 1920, 2400, 3200])}
+            srcSet={retinaSrcSet(desktopPhoto, DESKTOP_HERO_WIDTHS)}
             sizes="100vw" alt="" draggable={false} fetchPriority="high" decoding="async"
             style={{
               '--jb-photo-crop-desktop': `${imageCrop?.desktop.x ?? 50}% ${imageCrop?.desktop.y ?? imagePosition}%`,

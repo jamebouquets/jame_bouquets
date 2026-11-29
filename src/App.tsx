@@ -92,7 +92,11 @@ function readPublishedCache(): SiteContent | null {
     return sanitizeSiteContent(entry.content);
   } catch { return null; }
 }
-const initialPublished = readPublishedCache();
+function readEmbeddedPublished():SiteContent|null{
+ try{const raw=document.getElementById('jb-published-home')?.textContent;return raw?sanitizeSiteContent(JSON.parse(raw)):null;}catch{return null;}
+}
+const embeddedPublished=readEmbeddedPublished();
+const initialPublished=embeddedPublished??readPublishedCache();
 function cachePublished(content: SiteContent) {
   try { localStorage.setItem(SITE_CACHE_KEY, JSON.stringify({ content, savedAt: Date.now() })); } catch {}
 }
@@ -120,6 +124,8 @@ export default function App() {
 
   const [siteContent, setSiteContent] = useState<SiteContent>(() => initialPublished ?? DEFAULT_SITE_CONTENT);
   const [publishedReady, setPublishedReady] = useState(Boolean(initialPublished));
+  // The catalogue can continue loading below the hero. Do not hide the published page.
+  useEffect(()=>{if(!publishedReady)return;const frame=requestAnimationFrame(()=>document.getElementById('jb-boot-splash')?.remove());return()=>cancelAnimationFrame(frame);},[publishedReady]);
   const [ownerChecked, setOwnerChecked] = useState(false);
   const editorRoute = window.location.pathname.startsWith('/admin/editor');
   const androidApp = !editorRoute && /\bJameBouquetsAndroid\/1\.1\b/.test(navigator.userAgent);
@@ -128,6 +134,7 @@ export default function App() {
   // Give the published layout a brief opportunity to arrive before painting the defaults.
   useEffect(() => {
     if (studioPreview || editorRoute) { setPublishedReady(true); return; }
+    if (embeddedPublished) { cachePublished(embeddedPublished); return; }
     let active = true;
     const timeout = window.setTimeout(() => { if (active) setPublishedReady(true); }, 1800);
     apiGetPublishedSiteContent().then(content => {
@@ -327,7 +334,7 @@ export default function App() {
       }
     };
     initRemoteData();
-    refreshReviewDisplays();
+    const reviewTimer=window.setTimeout(refreshReviewDisplays,1200);
 
     const refreshCatalog = async () => { const response = await apiGetBouquets(); if (response.connected) { setBouquets(response.bouquets); setCatalogStatus('ready'); } else setCatalogStatus('offline'); }
     const onVisible = () => { if (document.visibilityState === 'visible') void refreshCatalog(); };
@@ -337,6 +344,7 @@ export default function App() {
       window.removeEventListener('jg_storage_update', handleStorageChange);
       document.removeEventListener('visibilitychange', onVisible);
       window.clearInterval(poll);
+      window.clearTimeout(reviewTimer);
     };
   }, []);
 

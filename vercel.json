@@ -54,7 +54,7 @@
     },
     {
       "source": "/",
-      "destination": "/index.html"
+      "destination": "/api/home"
     }
   ],
   "headers": [
@@ -103,5 +103,10 @@
       "destination": "/about",
       "permanent": true
     }
-  ]
+  ],
+  "functions": {
+    "api/home.ts": {
+      "includeFiles": "dist/index.html"
+    }
+  }
 }

@@ -64,6 +64,7 @@ const index = await readFile(new URL('index.html', output), 'utf8');
 const catalogueTitle = 'Shop Ribbon Bouquets & Handmade Gifts | Jame Bouquets';
 const catalogueDescription = 'Browse the Jame Bouquets catalogue for handmade ribbon flower bouquets, keepsakes and gifts for anniversaries and couples.';
 const catalogue = index
+  .replace('<!-- JB_DYNAMIC_HOME -->', '')
   .replace(/<title>[^<]*<\/title>/, `<title>${escapeHtml(catalogueTitle)}</title>`)
   .replace(/(<meta (?:name|property)="(?:description|og:description|twitter:description)" content=")[^"]*/g, `$1${escapeHtml(catalogueDescription)}`)
   .replace(/(<meta (?:name|property)="(?:og:title|twitter:title)" content=")[^"]*/g, `$1${escapeHtml(catalogueTitle)}`)
@@ -74,6 +75,7 @@ await writeFile(new URL('catalogue.html', output), catalogue);
 
 // Shared SPA routes must not inherit the homepage canonical or homepage-only schema.
 const shell = index
+  .replace('<!-- JB_DYNAMIC_HOME -->', '')
   .replace(/<link rel="canonical"[^>]*>/, '')
   .replace(/<script id="storefront-brand-data"[^>]*>[\s\S]*?<\/script>/, '')
   .replace(/<meta property="og:url"[^>]*>/, '')
