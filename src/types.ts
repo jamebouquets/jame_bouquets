@@ -105,6 +105,13 @@ export interface UserAccount {
 }
 
 export interface Coupon {
+  singleUse?:boolean;
+  batchId?:string;
+  redeemedAt?:string;
+  redeemedOrderId?:string;
+  redeemedOrderNumber?:string;
+  redeemedCustomerId?:string;
+  redeemedCustomerEmail?:string;
   id: string;
   code: string;
   discountType: 'PERCENT' | 'AMOUNT';

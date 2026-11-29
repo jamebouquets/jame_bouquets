@@ -1,0 +1,21 @@
+import {useState} from 'react';
+import type {Coupon,RibbonBouquet} from '../types';
+import {apiGenerateCoupons} from '../services/api';
+export default function UniqueCouponGenerator({products,onGenerated}:{products:RibbonBouquet[];onGenerated:(coupons:Coupon[])=>void}){
+ const [prefix,setPrefix]=useState('JAME'),[quantity,setQuantity]=useState(10),[discountType,setType]=useState<Coupon['discountType']>('PERCENT'),[discountValue,setValue]=useState(10),[expiresAt,setExpiry]=useState(''),[ids,setIds]=useState<string[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState(''),[generated,setGenerated]=useState<Coupon[]>([]);
+ const field='w-full rounded-lg border border-stone-200 px-3 py-2 text-sm';
+ async function generate(){if(busy)return;setBusy(true);setError('');try{const result=await apiGenerateCoupons({prefix,quantity,discountType,discountValue,expiresAt,applicableProductIds:ids,active:true,firstOrderOnly:false});setGenerated(result);onGenerated(result);}catch(e){setError(e instanceof Error?e.message:'Could not generate codes.');}finally{setBusy(false);}}
+ function exportCodes(){const csv=['Code,Discount type,Discount value,Expiry',...generated.map(c=>[c.code,c.discountType,c.discountValue,c.expiresAt].join(','))].join('\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='jame-single-use-coupons.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+ return <details className="my-4 rounded-xl border border-stone-200 p-3"><summary className="cursor-pointer text-sm font-semibold text-rose-700">Generate unique single-use codes</summary>
+ <form onSubmit={e=>{e.preventDefault();void generate();}} className="mt-3 space-y-3"><p className="text-xs text-stone-500">Each key can be redeemed once in total, by any verified customer. A placed order consumes it permanently, including if later cancelled.</p>
+ <label className="block text-xs">Prefix<input required pattern="[A-Za-z0-9]{2,10}" maxLength={10} value={prefix} onChange={e=>setPrefix(e.target.value.toUpperCase())} className={field}/></label>
+ <label className="block text-xs">Number of unique codes<input type="number" required min={1} max={100} value={quantity} onChange={e=>setQuantity(Number(e.target.value))} className={field}/></label>
+ <label className="block text-xs">Discount type<select value={discountType} onChange={e=>setType(e.target.value as Coupon['discountType'])} className={field}><option value="PERCENT">Percentage %</option><option value="AMOUNT">Fixed ₹</option></select></label>
+ <label className="block text-xs">Discount value<input required type="number" min={1} max={discountType==='PERCENT'?100:undefined} value={discountValue} onChange={e=>setValue(Number(e.target.value))} className={field}/></label>
+ <label className="block text-xs">Expiry date<input required type="date" value={expiresAt} onChange={e=>setExpiry(e.target.value)} className={field}/></label>
+ <label className="block text-xs">Applicable products (none selected = all)<select multiple value={ids} onChange={e=>setIds(Array.from(e.currentTarget.selectedOptions,o=>o.value))} className={field+' min-h-24'}>{products.map(p=><option key={p.id} value={p.id}>{p.title}</option>)}</select></label>
+ {error&&<p role="alert" className="text-xs text-red-700">{error}</p>}
+ <button type="submit" disabled={busy} className="w-full rounded-lg bg-stone-900 py-2.5 text-sm text-white disabled:opacity-50">{busy?'Generating…':'Generate unique codes'}</button></form>
+ {generated.length>0&&<div className="mt-4 space-y-2"><p role="status" className="text-xs font-semibold">{generated.length} codes created</p><textarea readOnly value={generated.map(c=>c.code).join('\n')} rows={Math.min(generated.length,8)} className={field+' font-mono'} aria-label="Generated coupon codes"/><div className="flex flex-wrap gap-2"><button type="button" onClick={()=>void navigator.clipboard.writeText(generated.map(c=>c.code).join('\n')).catch(()=>setError('Select the codes above to copy manually.'))} className="rounded border px-3 py-2 text-xs">Copy all</button><button type="button" onClick={exportCodes} className="rounded border px-3 py-2 text-xs">Export CSV</button></div></div>}
+ </details>;
+}

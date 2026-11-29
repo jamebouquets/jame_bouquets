@@ -521,3 +521,8 @@ export async function apiSaveSeoCollection(page:SeoCollection){return (await par
 
 export async function apiGetWishlist():Promise<string[]>{return (await parseResponse<{ids:string[]}>(await fetch(API_URL+'/api/customers/wishlist',{credentials:'include',headers:{'X-JG-Client':'1'},cache:'no-store'}))).ids;}
 export async function apiSetWishlistItem(id:string,saved:boolean):Promise<string[]>{return (await parseResponse<{ids:string[]}>(await fetch(API_URL+'/api/customers/wishlist',{method:'PUT',credentials:'include',headers:jsonHeaders,body:JSON.stringify({id,saved})}))).ids;}
+
+export async function apiGenerateCoupons(payload:Pick<Coupon,'discountType'|'discountValue'|'expiresAt'|'applicableProductIds'|'firstOrderOnly'|'active'>&{prefix:string;quantity:number}):Promise<Coupon[]>{
+ const response=await fetch(API_URL+'/api/coupons/generate',{method:'POST',headers:jsonHeaders,credentials:'include',body:JSON.stringify(payload)});
+ return (await parseResponse<{coupons:Coupon[]}>(response)).coupons;
+}

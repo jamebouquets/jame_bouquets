@@ -1,3 +1,4 @@
+import {generateCouponCode,normalizeCouponPrefix,MAX_COUPON_BATCH,uniqueCouponUnavailable} from './shared/uniqueCoupons';
 import {normalizeWishlist,validWishlistId,WISHLIST_LIMIT} from './shared/wishlist';
 import { notifyIndexNow } from './server/indexNow';
 import { sanitizeProductSeo } from './shared/productSeo';
@@ -46,6 +47,7 @@ import {
   mongoUpdateSettings,
   mongoGetCoupons,
   mongoSaveCoupon,
+  mongoCreateUniqueCoupons,
   mongoDeleteCoupon,
   mongoFindCoupon,
   mongoCountCustomerCouponUses,
@@ -1592,6 +1594,26 @@ async function startServer() {
     catch (err: any) { return res.status(500).json({ success: false, error: 'Request failed. Please try again.' }); }
   });
 
+  app.post('/api/coupons/generate',requireOwner,requireClientHeader,async(req,res)=>{
+    try{
+      const c=req.body||{},prefix=normalizeCouponPrefix(c.prefix),count=Number(c.quantity),value=Number(c.discountValue);
+      if(!prefix||!Number.isInteger(count)||count<1||count>MAX_COUPON_BATCH)return res.status(400).json({success:false,error:'Use a 2–10 character letter/number prefix and generate 1–100 codes.'});
+      if(!['PERCENT','AMOUNT'].includes(c.discountType)||!Number.isFinite(value)||value<=0||(c.discountType==='PERCENT'&&value>100))return res.status(400).json({success:false,error:'Invalid discount.'});
+      const expiry=String(c.expiresAt||'');
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(expiry)||!Number.isFinite(Date.parse(expiry))||new Date(expiry).toISOString().slice(0,10)!==expiry||expiry<indiaTodayPlusDays(0))return res.status(400).json({success:false,error:'Choose a valid expiry date today or later.'});
+      const ids=Array.isArray(c.applicableProductIds)?[...new Set<string>(c.applicableProductIds.filter((x:unknown)=>typeof x==='string'&&x.length>0&&x.length<=160))].slice(0,500):[];
+      const now=new Date().toISOString(),batchId=crypto.randomUUID();
+      for(let attempt=0;attempt<3;attempt++){
+        const codes=new Set<string>();
+        while(codes.size<count)codes.add(generateCouponCode(prefix));
+        const coupons=[...codes].map(code=>({id:'coupon-'+crypto.randomUUID(),code,singleUse:true,batchId,discountType:c.discountType,discountValue:value,expiresAt:expiry,applicableProductIds:ids,firstOrderOnly:Boolean(c.firstOrderOnly),active:c.active!==false,createdAt:now,updatedAt:now}));
+        try{const saved=await mongoCreateUniqueCoupons(coupons);if(!saved)return res.status(503).json({success:false,error:'Database unavailable.'});return res.status(201).json({success:true,coupons:saved});}
+        catch(err:any){if(err?.code!==11000||attempt===2)throw err;}
+      }
+      return res.status(409).json({success:false,error:'Could not generate unique codes. Try again.'});
+    }catch{return res.status(500).json({success:false,error:'Could not generate coupons.'});}
+  });
+
   app.post('/api/coupons', requireOwner, requireClientHeader, async (req, res) => {
     try {
       const c = req.body || {};
@@ -1623,6 +1645,9 @@ async function startServer() {
         updatedAt: new Date().toISOString(),
       };
       if (usageLimit !== undefined) coupon.usageLimitPerCustomer = usageLimit;
+      const existing=await mongoFindCoupon(code);
+      if(existing?.singleUse)return res.status(409).json({success:false,error:'Single-use codes cannot be changed or reused.'});
+      if(c.id){const db=await getMongoDb();if(!db)return res.sendStatus(503);const byId=await db.collection('coupons').findOne({id:String(c.id)});if(byId?.singleUse)return res.status(409).json({success:false,error:'Single-use codes cannot be edited.'});}
       const saved = await mongoSaveCoupon(coupon);
       if (!saved) return res.status(503).json({ success: false, error: 'Database is unavailable.' });
       return res.json({ success: true, coupon: saved });
@@ -1644,6 +1669,7 @@ async function startServer() {
       if (!code || !email) return res.status(400).json({ success: false, error: 'Coupon code and email are required.' });
       const coupon = await mongoFindCoupon(code);
       if (!coupon || coupon.active === false) return res.status(404).json({ success: false, error: 'Invalid or inactive coupon.' });
+      if(uniqueCouponUnavailable(coupon))return res.status(409).json({success:false,error:'This single-use coupon has already been redeemed.'});
       if (String(coupon.expiresAt) < indiaTodayPlusDays(0)) return res.status(400).json({ success: false, error: 'This coupon has expired.' });
       if (coupon.firstOrderOnly && await mongoHasCustomerOrder(email)) return res.status(400).json({ success: false, error: 'This coupon is only valid on your first order.' });
       if (coupon.usageLimitPerCustomer) { const uses = await mongoCountCustomerCouponUses(code, email); if (uses === null) return res.status(503).json({ success: false, error: 'Database is unavailable.' }); if (uses >= Number(coupon.usageLimitPerCustomer)) return res.status(400).json({ success: false, error: 'You have reached the usage limit for this coupon.' }); }
@@ -1654,7 +1680,8 @@ async function startServer() {
       const pricedItems = await resolveCouponItems(items, database);
       const discountAmount = calculateCouponDiscount(coupon, pricedItems);
       if (discountAmount <= 0) return res.status(400).json({ success: false, error: 'This coupon does not apply to the selected products.' });
-      return res.json({ success: true, coupon, discountAmount });
+      const {redeemedCustomerEmail,redeemedCustomerId,redeemedOrderId,redeemedOrderNumber,...publicCoupon}=coupon;
+      return res.json({ success: true, coupon:publicCoupon, discountAmount });
     } catch (err: any) { return res.status(500).json({ success: false, error: 'Request failed. Please try again.' }); }
   });
 
@@ -1848,6 +1875,7 @@ async function startServer() {
         if (auth?.role !== 'customer' || !auth.email || !(await mongoFindCustomerByEmail(auth.email))?.isVerified || auth.email !== String(c.email).trim().toLowerCase()) return res.status(401).json({ success: false, error: 'Sign in with a verified account and use its email to apply coupons.' });
         couponDoc = await mongoFindCoupon(couponCode);
         if (!couponDoc || couponDoc.active === false || String(couponDoc.expiresAt) < indiaTodayPlusDays(0)) return res.status(400).json({ success: false, error: 'Coupon is invalid or expired.' });
+        if(uniqueCouponUnavailable(couponDoc))return res.status(409).json({success:false,error:'This single-use coupon has already been redeemed.'});
         if (couponDoc.firstOrderOnly && await mongoHasCustomerOrder(String(c.email))) return res.status(400).json({ success: false, error: 'This coupon is only valid on your first order.' });
         if (couponDoc.usageLimitPerCustomer) { const uses = await mongoCountCustomerCouponUses(couponCode, String(c.email)); if (uses === null || uses >= Number(couponDoc.usageLimitPerCustomer)) return res.status(400).json({ success: false, error: 'Coupon usage limit reached for this customer.' }); }
         const couponItems = normalizedItems.map(item => ({ productId: item.bouquet.id, quantity: item.quantity, price: item.bouquet.price }));
@@ -1883,7 +1911,7 @@ async function startServer() {
           paidAt: '',
         },
       };
-      const saved = await mongoCreateOrder(order, stockReservations);
+      const saved = await mongoCreateOrder(order, stockReservations,couponDoc||undefined);
       if (saved === false) return res.status(409).json({ success: false, error: 'Product stock or pricing changed. Refresh your bag and try again.' });
       if (!saved) return res.status(503).json({ success: false, error: 'Order could not be saved. Please try again.' });
       order.orderNumber = saved.orderNumber;
@@ -1898,7 +1926,7 @@ async function startServer() {
         } catch (emailErr) { console.error("[Jame Bouquets] Order confirmation email failed:", emailErr); }
       }
       return res.status(201).json({ success: true, connected: true, order: saved });
-    } catch (err: any) { console.error('Order creation error:', err); return res.status(500).json({ success: false, error: 'Could not place your order. Please try again.' }); }
+    } catch (err: any) { if(err?.message==='UNIQUE_COUPON_UNAVAILABLE')return res.status(409).json({success:false,error:'This single-use coupon was redeemed or deactivated. Remove it and try again.'}); console.error('Order creation error:', err); return res.status(500).json({ success: false, error: 'Could not place your order. Please try again.' }); }
   });
 
 
