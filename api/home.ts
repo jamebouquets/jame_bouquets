@@ -3,17 +3,10 @@ import path from 'node:path';
 import type {Request,Response} from 'express';
 import {sanitizeSiteContent} from '../shared/siteEditor';
 import {injectPublishedHome} from '../shared/heroPreload';
-const backend='https://jerrys-garden.onrender.com';
+const backend=(process.env.BACKEND_URL || process.env.VITE_API_URL || 'https://jame-bouquets.onrender.com').replace(/\/$/, '');
 let template:Promise<string>|undefined;
 function loadTemplate(){
- return template??=(async()=>{
-  try{return await readFile(path.join(process.cwd(),'dist','index.html'),'utf8');}
-  catch{
-   const response=await fetch('https://jamebouquets.in/index.html',{signal:AbortSignal.timeout(2000)});
-   if(!response.ok)throw Error('Static homepage unavailable');
-   const html=await response.text();if(!html.includes('JB_DYNAMIC_HOME'))throw Error('Invalid homepage template');return html;
-  }
- })().catch(e=>{template=undefined;throw e;});
+ return template??=readFile(path.join(process.cwd(),'dist','index.html'),'utf8').catch(e=>{template=undefined;throw e;});
 }
 export default async function handler(req:Request,res:Response){
  if(req.method!=='GET'&&req.method!=='HEAD')return res.status(405).end();

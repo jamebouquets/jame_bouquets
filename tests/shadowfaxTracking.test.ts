@@ -1,7 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { webhookAuthorized, eventTime, trackingEvent, canAdvance, applyTrackingEvent } from '../server/shadowfaxTracking';
+import { webhookAuthorized, eventTime, trackingEvent, canAdvance, applyTrackingEvent, startShadowfaxReconciliation } from '../server/shadowfaxTracking';
 const secret='a'.repeat(48);
+test('parallel backend does not poll the shared database until explicitly enabled', (t) => {
+  const previousFlag = process.env.SHADOWFAX_RECONCILIATION_ENABLED;
+  const previousToken = process.env.SHADOWFAX_API_TOKEN;
+  let databaseCalls = 0;
+  const interval = t.mock.method(globalThis, 'setInterval', (() => ({ unref() {} })) as any);
+  const getOrders = async () => { databaseCalls++; return null; };
+  try {
+    process.env.SHADOWFAX_API_TOKEN = 'test-token';
+    for (const value of [undefined, 'false', '1']) {
+      if (value === undefined) delete process.env.SHADOWFAX_RECONCILIATION_ENABLED;
+      else process.env.SHADOWFAX_RECONCILIATION_ENABLED = value;
+      startShadowfaxReconciliation(getOrders);
+    }
+    assert.equal(databaseCalls, 0);
+    assert.equal(interval.mock.callCount(), 0);
+    process.env.SHADOWFAX_RECONCILIATION_ENABLED = 'true';
+    startShadowfaxReconciliation(getOrders);
+    assert.equal(databaseCalls, 1);
+    assert.equal(interval.mock.callCount(), 1);
+  } finally {
+    if (previousFlag === undefined) delete process.env.SHADOWFAX_RECONCILIATION_ENABLED;
+    else process.env.SHADOWFAX_RECONCILIATION_ENABLED = previousFlag;
+    if (previousToken === undefined) delete process.env.SHADOWFAX_API_TOKEN;
+    else process.env.SHADOWFAX_API_TOKEN = previousToken;
+  }
+});
 test('webhook requires the correct independent bearer secret',()=>{
   assert.equal(webhookAuthorized('Bearer '+secret,secret),true);
   assert.equal(webhookAuthorized('Token '+secret,secret),true);

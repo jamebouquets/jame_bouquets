@@ -6,35 +6,35 @@
     },
     {
       "source": "/collections",
-      "destination": "https://jerrys-garden.onrender.com/collections"
+      "destination": "https://jame-bouquets.onrender.com/collections"
     },
     {
       "source": "/collections/:slug",
-      "destination": "https://jerrys-garden.onrender.com/collections/:slug"
+      "destination": "https://jame-bouquets.onrender.com/collections/:slug"
     },
     {
       "source": "/collections-sitemap.xml",
-      "destination": "https://jerrys-garden.onrender.com/collections-sitemap.xml"
+      "destination": "https://jame-bouquets.onrender.com/collections-sitemap.xml"
     },
     {
       "source": "/blog",
-      "destination": "https://jerrys-garden.onrender.com/blog"
+      "destination": "https://jame-bouquets.onrender.com/blog"
     },
     {
       "source": "/blog/:slug",
-      "destination": "https://jerrys-garden.onrender.com/blog/:slug"
+      "destination": "https://jame-bouquets.onrender.com/blog/:slug"
     },
     {
       "source": "/blog-sitemap.xml",
-      "destination": "https://jerrys-garden.onrender.com/blog-sitemap.xml"
+      "destination": "https://jame-bouquets.onrender.com/blog-sitemap.xml"
     },
     {
       "source": "/product-sitemap.xml",
-      "destination": "https://jerrys-garden.onrender.com/product-sitemap.xml"
+      "destination": "https://jame-bouquets.onrender.com/product-sitemap.xml"
     },
     {
       "source": "/about",
-      "destination": "https://jerrys-garden.onrender.com/about"
+      "destination": "https://jame-bouquets.onrender.com/about"
     },
     {
       "source": "/returnpolicy",

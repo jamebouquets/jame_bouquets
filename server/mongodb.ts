@@ -107,7 +107,8 @@ export async function getMongoDb(): Promise<Db | null> {
       await db.collection('products').createIndex({ id: 1 }, { unique: true });
       await db.collection('bouquets').createIndex({ id: 1 }, { unique: true });
       await db.collection('orders').createIndex({ id: 1 }, { unique: true });
-      try { await db.collection('orders').dropIndex('orderNumber_1'); } catch { /* index may not exist */ }
+      // Preserve the live database's existing unique index during parallel deployment.
+      // Index option changes belong in explicit maintenance, never startup.
       await db.collection('orders').createIndex({ orderNumber: 1 }, { unique: true });
       await db.collection('coupons').createIndex({ code: 1 }, { unique: true });
     } catch (idxErr) {

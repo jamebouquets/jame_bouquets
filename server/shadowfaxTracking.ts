@@ -79,8 +79,10 @@ export function shadowfaxWebhook(environment:'production'|'staging',getOrders:()
     }catch{console.warn('Shadowfax webhook processing failed');return res.status(503).json({success:false,error:'Tracking temporarily unavailable.'});}
   };
 }
-// Read-only reconciliation; no order creation, pickup booking, or payment updates.
+// Reconciliation updates stored tracking state; enable on only one backend at a time.
 export function startShadowfaxReconciliation(getOrders:()=>Promise<Collection|null>) {
+  // This repository starts alongside the old backend against the same database.
+  if (process.env.SHADOWFAX_RECONCILIATION_ENABLED !== 'true') return;
   let running=false;
   const run=async()=>{
     if(running)return;

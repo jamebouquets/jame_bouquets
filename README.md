@@ -5,7 +5,7 @@ contact-first checkout, an owner operations workspace, and order-based customer 
 
 ## Develop locally
 
-Requires Node.js 22+ and a MongoDB Atlas database.
+Requires Node.js 24+ and a MongoDB Atlas database.
 
 ```bash
 npm install
@@ -18,13 +18,19 @@ Configure server secrets in Render (or a local, uncommitted `.env`). Configure
 `VITE_API_URL` for the frontend in Vercel, and `FRONTEND_URL=https://jamebouquets.vercel.app`
 on Render. Never commit credentials, secret keys, customer data or database URIs.
 
+## Account migration
+
+The new repository targets `https://jame-bouquets.onrender.com`. Follow
+[MIGRATION.md](MIGRATION.md) when copying environment settings and preparing
+the eventual domain switch. MongoDB and Cloudinary stay in their existing accounts.
+
 ## Render deployment
 
 Render service: **Web Service**, runtime **Node**, branch **main**.
 
 - **Build command:** `npm install --include=dev && npm run build`
 - **Start command:** `npm start`
-- **Node:** use Node.js 22 (for example, `NODE_VERSION=22` on Render).
+- **Node:** use Node.js 24 (for example, `NODE_VERSION=24` on Render).
 - **Root directory:** repository root (leave blank unless your service uses a separate app directory).
 - **Environment:** `NODE_ENV=production`, `MONGODB_URI`, `AUTH_SECRET`, `ADMIN_EMAIL`, and configured admin password credentials; plus mail/Cloudinary secrets when enabled.
 
@@ -108,4 +114,4 @@ The change takes effect after saving the settings.
 
 Production POST: /api/webhooks/shadowfax. Staging POST: /api/webhooks/shadowfax/staging. Register the respective HTTPS Render URLs with Forward Logistics in Shadowfax360. Use independent random secrets (32 characters minimum) in Render's SHADOWFAX_WEBHOOK_SECRET and SHADOWFAX_STAGING_WEBHOOK_SECRET. Configure the corresponding callback header as Authorization: Token <secret> (Bearer <secret> is also accepted). Never use the outbound API token as the webhook secret. Generate each locally with node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))".
 
-Ask Shadowfax to configure JSON callback keys awb_number, client_order_id, status_id, last_updated (ISO date-time, IST if no offset), and optionally estimatedDeliveryDate. No rider contact, OTP, signature or customer data is stored from callbacks. Only existing AWBs for the correct carrier and environment are updated. Undated/unknown events are reconciled through the tracking API. Existing SHADOWFAX_API_TOKEN and SHADOWFAX_ENV are used for read-only reconciliation; optional SHADOWFAX_STAGING_API_TOKEN enables staging reconciliation while production is active. Active shipments are checked in bounded batches, at least 15 minutes between requests per shipment when the server is running. A sleeping Render service cannot poll. Delivery does not verify COD remittance or change prepaid payment status. Test staging with a dedicated test shipment before production registration.
+Ask Shadowfax to configure JSON callback keys awb_number, client_order_id, status_id, last_updated (ISO date-time, IST if no offset), and optionally estimatedDeliveryDate. No rider contact, OTP, signature or customer data is stored from callbacks. Only existing AWBs for the correct carrier and environment are updated. Undated/unknown events are reconciled through the tracking API. Set SHADOWFAX_RECONCILIATION_ENABLED=true only on the sole active polling backend. It defaults to disabled in this repository during migration. Existing SHADOWFAX_API_TOKEN and SHADOWFAX_ENV are used for reconciliation that updates stored tracking state; optional SHADOWFAX_STAGING_API_TOKEN enables staging reconciliation while production is active. Active shipments are checked in bounded batches, at least 15 minutes between requests per shipment when the server is running. A sleeping Render service cannot poll. Delivery does not verify COD remittance or change prepaid payment status. Test staging with a dedicated test shipment before production registration.
