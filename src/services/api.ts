@@ -551,4 +551,4 @@ export async function apiAvatar(image?:string){return parseResponse<{url:string}
 
 export async function apiGetRewards(){return parseResponse<{versionId:string;tiers:import('../../shared/rewards').RewardProgress[]}>(await fetch(API_URL+'/api/customers/rewards',{credentials:'include',headers:jsonHeaders}));}
 export async function apiGetRewardPrograms(){return parseResponse<{versions:import('../../shared/rewards').RewardVersion[]}>(await fetch(API_URL+'/api/admin/rewards',{credentials:'include',headers:jsonHeaders}));}
-export async function apiPublishRewards(tiers:{orders:number;minimum:number;productId:string}[]){return parseResponse<{version:import('../../shared/rewards').RewardVersion}>(await fetch(API_URL+'/api/admin/rewards',{method:'POST',credentials:'include',headers:jsonHeaders,body:JSON.stringify({tiers})}));}
+export async function apiPublishRewards(tiers:{orders:number;minimum:number;productId:string;size?:string}[]){return parseResponse<{version:import('../../shared/rewards').RewardVersion}>(await fetch(API_URL+'/api/admin/rewards',{method:'POST',credentials:'include',headers:jsonHeaders,body:JSON.stringify({tiers})}));}

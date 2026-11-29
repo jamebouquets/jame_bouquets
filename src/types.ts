@@ -64,7 +64,7 @@ export interface CustomOrderDetails {
 }
 
 export interface Order {
-  rewardGift?:{versionId:string;tierId:string;productId:string;title:string};
+  rewardGift?:{versionId:string;tierId:string;productId:string;title:string;size?:string};
   cancelledBy?:'customer'|'admin';cancelledAt?:string;cancellationReason?:string;refundPending?:boolean;stockReserved?:boolean;
   returnRequest?:{reason:string;details:string;status:string;requestedAt:string};
   deliveryMode?: import('../shared/deliveryModes').DeliveryMode;

@@ -1,3 +1,4 @@
+import {productSizeFor as rewardSizeFor,hasProductSizes as rewardHasSizes} from '../shared/productSizes';
 import {customerRewards} from './rewards';
 import {accountBanned,canCancelOrder,canDeleteOrder} from '../shared/accountOrderRules';
 import { DELIVERY_ADDRESS_LIMIT, normalizeDeliveryAddressBook } from '../shared/deliveryAddress.js';
@@ -621,12 +622,13 @@ export async function mongoCreateOrder(
         const tier=rewards.tiers.find(t=>t.unlocked&&!t.redeemed);
         if(tier){
           const gift=await database.collection('products').findOne({id:tier.productId,inStock:{$ne:false},stockLeft:{$gte:1}},{session});
-          if(gift){
+          const variant=gift&&tier.size?rewardSizeFor(gift as any,tier.size):null;
+          if(gift&&(tier.size?variant:!rewardHasSizes(gift as any))){
             const previous=stockReservations.get(tier.productId);
             if(Number(gift.stockLeft)>=(previous?.quantity||0)+1){
               stockReservations.set(tier.productId,{quantity:(previous?.quantity||0)+1,updatedAt:gift.updatedAt});
-              order.items=[...order.items,{bouquet:{...gift,price:0},quantity:1,rewardGift:true}];
-              order.rewardGift={versionId:rewards.versionId,tierId:tier.id,productId:tier.productId,title:tier.title};
+              order.items=[...order.items,{bouquet:{...gift,...(variant?{...variant.parcel,flowerCount:variant.flowerCount,imageUrl:variant.images?.[0]||gift.imageUrl}:{}),price:0},quantity:1,rewardGift:true,...(variant?{selectedSize:variant.size}:{})}];
+              order.rewardGift={versionId:rewards.versionId,tierId:tier.id,productId:tier.productId,title:tier.title,...(tier.size?{size:tier.size}:{})};
             }
           }
         }

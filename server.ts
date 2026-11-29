@@ -1,5 +1,5 @@
 import {customerRewards} from './server/rewards';
-import {hasProductSizes as rewardHasSizes} from './shared/productSizes';
+import {hasProductSizes as rewardHasSizes,productSizeFor as rewardSizeFor,PRODUCT_SIZE_LABELS as rewardSizeLabels} from './shared/productSizes';
 import {otpEmail,orderEmail} from './server/emailTemplates';
 import {accountBanned} from './shared/accountOrderRules';
 import {syncGoogleSheets} from './server/googleSheets';
@@ -945,8 +945,10 @@ async function startServer() {
         const orders=Number(row.orders),minimum=Number(row.minimum);
         if(!Number.isInteger(orders)||orders<=last||orders>1000||!Number.isFinite(minimum)||minimum<1||minimum>1000000)return res.status(400).json({error:'Use increasing order milestones and valid minimum prices.'});
         const product=await db.collection('products').findOne({id:String(row.productId||'')});
-        if(!product||rewardHasSizes(product as any)||!Number.isSafeInteger(product.stockLeft))return res.status(400).json({error:'Choose a stocked single-size gift product.'});
-        tiers.push({id:crypto.randomUUID(),orders,minimum,productId:product.id,title:product.title,imageUrl:product.imageUrl||''});last=orders;
+        if(!product||!Number.isSafeInteger(product.stockLeft)||product.stockLeft<0)return res.status(400).json({error:'Configure product stock in Stock Manager before selecting this gift.'});
+        const needsSize=rewardHasSizes(product as any);const variant=needsSize?rewardSizeFor(product as any,row.size):null;
+        if((needsSize&&!variant)||(!needsSize&&row.size))return res.status(400).json({error:'Choose an available gift size.'});
+        tiers.push({id:crypto.randomUUID(),orders,minimum,productId:product.id,title:product.title+(variant?' · '+(variant.name||rewardSizeLabels[variant.size]):''),imageUrl:variant?.images?.[0]||product.imageUrl||'',...(variant?{size:variant.size}:{})});last=orders;
       }
       const version={id:crypto.randomUUID(),publishedAt:new Date().toISOString(),tiers};
       await db.collection('reward_program').updateOne({_id:'active' as any},{$push:{versions:version},$setOnInsert:{key:'active'} } as any,{upsert:true});

@@ -1,4 +1,4 @@
-export interface RewardTier {id:string;orders:number;minimum:number;productId:string;title:string;imageUrl:string}
+export interface RewardTier {id:string;orders:number;minimum:number;productId:string;title:string;imageUrl:string;size?:import('./productSizes').ProductSizeKey}
 export interface RewardVersion {id:string;publishedAt:string;tiers:RewardTier[]}
 export interface RewardProgress extends RewardTier {completed:number;unlocked:boolean;redeemed:boolean}
 export function qualifyingOrders(orders:any[],minimum:number,cutoff?:string){
