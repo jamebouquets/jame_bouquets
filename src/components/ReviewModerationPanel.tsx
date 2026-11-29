@@ -90,7 +90,7 @@ export default function ReviewModerationPanel() {
               <CheckCircle2 className="h-4 w-4 text-stone-500" aria-hidden="true"/>
               <span className="text-stone-600">Delivered order verified</span>
             </div>
-            <p className="mt-4 whitespace-pre-wrap break-words text-sm leading-6 text-stone-700">{review.comment}</p>
+            <p className="mt-4 whitespace-pre-wrap break-words text-sm leading-6 text-stone-700">{review.comment}</p>{review.imageUrl&&<img src={review.imageUrl} alt="Submitted customer photo" className="mt-3 max-h-56 max-w-full"/>}
             <div className="mt-5 flex flex-wrap gap-2 border-t border-stone-100 pt-4">
               {review.status !== 'approved' && (
                 <button type="button" disabled={Boolean(workingId)} onClick={() => void update(review, 'approved')}

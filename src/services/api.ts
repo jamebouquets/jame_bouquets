@@ -248,6 +248,7 @@ export async function apiGetBouquets(): Promise<{ connected: boolean; bouquets: 
 }
 
 export interface ProductReview {
+  imageUrl?:string;
   id?: string;
   productId: string;
   productTitle?: string;
@@ -284,15 +285,16 @@ export async function apiGetProductReviews(productId: string): Promise<ProductRe
   const response = await fetch(`${API_URL}/api/reviews/${encodeURIComponent(productId)}`, { credentials: 'include' });
   return parseResponse<ProductReviewsResponse>(response);
 }
-export async function apiSubmitProductReview(productId: string, rating: number, comment: string): Promise<void> {
+export async function apiSubmitProductReview(productId: string, rating: number, comment: string,image?:string): Promise<void> {
   const response = await fetch(`${API_URL}/api/reviews/${encodeURIComponent(productId)}`, {
-    method: 'POST', headers: jsonHeaders, credentials: 'include', body: JSON.stringify({ rating, comment }),
+    method: 'POST', headers: jsonHeaders, credentials: 'include', body: JSON.stringify({ rating, comment,image }),
   });
   await parseResponse<{ success: boolean }>(response);
 }
 
 export type ReviewModerationStatus = 'pending' | 'approved' | 'hidden';
 export interface OwnerReview {
+  imageUrl?:string;
   id: string;
   productId: string;
   productTitle: string;

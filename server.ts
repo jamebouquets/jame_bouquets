@@ -1491,7 +1491,7 @@ async function startServer() {
       return res.json({ success: true, reviews: rows.map(r => ({
         id: String(r._id), productId: String(r.productId),
         productTitle: names.get(String(r.productId)) || 'Discontinued product',
-        rating: r.rating, customerName: r.customerName, comment: r.comment,
+        rating: r.rating, customerName: r.customerName, comment: r.comment,imageUrl:r.imageUrl||'',
         createdAt: r.createdAt, verifiedPurchase: true, status: r.status || 'approved',
       })) });
     } catch (error) {
@@ -1553,7 +1553,7 @@ async function startServer() {
         success: true,
         reviews: rows.map(row => ({
           id: String(row.productId) + ':' + String(row.createdAt),
-          productId: row.productId, rating: row.rating, comment: row.comment,
+          productId: row.productId, rating: row.rating, comment: row.comment,imageUrl:row.imageUrl||'',
           customerName: row.customerName, createdAt: row.createdAt, verifiedPurchase: true,
         })),
         summary: stats[0] ? { count: Number(stats[0].count), average: Math.round(Number(stats[0].average) * 10) / 10 } : { count: 0, average: 0 },
@@ -1596,6 +1596,7 @@ async function startServer() {
         _id: customerReviewId(auth.email, productId),
         productId, rating: Number(rating), comment: String(comment).trim(),
         customerName: reviewerDisplayName(String(customer.name || 'Verified customer')),
+        ...(req.body?.image?{imageUrl:await customerImage(req.body.image,'jame_review_photos')}:{}),
         verifiedPurchase: true,
         status: 'pending',
         createdAt: new Date().toISOString(),

@@ -1,3 +1,4 @@
+import {readCustomerImage} from '../services/customerImage';
 import CustomerCopy from './CustomerCopy';
 import { useEffect, useState, type FormEvent } from 'react';
 import { CheckCircle2, Star } from 'lucide-react';
@@ -31,6 +32,7 @@ export default function ProductReviews({
   const [fetchError, setFetchError] = useState('');
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
+  const [image,setImage]=useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submissionError, setSubmissionError] = useState('');
   const [submittedNotice, setSubmittedNotice] = useState('');
@@ -55,9 +57,9 @@ export default function ProductReviews({
     setSubmitting(true);
     setSubmissionError('');
     try {
-      await apiSubmitProductReview(productId, rating, comment.trim());
+      await apiSubmitProductReview(productId, rating, comment.trim(),image||undefined);
       setSubmittedNotice('Thank you. Your verified review is awaiting moderation before it appears publicly.');
-      setComment('');
+      setComment('');setImage('');
       setRating(5);
       setReload(value => value + 1);
       onReviewSubmitted();
@@ -108,7 +110,7 @@ export default function ProductReviews({
                         {new Date(review.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
                       </span>
                     </div>
-                    <p className="mt-2 text-sm leading-6 text-stone-700 whitespace-pre-wrap break-words">{review.comment}</p>
+                    <p className="mt-2 text-sm leading-6 text-stone-700 whitespace-pre-wrap break-words">{review.comment}</p>{review.imageUrl&&<img src={review.imageUrl} alt="Customer review photo" className="mt-2 max-h-48 max-w-full rounded" loading="lazy"/>}
                     <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
                       <span className="font-medium text-stone-800">{review.customerName}</span>
                       <span className="inline-flex items-center gap-1 text-[#766C61]">
@@ -134,7 +136,8 @@ export default function ProductReviews({
                     </button>
                   ))}
                 </div>
-                <label className="mt-4 block text-xs font-medium text-stone-700" htmlFor="product-review-text">
+                <label className="mt-3 block text-xs">Add a product photo (optional)<input type="file" accept="image/jpeg,image/png,image/webp" className="block mt-1" onChange={async e=>{const file=e.target.files?.[0];if(!file){setImage('');return;}try{setImage(await readCustomerImage(file));}catch(err){setSubmissionError(err instanceof Error?err.message:'Invalid image');setImage('');}}}/></label>{image&&<img src={image} alt="Review photo preview" className="mt-2 h-24 rounded"/>}
+                 <label className="mt-4 block text-xs font-medium text-stone-700" htmlFor="product-review-text">
                   Your experience
                 </label>
                 <textarea id="product-review-text" required minLength={12} maxLength={800}
