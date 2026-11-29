@@ -526,3 +526,8 @@ export async function apiGenerateCoupons(payload:Pick<Coupon,'discountType'|'dis
  const response=await fetch(API_URL+'/api/coupons/generate',{method:'POST',headers:jsonHeaders,credentials:'include',body:JSON.stringify(payload)});
  return (await parseResponse<{coupons:Coupon[]}>(response)).coupons;
 }
+
+export async function apiUpdateCouponExpiries(edits:{id:string;expiresAt:string}[]):Promise<Coupon[]>{
+ const response=await fetch(API_URL+'/api/coupons/expiry',{method:'PATCH',headers:jsonHeaders,credentials:'include',body:JSON.stringify({edits})});
+ return (await parseResponse<{coupons:Coupon[]}>(response)).coupons;
+}

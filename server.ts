@@ -1,3 +1,4 @@
+import {normalizeExpiryEdits,validCouponExpiry} from './shared/couponExpiry';
 import {generateCouponCode,normalizeCouponPrefix,MAX_COUPON_BATCH,uniqueCouponUnavailable} from './shared/uniqueCoupons';
 import {normalizeWishlist,validWishlistId,WISHLIST_LIMIT} from './shared/wishlist';
 import { notifyIndexNow } from './server/indexNow';
@@ -48,6 +49,7 @@ import {
   mongoGetCoupons,
   mongoSaveCoupon,
   mongoCreateUniqueCoupons,
+  mongoUpdateUniqueCouponExpiries,
   mongoDeleteCoupon,
   mongoFindCoupon,
   mongoCountCustomerCouponUses,
@@ -1600,7 +1602,7 @@ async function startServer() {
       if(!prefix||!Number.isInteger(count)||count<1||count>MAX_COUPON_BATCH)return res.status(400).json({success:false,error:'Use a 2–10 character letter/number prefix and generate 1–100 codes.'});
       if(!['PERCENT','AMOUNT'].includes(c.discountType)||!Number.isFinite(value)||value<=0||(c.discountType==='PERCENT'&&value>100))return res.status(400).json({success:false,error:'Invalid discount.'});
       const expiry=String(c.expiresAt||'');
-      if(!/^\d{4}-\d{2}-\d{2}$/.test(expiry)||!Number.isFinite(Date.parse(expiry))||new Date(expiry).toISOString().slice(0,10)!==expiry||expiry<indiaTodayPlusDays(0))return res.status(400).json({success:false,error:'Choose a valid expiry date today or later.'});
+      if(!validCouponExpiry(expiry,indiaTodayPlusDays(0)))return res.status(400).json({success:false,error:'Choose a valid expiry date today or later.'});
       const ids=Array.isArray(c.applicableProductIds)?[...new Set<string>(c.applicableProductIds.filter((x:unknown)=>typeof x==='string'&&x.length>0&&x.length<=160))].slice(0,500):[];
       const now=new Date().toISOString(),batchId=crypto.randomUUID();
       for(let attempt=0;attempt<3;attempt++){
@@ -1654,6 +1656,16 @@ async function startServer() {
     } catch (err: any) { if (err?.code === 11000) return res.status(409).json({ success: false, error: 'A coupon with this code already exists.' }); return res.status(500).json({ success: false, error: 'Request failed. Please try again.' }); }
   });
 
+  app.patch('/api/coupons/expiry',requireOwner,requireClientHeader,async(req,res)=>{
+    try{
+      const edits=normalizeExpiryEdits(req.body?.edits,indiaTodayPlusDays(0));
+      if(!edits)return res.status(400).json({success:false,error:'Choose 1–100 different codes with valid expiry dates today or later.'});
+      const updated=await mongoUpdateUniqueCouponExpiries(edits);
+      if(updated===null)return res.status(503).json({success:false,error:'Database unavailable.'});
+      if(updated===false)return res.status(409).json({success:false,error:'A selected coupon was redeemed, deactivated or not found. No expiry dates were changed. Refresh the coupon list.'});
+      return res.json({success:true,coupons:updated});
+    }catch{return res.status(500).json({success:false,error:'Could not update expiry dates.'});}
+  });
   app.delete('/api/coupons/:id', requireOwner, requireClientHeader, async (req, res) => {
     try { const ok = await mongoDeleteCoupon(req.params.id); return ok ? res.json({ success: true }) : res.status(404).json({ success: false, error: 'Coupon not found.' }); }
     catch (err: any) { return res.status(500).json({ success: false, error: 'Request failed. Please try again.' }); }

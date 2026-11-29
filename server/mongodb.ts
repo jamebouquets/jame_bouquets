@@ -698,6 +698,27 @@ export async function mongoDeleteCoupon(id: string) {
   return result.deletedCount > 0;
 }
 
+export async function mongoUpdateUniqueCouponExpiries(edits:{id:string;expiresAt:string}[]){
+ const database=await getMongoDb();if(!database||!client)return null;
+ const locked=new Error('COUPON_EXPIRY_LOCKED');
+ let updated:any[]=[];
+ try{
+  await client.withSession(session=>session.withTransaction(async()=>{
+   const rows:any[]=[];
+   for(const edit of edits){
+    const row=await database.collection('coupons').findOneAndUpdate(
+     {id:edit.id,singleUse:true,redeemedAt:{$exists:false},active:{$ne:false}},
+     {$set:{expiresAt:edit.expiresAt,updatedAt:new Date().toISOString()}},
+     {session,returnDocument:'after'});
+    if(!row)throw locked;
+    rows.push(row);
+   }
+   updated=rows;
+  }));
+ }catch(err){if(err===locked)return false;throw err;}
+ return updated;
+}
+
 export async function mongoCreateUniqueCoupons(coupons:any[]){
   const database=await getMongoDb();if(!database||!client)return null;
   await database.collection('coupons').createIndex({code:1},{unique:true});
