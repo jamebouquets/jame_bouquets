@@ -1,3 +1,5 @@
+import {useWishlist} from './services/wishlist';
+import {flyBouquet} from './services/storefrontMotion';
 import OptimizedProductImage from './components/OptimizedProductImage';
 import giftGuides from '../shared/giftGuides.json';
 import { updateStorefrontSeo } from './services/storefrontSeo';
@@ -78,6 +80,7 @@ const WebsiteStudio = lazy(() => import('./studio/WebsiteStudio'));
 const BouquetEditorModal = lazy(() => import('./components/BouquetEditorModal'));
 const OrderDetailsModal = lazy(() => import('./components/OrderDetailsModal'));
 const CheckoutModal = lazy(() => import('./components/CheckoutModal'));
+const WishlistDrawer = lazy(() => import('./components/WishlistDrawer'));
 const CartDrawer = lazy(() => import('./components/CartDrawer'));
 const AuthModal = lazy(() => import('./components/AuthModal'));
 const OwnerLoginModal = lazy(() => import('./components/OwnerLoginModal'));
@@ -168,6 +171,8 @@ export default function App() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [cart, setCartItems] = useState<CartItem[]>(() => studioPreview ? [] : getCart());
   const [activeUser, setUser] = useState<UserAccount | null>(null);
+  const wishlist=useWishlist(activeUser?.email,studioPreview||editorRoute);
+  const [wishlistOpen,setWishlistOpen]=useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileName, setProfileName] = useState('');
   const [profileAddress, setProfileAddress] = useState('');
@@ -397,7 +402,7 @@ export default function App() {
   };
 
   // Cart operations
-  const handleAddToCart = (bouquet: RibbonBouquet, quantity = 1, selectedSize?: ProductSizeKey) => {
+  const handleAddToCart = (bouquet: RibbonBouquet, quantity = 1, selectedSize?: ProductSizeKey,source?:HTMLElement) => {
     const needsSize = hasProductSizes(bouquet);
     const size = needsSize ? selectedSize || normalizeProductSizes(bouquet).find(v => v.available)?.size : undefined;
     const variant = needsSize ? productSizeFor(bouquet, size) : null;
@@ -433,6 +438,7 @@ export default function App() {
       ];
     }
     updateCart(updatedCart);
+    if(!studioPreview)flyBouquet(source);
     showToast(`Added ${quantity}× "${bouquet.title}" to bag!`);
   };
 
@@ -856,7 +862,8 @@ export default function App() {
                     size={bouquet.listingSize}
                     isOwner={isOwner}
                     onSelect={() => navigateToProduct(bouquet, bouquet.listingSize)}
-                    onAddToCart={() => handleAddToCart(bouquet, 1, bouquet.listingSize)}
+                    onAddToCart={(_,source) => handleAddToCart(bouquet, 1, bouquet.listingSize,source)}
+                    saved={wishlist.ids.includes(bouquet.id)} wishlistBusy={wishlist.busy} onToggleWishlist={studioPreview?undefined:()=>void wishlist.toggle(bouquet.id)}
                     onQuickBuy={() => handleQuickBuy(bouquet, 1, bouquet.listingSize)}
                     onUpdatePhoto={handleUpdateBouquetImage}
                     reviewSummary={reviewSummaries[bouquet.id]}
@@ -940,6 +947,7 @@ export default function App() {
             navigationLabels={siteContent.navigationLabels[siteContent.theme]}
             cartCount={cart.reduce((sum, it) => sum + it.quantity, 0)}
             onOpenCart={() => setCartDrawerOpen(true)}
+            wishlistCount={wishlist.ids.length} onOpenWishlist={studioPreview?undefined:()=>setWishlistOpen(true)}
             onOpenTracking={() => {
               setPreselectedTrackingId(undefined);
               setTrackingModalOpen(true);
@@ -1009,6 +1017,7 @@ export default function App() {
                 activeUserEmail={activeUser?.email}
                 onSelectProduct={navigateToProduct} onBackToShop={navigateHome}
                 onAddToCart={handleAddToCart} onBuyNow={handleQuickBuy}
+                 saved={wishlist.ids.includes(productId)} wishlistBusy={wishlist.busy} onToggleWishlist={studioPreview?undefined:()=>void wishlist.toggle(productId)}
                 onSignIn={() => setAuthModalOpen(true)}
                 onReviewSubmitted={refreshReviewDisplays} showRecommendations={siteContent.storeDesign.showRecommendations}/>
             ) : (
@@ -1122,6 +1131,7 @@ renderCatalogue(true)
       )}
 
       <Suspense fallback={<ModalLoading/>}>
+      {wishlistOpen&&!studioPreview&&<WishlistDrawer ids={wishlist.ids} products={bouquets} busy={wishlist.busy} error={wishlist.error} onClose={()=>setWishlistOpen(false)} onSelect={p=>{setWishlistOpen(false);navigateToProduct(p);}} onRemove={id=>void wishlist.toggle(id)} onShop={()=>{setWishlistOpen(false);navigateCatalogue();}}/>}
       {/* Cart Drawer */}
       {cartDrawerOpen && (
         <CartDrawer

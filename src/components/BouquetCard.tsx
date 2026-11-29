@@ -1,3 +1,4 @@
+import WishlistButton from './WishlistButton';
 import OptimizedProductImage from './OptimizedProductImage';
 import { productImageAlt } from '../../shared/productSeo';
 import { validParcel, chargeableGrams } from '../../shared/parcelShipping';
@@ -13,10 +14,11 @@ interface BouquetCardProps {
   size?: ProductSizeKey;
   isOwner?: boolean;
   onSelect: (bouquet: RibbonBouquet) => void;
-  onAddToCart: (bouquet: RibbonBouquet) => void;
+  onAddToCart: (bouquet: RibbonBouquet, source?:HTMLElement) => void;
   onQuickBuy: (bouquet: RibbonBouquet) => void;
   onUpdatePhoto?: (bouquetId: string, newImageUrl: string) => void;
   reviewSummary?: ReviewSummary;
+  saved?:boolean;wishlistBusy?:boolean;onToggleWishlist?:()=>void;
 }
 
 export default function BouquetCard({
@@ -25,7 +27,7 @@ export default function BouquetCard({
   onSelect,
   onAddToCart,
   onQuickBuy,
-  reviewSummary,
+  reviewSummary,saved=false,wishlistBusy=false,onToggleWishlist,
 }: BouquetCardProps) {
   const sizedOptions = hasProductSizes(bouquet)
     ? normalizeProductSizes(bouquet).filter(option => option.available && (!size || option.size === size)) : [];
@@ -52,12 +54,13 @@ export default function BouquetCard({
     return () => { cancelled = true; };
   }, [bouquet.id, bouquet.parcelWeightGrams,bouquet.parcelLengthCm,bouquet.parcelWidthCm,bouquet.parcelHeightCm]);
   return (
-    <div onClick={event => { if ((event.target as HTMLElement).closest("button, a")) return; onSelect(bouquet); }} className="jb-product-card group bg-white border border-stone-200/60 hover:border-stone-300 transition-all duration-300 flex flex-col overflow-hidden relative cursor-pointer no-underline">
+    <div onClick={event => { if ((event.target as HTMLElement).closest("button, a")) return; onSelect(bouquet); }} className="jb-product-card jb-motion-card group bg-white border border-stone-200/60 hover:border-stone-300 transition-all duration-300 flex flex-col overflow-hidden relative cursor-pointer no-underline">
       {/* Labels sit above the image, never over the product photo. */}
       <div className="relative flex min-h-9 items-center justify-between gap-1 border-b border-stone-100 bg-white px-2 py-1 sm:px-3">
         {bouquet.featured && (
           <span className="jb-featured-badge rounded-full bg-rose-600 px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-white sm:text-[10px]">Featured</span>
         )}
+        {onToggleWishlist&&<WishlistButton compact saved={saved} disabled={wishlistBusy} label={bouquet.title} onToggle={onToggleWishlist}/>}
         {discount > 0 && (
           <span className="ml-auto flex h-8 w-8 shrink-0 flex-col items-center justify-center rounded-full bg-red-700 text-center text-[9px] font-extrabold leading-[1.05] text-white sm:h-9 sm:w-9 sm:text-[10px]">{discount}%<span className="text-[7px] uppercase sm:text-[8px]">off</span></span>
         )}
@@ -73,7 +76,7 @@ export default function BouquetCard({
           className="jb-card-photo w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
           loading="lazy"
         />
-        <div className="absolute inset-0 bg-black/10 opacity-0 group-hover:opacity-100 transition-opacity" />
+        <div className="absolute inset-0 bg-black/10 opacity-0 transition-opacity" />
 
         {(bouquet.inStock === false || bouquet.stockLeft === 0) && (
           <div className="absolute inset-0 flex items-center justify-center bg-stone-950/30 z-10 pointer-events-none">
@@ -153,7 +156,7 @@ export default function BouquetCard({
               className="jb-card-buy min-w-0 flex-1 rounded bg-stone-900 px-2 py-2 text-[11px] font-semibold text-white disabled:opacity-40 sm:text-xs">Buy Now</button>
             <button type="button" disabled={bouquet.inStock === false || bouquet.stockLeft === 0}
               aria-label={`Add ${bouquet.title} to cart`}
-              onClick={event => { event.preventDefault(); event.stopPropagation(); onAddToCart(bouquet); }}
+              onClick={event => { event.preventDefault(); event.stopPropagation(); onAddToCart(bouquet,event.currentTarget); }}
               className="flex h-9 w-10 shrink-0 items-center justify-center rounded border border-stone-900 text-stone-900 disabled:opacity-40">
               <ShoppingCart className="h-4 w-4"/>
             </button>

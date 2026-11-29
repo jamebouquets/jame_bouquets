@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {normalizeWishlist,validWishlistId,WISHLIST_LIMIT} from '../shared/wishlist';
+test('wishlist stores unique valid IDs and limits size',()=>{assert.deepEqual(normalizeWishlist(['a','a','b',null,'<bad>']),['a','b']);assert.equal(validWishlistId(''),false);assert.equal(normalizeWishlist(Array.from({length:150},(_,i)=>String(i))).length,WISHLIST_LIMIT);});

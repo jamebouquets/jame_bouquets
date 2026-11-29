@@ -1,3 +1,4 @@
+import {normalizeWishlist,validWishlistId,WISHLIST_LIMIT} from './shared/wishlist';
 import { notifyIndexNow } from './server/indexNow';
 import { sanitizeProductSeo } from './shared/productSeo';
 import { registerBlogRoutes } from './server/blog';
@@ -921,6 +922,25 @@ async function startServer() {
     }
   });
 
+  app.get('/api/customers/wishlist', requireClientHeader, async(req,res)=>{
+    const auth=getCustomerAuth(req);
+    if(auth?.role!=='customer'||!auth.email)return res.status(401).json({success:false,error:'Sign in to view wishlist.'});
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);
+    const row=await db.collection('customers').findOne({email:auth.email},{projection:{wishlist:1}});
+    if(!row)return res.sendStatus(404);res.set('Cache-Control','no-store');return res.json({ids:normalizeWishlist(row.wishlist)});}catch{return res.sendStatus(500);}
+  });
+  app.put('/api/customers/wishlist', requireClientHeader, async(req,res)=>{
+    const auth=getCustomerAuth(req);
+    if(auth?.role!=='customer'||!auth.email)return res.sendStatus(401);
+    const {id,saved}=req.body||{};
+    if(!validWishlistId(id)||typeof saved!=='boolean')return res.sendStatus(400);
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);
+    const collection=db.collection('customers');
+    if(saved){const result=await collection.updateOne({email:auth.email,$or:[{wishlist:id},{['wishlist.'+(WISHLIST_LIMIT-1)]:{$exists:false}}]},{$addToSet:{wishlist:id}} as any);if(!result.matchedCount)return res.sendStatus(409);}
+    else await collection.updateOne({email:auth.email},{$pull:{wishlist:id}} as any);
+    const row=await collection.findOne({email:auth.email},{projection:{wishlist:1}});
+    if(!row)return res.sendStatus(404);return res.json({ids:normalizeWishlist(row.wishlist)});}catch{return res.sendStatus(500);}
+  });
   app.get('/api/customers/orders', requireClientHeader, async (req, res) => {
     try {
       const auth = getCustomerAuth(req);

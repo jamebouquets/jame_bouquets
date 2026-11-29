@@ -3,7 +3,7 @@ import OptimizedProductImage from './OptimizedProductImage';
 import CustomerCopy from './CustomerCopy';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { suggestProducts } from '../services/productSuggestions';
-import { ShoppingBag, Search, ShieldCheck, User as UserIcon, Menu, X, Instagram, Mail, LogOut, Package, House, Store } from 'lucide-react';
+import { Heart, ShoppingBag, Search, ShieldCheck, User as UserIcon, Menu, X, Instagram, Mail, LogOut, Package, House, Store } from 'lucide-react';
 import Logo from './Logo';
 import WhatsAppIcon from './WhatsAppIcon';
 import { UserAccount, StoreSettings, RibbonBouquet } from '../types';
@@ -21,6 +21,7 @@ interface NavbarProps {
   navigationLabels?: NavigationLabels;
   storeSettings: StoreSettings;
   cartCount: number;
+  wishlistCount?:number;onOpenWishlist?:()=>void;
   onOpenCart: () => void;
   onOpenTracking: () => void;
   onOpenAuth: () => void;
@@ -50,7 +51,7 @@ export default function Navbar({
   themeExtras,
   navigationLabels,
   storeSettings,
-  cartCount,
+  cartCount,wishlistCount=0,onOpenWishlist,
   onOpenCart,
   onOpenTracking,
   onOpenAuth,
@@ -88,10 +89,11 @@ export default function Navbar({
     <header className="jb-android-header sticky top-0 z-40 border-b border-stone-200 bg-white text-stone-900 shadow-sm">
       <div className="flex items-center justify-between px-3 py-2">
         <button type="button" onClick={()=>{setAppSearchFocused(false);(onNavigateHome||onNavigateToShop)();}} aria-label="Jame Bouquets home"><Logo size="sm" showSubtitle={false} logoUrl={storeSettings.logoUrl} fallbackLogoUrl="/favicon.png" brandName={storeSettings.storeName||'Jame Bouquets'}/></button>
+        <div className="flex items-center gap-1">{onOpenWishlist&&<button type="button" aria-label={'Open wishlist, '+wishlistCount+' saved items'} onClick={onOpenWishlist} className="relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-rose-700"><Heart size={20}/>{wishlistCount>0&&<span className="absolute right-0 top-0 rounded-full bg-rose-700 px-1 text-[10px] text-white">{wishlistCount}</span>}</button>}
         <button type="button" id="cart-btn" onClick={()=>{setAppSearchFocused(false);onOpenCart();}} aria-label={`Shopping cart, ${cartCount} items`} className="relative flex h-10 w-10 items-center justify-center rounded-full bg-stone-100">
           {useCustomCartIcon?<img src={cartIconUrl} alt="" className="h-6 w-6 object-contain" onError={()=>setFailedCartIcon(cartIconUrl)}/>:<ShoppingBag size={20}/>}
           {cartCount>0&&<span className="absolute -right-1 -top-1 rounded-full bg-rose-700 px-1.5 py-0.5 text-[10px] font-bold text-white">{cartCount}</span>}
-        </button>
+        </button></div>
       </div>
       <div className="relative px-3 pb-3" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))setAppSearchFocused(false);}}>
         <form className="flex items-center gap-2 rounded-xl border border-stone-200 bg-stone-50 px-3" onSubmit={e=>{e.preventDefault();setAppSearchFocused(false);(onSearchSubmit||onNavigateToShop)();}}>
@@ -206,6 +208,7 @@ export default function Navbar({
           {/* Right Action Icons */}
           <div className="jb-nav-actions flex shrink-0 items-center gap-1 sm:gap-4">
             <button ref={searchToggle} id="search-toggle-btn" type="button" onClick={()=>{if(showSearchBar)closeSearch(true);else{setShowSearchBar(true);setMobileMenuOpen(false);setUserDropdownOpen(false);}}} aria-label="Search products" aria-expanded={showSearchBar} aria-controls="jb-search-panel" className="p-2 text-stone-600 hover:text-rose-600 hover:bg-stone-100 rounded-lg transition-colors"><Search className="w-5 h-5"/></button>
+            {onOpenWishlist&&<button type="button" aria-label={'Open wishlist, '+wishlistCount+' saved items'} onClick={onOpenWishlist} className="relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-rose-700"><Heart size={20}/>{wishlistCount>0&&<span className="absolute right-0 top-0 rounded-full bg-rose-700 px-1 text-[10px] text-white">{wishlistCount}</span>}</button>}
             {/* Cart Button with Count Badge */}
             <button
               id="cart-btn"

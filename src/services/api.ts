@@ -518,3 +518,6 @@ export async function apiSaveAbout(content: AboutContent): Promise<AboutContent>
 
 export async function apiListSeoCollections(){return (await parseResponse<{pages:SeoCollection[]}>(await fetch(API_URL+'/api/admin/seo-collections',authOptions))).pages;}
 export async function apiSaveSeoCollection(page:SeoCollection){return (await parseResponse<{page:SeoCollection}>(await fetch(API_URL+'/api/admin/seo-collections',{...authOptions,method:'PUT',headers:jsonHeaders,body:JSON.stringify(page)}))).page;}
+
+export async function apiGetWishlist():Promise<string[]>{return (await parseResponse<{ids:string[]}>(await fetch(API_URL+'/api/customers/wishlist',{credentials:'include',headers:{'X-JG-Client':'1'},cache:'no-store'}))).ids;}
+export async function apiSetWishlistItem(id:string,saved:boolean):Promise<string[]>{return (await parseResponse<{ids:string[]}>(await fetch(API_URL+'/api/customers/wishlist',{method:'PUT',credentials:'include',headers:jsonHeaders,body:JSON.stringify({id,saved})}))).ids;}

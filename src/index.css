@@ -1600,3 +1600,32 @@
   .jb-photo-snowflake:nth-of-type(n+13) { display: none; }
   .jb-nav-surface { backdrop-filter: none; }
 }
+
+/* Interaction-only motion: no additional animation libraries or network assets. */
+.jb-wish-button,.jb-snappy-button,.jb-motion-card button{transition:transform .18s cubic-bezier(.2,.8,.2,1),color .15s,background-color .15s}
+.jb-wish-button:active,.jb-snappy-button:active,.jb-motion-card button:active{transform:scale(.9,1.07)}
+.jb-wish-button[aria-pressed=true] .jb-wish-heart{animation:jb-heart-pop .42s cubic-bezier(.2,.75,.25,1.15)}
+@keyframes jb-heart-pop{0%{transform:scale(.75,1.15)}35%{transform:scale(1.45,.95)}70%{transform:scale(.93,1.13)}100%{transform:scale(1)}}
+.jb-heart-burst{position:absolute;inset:0;pointer-events:none}
+.jb-heart-burst i{position:absolute;left:50%;top:50%;font-size:10px;font-style:normal;animation:jb-heart-burst .55s ease-out both}
+@keyframes jb-heart-burst{0%{transform:translate(-50%,-50%) rotate(var(--angle)) translateX(5px);opacity:1}100%{transform:translate(-50%,-50%) rotate(var(--angle)) translateX(32px) scale(.4);opacity:0}}
+@media(hover:hover) and (pointer:fine){
+.jb-catalog-grid:has(.jb-motion-card:hover) .jb-motion-card:not(:hover){opacity:.78}
+.jb-motion-card{transition:transform .24s cubic-bezier(.2,.7,.25,1),opacity .24s,border-color .2s}
+.jb-motion-card:hover,.jb-motion-card:focus-within{transform:translateY(-4px) scale(1.015);z-index:2;opacity:1!important;border-color:#a8838c}
+.jb-motion-card:active{transform:scale(.98)}
+}
+.jb-product-enter{animation:jb-product-pose .32s cubic-bezier(.18,.75,.25,1) both}
+@keyframes jb-product-pose{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+.jb-cart-flight{position:fixed;z-index:2147483000;pointer-events:none;font-size:29px;line-height:1}
+.jb-swipe-photo{transform:translateX(var(--jb-drag-x,0px));transition:transform .18s cubic-bezier(.2,.8,.2,1)}
+.jb-swipe-photo[data-swipe="1"]{animation:jb-swipe-next .34s cubic-bezier(.45,0,.25,1)}
+.jb-swipe-photo[data-swipe="-1"]{animation:jb-swipe-prev .34s cubic-bezier(.45,0,.25,1)}
+@keyframes jb-swipe-next{0%{opacity:.45;transform:translateX(22px) scale(.98)}78%{transform:translateX(-3px)}100%{opacity:1;transform:translateX(0)}}
+@keyframes jb-swipe-prev{0%{opacity:.45;transform:translateX(-22px) scale(.98)}78%{transform:translateX(3px)}100%{opacity:1;transform:translateX(0)}}
+.jb-admin-tab-motion{animation:jb-admin-snap .17s cubic-bezier(.16,1,.3,1)}
+@keyframes jb-admin-snap{from{opacity:.7;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+.jb-wishlist-dialog[open]{animation:jb-wishlist-in .24s cubic-bezier(.2,.7,.2,1)}
+.jb-wishlist-dialog::backdrop{background:rgba(0,0,0,.35)}
+@keyframes jb-wishlist-in{from{transform:translateX(100%)}to{transform:translateX(0)}}
+@media(prefers-reduced-motion:reduce){.jb-motion-card,.jb-motion-card *, .jb-wish-button,.jb-wish-button *,.jb-snappy-button,.jb-product-enter,.jb-swipe-photo,.jb-admin-tab-motion,.jb-wishlist-dialog[open]{animation:none!important;transition:none!important;transform:none!important}.jb-catalog-grid:has(.jb-motion-card:hover) .jb-motion-card:not(:hover){opacity:1}.jb-heart-burst{display:none}}

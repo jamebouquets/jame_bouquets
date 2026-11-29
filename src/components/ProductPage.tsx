@@ -1,3 +1,4 @@
+import WishlistButton from './WishlistButton';
 import OptimizedProductImage from './OptimizedProductImage';
 import { productImageAlt } from '../../shared/productSeo';
 import type { DeliveryMode } from '../../shared/deliveryModes';
@@ -21,15 +22,16 @@ interface Props {
   activeUserEmail?: string;
   onSelectProduct: (productId: string) => void;
   onBackToShop: (category?: string) => void;
-  onAddToCart: (product: RibbonBouquet, quantity: number, size?: ProductSizeKey) => void;
+  onAddToCart: (product: RibbonBouquet, quantity: number, size?: ProductSizeKey, source?:HTMLElement) => void;
   onBuyNow: (product: RibbonBouquet, quantity: number, size?: ProductSizeKey, deliveryMode?: DeliveryMode) => void;
   onSignIn: () => void;
   onReviewSubmitted: () => void;
   showRecommendations?: boolean;
+  saved?:boolean;wishlistBusy?:boolean;onToggleWishlist?:()=>void;
 }
 export default function ProductPage({
   product, initialSize, products, reviewSummaries, recentlyViewed, activeUserEmail,
-  onSelectProduct, onBackToShop, onAddToCart, onBuyNow, onSignIn, onReviewSubmitted, showRecommendations = true,
+  onSelectProduct, onBackToShop, onAddToCart, onBuyNow, onSignIn, onReviewSubmitted, showRecommendations = true,saved=false,wishlistBusy=false,onToggleWishlist,
 }: Props) {
   const options = useMemo(() => normalizeProductSizes(product), [product]);
   const isBouquet = hasProductSizes(product);
@@ -43,6 +45,8 @@ export default function ProductPage({
   const [notice, setNotice] = useState('');
   const [showFullImage, setShowFullImage] = useState(false);
   const [photoIndex, setPhotoIndex] = useState(0);
+  const [swipeDirection,setSwipeDirection]=useState(0);
+  const [dragX,setDragX]=useState(0);
   const touchStart = useRef<{x:number;y:number}|null>(null);
   const suppressClick = useRef(false);
   const [deliveryPin, setDeliveryPin] = useState(() => { try { return localStorage.getItem('jb_delivery_pin') || ''; } catch { return ''; } });
@@ -113,19 +117,19 @@ export default function ProductPage({
       .slice(0, 4);
   }, [product, products, recentlyViewed]);
 
-  const add = (immediate: boolean) => {
+  const add = (immediate: boolean, source?:HTMLElement) => {
     if (!canBuy) return;
     const size = isBouquet ? selectedSize : undefined;
     const requestedQuantity = Math.min(quantity, maxQuantity);
     if (immediate) onBuyNow(product, requestedQuantity, size, deliveryOptions.some(o=>o.deliveryMode===deliveryMode)?deliveryMode:undefined);
     else {
-      onAddToCart(product, requestedQuantity, size);
+      onAddToCart(product, requestedQuantity, size,source);
       setNotice(`${requestedQuantity} ${requestedQuantity === 1 ? 'piece' : 'pieces'} added to your bag.`);
     }
   };
 
   return (
-    <main id="product-page" className="flex-1 bg-[#FAF8F5] text-stone-900">
+    <main id="product-page" className="jb-product-enter flex-1 bg-[#FAF8F5] text-stone-900">
       <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-8 lg:px-12">
         <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-xs text-stone-500">
           <a href="/" className="hover:text-stone-900"><CustomerCopy id={"product.0"} fallback={"Home"}/></a>
@@ -136,11 +140,11 @@ export default function ProductPage({
         </nav>
         <div className="mt-8 grid items-start gap-8 pb-14 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:gap-12">
           <div className="lg:sticky lg:top-24">
-            <button type="button" style={{touchAction:"pan-y pinch-zoom"}} onTouchStart={e => { suppressClick.current=false; const t=e.touches[0]; touchStart.current=e.touches.length===1?{x:t.clientX,y:t.clientY}:null; }} onTouchCancel={()=>{touchStart.current=null;}} onTouchEnd={e=>{const start=touchStart.current; touchStart.current=null; if(!start||photos.length<2||!e.changedTouches.length)return; const t=e.changedTouches[0]; const dx=t.clientX-start.x; const dy=t.clientY-start.y; if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.4){suppressClick.current=true;setPhotoIndex(i=>(i+(dx<0?1:photos.length-1))%photos.length);}}} onClick={() => { if(suppressClick.current){suppressClick.current=false;return;} setShowFullImage(v => !v); }}
+            <button type="button" style={{touchAction:"pan-y pinch-zoom"}} onTouchStart={e => { suppressClick.current=false; const t=e.touches[0]; touchStart.current=e.touches.length===1?{x:t.clientX,y:t.clientY}:null; }} onTouchMove={e=>{const start=touchStart.current;if(!start||photos.length<2||e.touches.length!==1)return;const t=e.touches[0],dx=t.clientX-start.x,dy=t.clientY-start.y;if(Math.abs(dx)>Math.abs(dy)*1.4)setDragX(Math.max(-65,Math.min(65,dx*.35)));}} onTouchCancel={()=>{touchStart.current=null;setDragX(0);}} onTouchEnd={e=>{const start=touchStart.current; touchStart.current=null;setDragX(0); if(!start||photos.length<2||!e.changedTouches.length)return; const t=e.changedTouches[0]; const dx=t.clientX-start.x; const dy=t.clientY-start.y; if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.4){suppressClick.current=true;setSwipeDirection(dx<0?1:-1);setPhotoIndex(i=>(i+(dx<0?1:photos.length-1))%photos.length);}}} onClick={() => { if(suppressClick.current){suppressClick.current=false;return;} setShowFullImage(v => !v); }}
               className="jb-product-gallery relative flex w-full items-center justify-center overflow-hidden border border-stone-200 bg-[#EEEAE5]"
               aria-label={showFullImage ? 'Fit product photo' : 'Enlarge product photo'}>
-              {photo ? <OptimizedProductImage src={photo} widthHint={showFullImage ? 1600 : 960} widths={showFullImage ? [800,1200,1600] : [480,800,1200]} sizes={showFullImage ? '100vw' : '(max-width: 1023px) 94vw, 52vw'} fetchPriority="high" decoding="async" alt={productImageAlt(product, isBouquet ? chosen?.name : undefined, photoIndex)}
-                className={`w-full object-contain transition-all duration-300 ${showFullImage ? 'max-h-[80vh]' : 'jb-product-photo aspect-[4/5] max-h-[650px]'}`}/>
+              {photo ? <OptimizedProductImage key={photo} data-swipe={swipeDirection||undefined} style={{'--jb-drag-x':dragX+'px'} as import('react').CSSProperties} src={photo} widthHint={showFullImage ? 1600 : 960} widths={showFullImage ? [800,1200,1600] : [480,800,1200]} sizes={showFullImage ? '100vw' : '(max-width: 1023px) 94vw, 52vw'} fetchPriority="high" decoding="async" alt={productImageAlt(product, isBouquet ? chosen?.name : undefined, photoIndex)}
+                className={`jb-swipe-photo w-full object-contain transition-all duration-300 ${showFullImage ? 'max-h-[80vh]' : 'jb-product-photo aspect-[4/5] max-h-[650px]'}`}/>
                 : <div className="flex aspect-[4/5] w-full items-center justify-center font-serif text-xl text-stone-400"><CustomerCopy id={"productExtra.0"} fallback={"Photograph unavailable"}/></div>}
               <span className="absolute bottom-4 right-4 border border-stone-200 bg-white/90 px-3 py-2 text-[11px] text-stone-800">
                 {showFullImage ? 'Fit image' : 'View larger'}
@@ -148,7 +152,7 @@ export default function ProductPage({
             </button>
             {photos.length > 1 && <div className="mt-3 flex flex-wrap gap-2" aria-label="Category photos">
               {photos.map((url, index) => <button key={index} type="button" aria-label={`View photo ${index + 1}`}
-                aria-pressed={photoIndex === index} onClick={() => { setPhotoIndex(index); setShowFullImage(false); }}
+                aria-pressed={photoIndex === index} onClick={() => { setSwipeDirection(index>=photoIndex?1:-1);setPhotoIndex(index); setShowFullImage(false); }}
                 className={`border-2 ${photoIndex === index ? 'border-stone-900' : 'border-transparent'}`}>
                 <OptimizedProductImage src={url} widthHint={160} loading="lazy" decoding="async" alt="" className="h-14 w-14 object-cover" />
               </button>)}
@@ -243,11 +247,12 @@ export default function ProductPage({
                 className="flex min-h-13 items-center justify-center gap-2 bg-stone-900 px-6 py-4 text-xs font-semibold uppercase tracking-[0.13em] text-white hover:bg-stone-700 disabled:cursor-not-allowed disabled:bg-stone-300">
                 {!canBuy ? 'Unavailable' : 'Order this piece'} <ArrowRight className="h-4 w-4"/>
               </button>
-              <button type="button" onClick={() => add(false)} disabled={!canBuy}
+              <button type="button" onClick={e => add(false,e.currentTarget)} disabled={!canBuy}
                 className="flex min-h-13 items-center justify-center gap-2 border border-stone-900 px-6 py-4 text-xs font-semibold uppercase tracking-[0.13em] hover:bg-stone-100 disabled:opacity-40">
                 <ShoppingBag className="h-4 w-4"/> Add to bag
               </button>
             </div>
+            {onToggleWishlist&&<div className="mt-3"><WishlistButton saved={saved} disabled={wishlistBusy} label={product.title} onToggle={onToggleWishlist}/></div>}
             {notice && <p role="status" className="mt-3 text-sm text-stone-700">{notice}</p>}
             <p className="mt-3 text-xs leading-6 text-stone-500"><CustomerCopy id={"productExtra.5"} fallback={"No payment online. Our team contacts you to confirm the order, delivery and final details."}/></p>
 

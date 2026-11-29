@@ -337,12 +337,13 @@ export default function OwnerDashboard({
             ['settings', 'Settings', null],
           ] as const).map(([tab, label, count]) => (
             <button key={tab} type="button" onClick={() => setActiveTab(tab)}
-              className={`px-4 py-2.5 text-xs font-medium transition-colors ${activeTab === tab ? 'bg-stone-900 text-white' : 'text-stone-600 hover:bg-stone-100 hover:text-stone-900'}`}>
+              className={`jb-snappy-button px-4 py-2.5 text-xs font-medium transition-colors ${activeTab === tab ? 'bg-stone-900 text-white' : 'text-stone-600 hover:bg-stone-100 hover:text-stone-900'}`}>
               {label}{count === null ? '' : ` · ${count}`}
             </button>
           ))}
         </nav>
 
+        <div key={activeTab} className="jb-admin-tab-motion">
         {activeTab === 'stock' && (
           <section className="space-y-4">
             <h3 className="font-serif text-2xl">Stock Manager</h3>
@@ -937,6 +938,7 @@ export default function OwnerDashboard({
           </div>
         )}
 
+        </div>
       </main>
     </div>
   );
