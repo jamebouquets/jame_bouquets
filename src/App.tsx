@@ -219,8 +219,8 @@ export default function App() {
   const [checkoutModalOpen, setCheckoutModalOpen] = useState(false);
   const [directBuyItems, setDirectBuyItems] = useState<CartItem[] | null>(null);
   const [preferredDeliveryMode,setPreferredDeliveryMode]=useState<DeliveryMode>('standard');
-  const [trackingModalOpen, setTrackingModalOpen] = useState(false);
-  const [preselectedTrackingId, setPreselectedTrackingId] = useState<string | undefined>(undefined);
+  const [preselectedTrackingId, setPreselectedTrackingId] = useState<string | undefined>(()=>{const value=new URLSearchParams(window.location.search).get('track');return value&&/^[A-Za-z0-9#_-]{1,120}$/.test(value)?value:undefined;});
+  const [trackingModalOpen, setTrackingModalOpen] = useState(Boolean(preselectedTrackingId)&&!studioPreview&&!editorRoute);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [ownerLoginModalOpen, setOwnerLoginModalOpen] = useState(false);
   const [productId, setProductId] = useState<string | null>(() => {

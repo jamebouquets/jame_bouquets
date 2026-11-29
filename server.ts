@@ -1,3 +1,4 @@
+import {otpEmail,orderEmail} from './server/emailTemplates';
 import {accountBanned} from './shared/accountOrderRules';
 import {syncGoogleSheets} from './server/googleSheets';
 import {normalizeExpiryEdits,validCouponExpiry} from './shared/couponExpiry';
@@ -214,23 +215,26 @@ if (CLOUDINARY_CLOUD_NAME && CLOUDINARY_API_KEY && CLOUDINARY_API_SECRET) {
 // Email delivery uses AgentMail's HTTPS API instead of SMTP so it works on Render Free.
 const AGENTMAIL_API_KEY = process.env.AGENTMAIL_API_KEY || '';
 const AGENTMAIL_INBOX_ID = process.env.AGENTMAIL_INBOX_ID || '';
-const EMAIL_FROM_NAME = process.env.EMAIL_FROM_NAME || "Jame Bouquets";
+const AGENTMAIL_ORDERS_INBOX_ID = process.env.AGENTMAIL_ORDERS_INBOX_ID?.trim() || '';
 
 async function sendEmailWithAgentMail({
   to,
   subject,
-  html,
+  html,text,channel='security',
 }: {
   to: string;
   subject: string;
   html: string;
+  text?:string;
+  channel?:'security'|'orders';
 }) {
-  if (!AGENTMAIL_API_KEY || !AGENTMAIL_INBOX_ID) {
+  const inbox=channel==='orders'?AGENTMAIL_ORDERS_INBOX_ID:AGENTMAIL_INBOX_ID;
+  if (!AGENTMAIL_API_KEY || !inbox) {
     throw new Error('Email verification service is not configured. Please set AGENTMAIL_API_KEY and AGENTMAIL_INBOX_ID in the Render environment variables.');
   }
 
   const response = await fetch(
-    `https://api.agentmail.to/v0/inboxes/${encodeURIComponent(AGENTMAIL_INBOX_ID)}/messages/send`,
+    `https://api.agentmail.to/v0/inboxes/${encodeURIComponent(inbox)}/messages/send`,
     {
       method: 'POST',
       headers: {
@@ -241,7 +245,9 @@ async function sendEmailWithAgentMail({
         to: [to],
         subject,
         html,
+        ...(text?{text}:{}),
       }),
+      signal:AbortSignal.timeout(12000),
     },
   );
 
@@ -673,48 +679,8 @@ async function startServer() {
       const recipientName = name ? String(name).trim() : 'Valued Customer';
 
       // Send email through AgentMail's HTTPS API (port 443), avoiding SMTP restrictions on Render Free.
-      await sendEmailWithAgentMail({
-        to: normalizedEmail,
-        subject: `${code} is your ${EMAIL_FROM_NAME} Verification Code`,
-        html: `
-          <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background-color: #fafaf9; margin: 0; padding: 30px 15px;">
-            <div style="max-width: 520px; margin: 0 auto; background: #ffffff; border-radius: 20px; border: 1px solid #f0ebe1; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.05);">
-              
-              <div style="background: linear-gradient(135deg, #fff1f2 0%, #ffe4e6 50%, #fef3c7 100%); padding: 32px 24px; text-align: center; border-bottom: 1px solid #ffe4e6;">
-                <h1 style="font-family: Georgia, serif; font-size: 26px; color: #881337; margin: 0; font-weight: bold;">Jame Bouquets</h1>
-                <p style="font-size: 11px; text-transform: uppercase; letter-spacing: 2px; color: #e11d48; margin: 6px 0 0 0; font-weight: 600;">Handcrafted Satin Ribbon Bouquets</p>
-              </div>
-
-              <div style="padding: 32px 28px;">
-                <h2 style="font-size: 18px; color: #1c1917; margin: 0 0 12px 0;">Hello ${recipientName},</h2>
-                <p style="font-size: 14px; line-height: 1.6; color: #57534e; margin: 0 0 20px 0;">
-                  Thank you for signing up with <strong>Jame Bouquets</strong>. Please enter the 6-digit verification code below to confirm your email and complete your account creation:
-                </p>
-
-                <div style="background: #fff1f2; border: 2px dashed #f43f5e; border-radius: 16px; padding: 22px 16px; text-align: center; margin: 24px 0;">
-                  <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 1.5px; color: #be123c; font-weight: 700; margin-bottom: 8px;">Verification Code</div>
-                  <div style="font-size: 38px; font-weight: 800; letter-spacing: 8px; color: #881337; font-family: monospace, Courier, sans-serif;">${code}</div>
-                  <div style="font-size: 12px; color: #9f1239; margin-top: 8px; font-weight: 500;">Valid for 10 minutes</div>
-                </div>
-
-                <p style="font-size: 13px; line-height: 1.5; color: #78716c; margin: 0 0 16px 0;">
-                  Once verified, your account will be activated and you can sign in with your password to order handcrafted bouquets, track deliveries, and save favorite arrangements.
-                </p>
-
-                <div style="background: #fafaf9; border-radius: 12px; padding: 12px 16px; font-size: 12px; color: #a8a29e; line-height: 1.5;">
-                  <strong>Notice:</strong> If you did not create an account on Jame Bouquets, please ignore this email. Never share your verification code with anyone.
-                </div>
-              </div>
-
-              <div style="padding: 20px 24px; background: #fafaf9; text-align: center; font-size: 11px; color: #a8a29e; border-top: 1px solid #f5f5f4;">
-                © 2026 Jame Bouquets • Berhampore, Murshidabad, West Bengal<br>
-                Jame Bouquets · Handmade Gifts
-              </div>
-
-            </div>
-          </div>
-        `,
-      });
+      const branding=await mongoGetSettings();
+      await sendEmailWithAgentMail({to:normalizedEmail,...otpEmail('signup',code,branding?.logoUrl,recipientName)});
 
       console.log(`[Jame Bouquets] OTP email successfully dispatched to: ${normalizedEmail}`);
 
@@ -920,7 +886,7 @@ async function startServer() {
         const otp=String(crypto.randomInt(100000,1000000));
         const digest=crypto.createHmac('sha256',AUTH_SECRET).update('recovery:'+email+':'+otp).digest('hex');
         recovery.set(email,{digest,expires:now+300000,attempts:0,accountId:account.id,issued:now});
-        try{await sendEmailWithAgentMail({to:email,subject:'Jame Bouquets password recovery',html:'<p>Your password recovery code is <strong>'+otp+'</strong>. It expires in 5 minutes. Never share this code with anyone, including our team.</p>'});}catch{recovery.delete(email);}
+        try{const branding=await mongoGetSettings();await sendEmailWithAgentMail({to:email,...otpEmail('recovery',otp,branding?.logoUrl)});}catch{recovery.delete(email);}
       }
       return res.json(generic);
     }catch{return res.json(generic);}
@@ -1999,12 +1965,7 @@ async function startServer() {
       order.orderNumber = saved.orderNumber;
       if (safeCustomer.email) {
         try {
-          const rows = normalizedItems.map((item: any) => `<tr><td style="padding:8px;border-bottom:1px solid #eee">${String(item.bouquet.title)}${item.selectedSize ? ' (' + (productSizeFor(item.bouquet, item.selectedSize)?.name || PRODUCT_SIZE_LABELS[item.selectedSize as keyof typeof PRODUCT_SIZE_LABELS]) + ', ' + item.bouquet.flowerCount + ' flowers)' : ''}</td><td style="padding:8px;border-bottom:1px solid #eee;text-align:center">${item.quantity}</td><td style="padding:8px;border-bottom:1px solid #eee;text-align:right">₹${Number(item.bouquet.price) * item.quantity}</td></tr>`).join('');
-          await sendEmailWithAgentMail({
-            to: safeCustomer.email,
-            subject: `Jame Bouquets — Order Placed ${order.orderNumber}`,
-            html: `<div style="font-family:Georgia,serif;max-width:640px;margin:auto;padding:28px;color:#292524"><h1>Jame Bouquets</h1><h2>Order Placed!</h2><p>Thank you for your order <strong>${order.orderNumber}</strong>.</p><p>${paymentMethod==='COD'?'Cash on delivery: pay the total shown below when your parcel arrives.':'Prepaid: payment is currently unpaid. Our team will contact you to arrange payment before dispatch.'}</p><table style="width:100%"><tbody>${rows}</tbody></table><p>Products subtotal: ₹${subtotal}</p><p>Delivery: ₹${deliveryFee} · Total: ₹${totalAmount}</p><p><strong>Phone:</strong> ${safeCustomer.phone}</p><p><strong>Delivery address:</strong> ${safeCustomer.deliveryAddress}, ${safeCustomer.city} - ${safeCustomer.pincode}</p></div>`,
-          });
+          await sendEmailWithAgentMail({to:safeCustomer.email,channel:'orders',...orderEmail(saved,shippingSettings?.logoUrl)});
         } catch (emailErr) { console.error("[Jame Bouquets] Order confirmation email failed:", emailErr); }
       }
       return res.status(201).json({ success: true, connected: true, order: saved });
@@ -2110,7 +2071,9 @@ async function startServer() {
       const filter={id:order.id,status:order.status,'payment.method':order.payment?.method,'payment.paymentStatus':order.payment?.paymentStatus,...(cod?{}:{courierShipment:{$exists:false}})};
       const result=await orders.updateOne(filter,{$set:{'payment.paymentStatus':'Verified','payment.paidAt':now,updatedAt:now}});
       if(!result.matchedCount)return res.status(409).json({success:false,error:'Order changed. Refresh and try again.'});
-      return res.json({success:true,order:await orders.findOne({id:order.id})});
+      const updated=await orders.findOne({id:order.id});
+      if(updated?.customer?.email){try{const branding=await mongoGetSettings();await sendEmailWithAgentMail({to:updated.customer.email,channel:'orders',...orderEmail(updated,branding?.logoUrl,'paid')});}catch{console.warn('Payment acknowledgement email failed');}}
+      return res.json({success:true,order:updated});
     }catch{return res.status(500).json({success:false,error:'Unable to update payment status.'});}
   });
   app.post('/api/customers/orders/:id/cancel',requireClientHeader,async(req,res)=>{
