@@ -36,6 +36,7 @@ import {
   mongoSaveCustomer,
   mongoUpdateCustomerProfile,
   mongoVerifyCustomerLogin,
+  mongoResetCustomerPassword,
   mongoGetBouquets,
   mongoSaveBouquet,
   mongoDeleteBouquet,
@@ -95,7 +96,7 @@ function verifyToken(token: string | undefined) {
   try {
     const payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
     if (!payload.exp || payload.exp < Math.floor(Date.now() / 1000)) return null;
-    return payload as { role: string; email?: string; exp: number; verified?: boolean };
+    return payload as { role: string; email?: string; exp: number; verified?: boolean; sessionVersion?:string };
   } catch {
     return null;
   }
@@ -183,8 +184,13 @@ function requireOwner(req: express.Request, res: express.Response, next: express
   next();
 }
 
-function getCustomerAuth(req: express.Request) {
-  return verifyToken(parseCookies(req)[CUSTOMER_COOKIE]);
+async function getCustomerAuth(req: express.Request) {
+  const auth=verifyToken(parseCookies(req)[CUSTOMER_COOKIE]);
+  if(auth?.role!=='customer'||!auth.email)return null;
+  const account=await mongoFindCustomerByEmail(auth.email);
+  if(!account||String(account.sessionVersion||'')!==String(auth.sessionVersion||''))return null;
+  if(account.bannedUntil==='permanent'||Date.parse(account.bannedUntil||'')>Date.now())return null;
+  return auth;
 }
 
 // Configure Cloudinary using environment variables only (no hardcoded credentials)
@@ -856,7 +862,7 @@ async function startServer() {
       if (String(password).length < 6) return res.status(400).json({ success: false, error: 'Password must be at least 6 characters.' });
       const saved = await mongoSaveCustomer({ name: String(name).trim(), email: normalizedEmail, phone: String(phone).trim(), address: String(address || '').trim(), password, isVerified: true });
       if (!saved) return res.status(503).json({ success: false, connected: false, error: 'Database is unavailable. Please try again.' });
-      const token = signToken({ role: 'customer', email: normalizedEmail }, 60 * 60 * 24 * 30);
+      const token = signToken({ role: 'customer', email: normalizedEmail,sessionVersion:saved.sessionVersion||'' }, 60 * 60 * 24 * 30);
       setAuthCookie(res, CUSTOMER_COOKIE, token, 60 * 60 * 24 * 30);
       return res.json({ success: true, connected: true, user: saved });
     } catch (err: any) {
@@ -881,15 +887,49 @@ async function startServer() {
       const verification = await mongoVerifyCustomerLogin(email, password);
       if (verification === null) return res.status(503).json({ success: false, connected: false, error: 'Database is unavailable. Please try again.' });
       if (!verification.success) return res.status(401).json({ success: false, connected: true, error: 'Invalid email or password.' });
-      const token = signToken({ role: 'customer', email }, 60 * 60 * 24 * 30);
+      const token = signToken({ role: 'customer', email,sessionVersion:verification.user?.sessionVersion||'' }, 60 * 60 * 24 * 30);
       setAuthCookie(res, CUSTOMER_COOKIE, token, 60 * 60 * 24 * 30);
       return res.json({ success: true, connected: true, user: verification.user });
     } catch (err: any) { return res.status(500).json({ success: false, error: 'Request failed. Please try again.' }); }
   });
 
+  // Password recovery is deliberately separate from signup OTP.
+  const recovery=new Map<string,{digest:string;expires:number;attempts:number;accountId:string;issued:number}>();
+  app.post('/api/customers/recovery/request',requireClientHeader,async(req,res)=>{
+    const email=String(req.body?.email||'').trim().toLowerCase();
+    const generic={success:true,message:'If a verified account exists, a recovery code has been sent.'};
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)||email.length>254)return res.status(400).json({success:false,error:'Enter a valid email address.'});
+    if(!allowLoginAttempt('recover-ip:'+String(req.ip||'unknown'),8)||!allowLoginAttempt('recover-email:'+email,4))return res.status(429).json({success:false,error:'Too many requests. Try later.'});
+    if(!AUTH_SECRET)return res.status(503).json({success:false,error:'Recovery unavailable.'});
+    const now=Date.now();for(const [key,value] of recovery)if(value.expires<=now)recovery.delete(key);
+    if(recovery.has(email)&&now-recovery.get(email)!.issued<60000)return res.json(generic);
+    try{
+      const account=await mongoFindCustomerByEmail(email);
+      if(account?.isVerified&&email!==ADMIN_EMAIL&&account.id){
+        const otp=String(crypto.randomInt(100000,1000000));
+        const digest=crypto.createHmac('sha256',AUTH_SECRET).update('recovery:'+email+':'+otp).digest('hex');
+        recovery.set(email,{digest,expires:now+300000,attempts:0,accountId:account.id,issued:now});
+        try{await sendEmailWithAgentMail({to:email,subject:'Jame Bouquets password recovery',html:'<p>Your password recovery code is <strong>'+otp+'</strong>. It expires in 5 minutes. Never share this code with anyone, including our team.</p>'});}catch{recovery.delete(email);}
+      }
+      return res.json(generic);
+    }catch{return res.json(generic);}
+  });
+  app.post('/api/customers/recovery/reset',requireClientHeader,async(req,res)=>{
+    const email=String(req.body?.email||'').trim().toLowerCase(),otp=String(req.body?.otp||''),password=req.body?.password;
+    if(!allowLoginAttempt('reset-ip:'+String(req.ip||'unknown'),15))return res.status(429).json({success:false,error:'Too many attempts.'});
+    if(typeof password!=='string'||password.length<8||password.length>128||!/^\d{6}$/.test(otp))return res.status(400).json({success:false,error:'Enter the six-digit code and a password of 8–128 characters.'});
+    const entry=recovery.get(email);
+    if(!entry||entry.expires<=Date.now()||entry.attempts>=5)return res.status(400).json({success:false,error:'Invalid or expired code. Request a new one.'});
+    entry.attempts++;
+    const digest=crypto.createHmac('sha256',AUTH_SECRET).update('recovery:'+email+':'+otp).digest('hex');
+    if(!crypto.timingSafeEqual(Buffer.from(digest),Buffer.from(entry.digest))){if(entry.attempts>=5)recovery.delete(email);return res.status(400).json({success:false,error:'Invalid or expired code.'});}
+    recovery.delete(email);
+    try{if(!await mongoResetCustomerPassword(email,password,entry.accountId))return res.status(400).json({success:false,error:'Recovery could not be completed. Request a new code.'});clearAuthCookie(res,CUSTOMER_COOKIE);return res.json({success:true});}catch{return res.status(503).json({success:false,error:'Recovery unavailable. Request a new code.'});}
+  });
+
   app.post('/api/customers/logout', requireClientHeader, (req, res) => { clearAuthCookie(res, CUSTOMER_COOKIE); return res.json({ success: true }); });
   app.get('/api/customers/session', async (req, res) => {
-    const auth = getCustomerAuth(req);
+    const auth = await getCustomerAuth(req);
     if (!auth || auth.role !== 'customer' || !auth.email) return res.json({ authenticated: false });
     try {
       const customer = await mongoFindCustomerByEmail(auth.email);
@@ -905,7 +945,7 @@ async function startServer() {
 
   app.patch('/api/customers/profile', requireClientHeader, async (req, res) => {
     try {
-      const auth = getCustomerAuth(req);
+      const auth = await getCustomerAuth(req);
       if (auth?.role !== 'customer' || !auth.email) return res.status(401).json({ success: false, error: 'Sign in to edit your profile.' });
       const { name, address, addresses, savedDeliveryAddresses } = req.body || {};
       const book = savedDeliveryAddresses === undefined ? undefined : normalizeDeliveryAddressBook(savedDeliveryAddresses);
@@ -920,7 +960,7 @@ async function startServer() {
 
   app.post('/api/customers/addresses', requireClientHeader, async (req, res) => {
     try {
-      const auth = getCustomerAuth(req);
+      const auth = await getCustomerAuth(req);
       if (auth?.role !== 'customer' || !auth.email) return res.status(401).json({ success: false, error: 'Sign in to save your delivery address.' });
       const address = normalizeDeliveryAddress(req.body);
       if (!address) return res.status(400).json({ success: false, error: 'Enter complete, valid delivery details.' });
@@ -934,14 +974,14 @@ async function startServer() {
   });
 
   app.get('/api/customers/wishlist', requireClientHeader, async(req,res)=>{
-    const auth=getCustomerAuth(req);
+    const auth=await getCustomerAuth(req);
     if(auth?.role!=='customer'||!auth.email)return res.status(401).json({success:false,error:'Sign in to view wishlist.'});
     try{const db=await getMongoDb();if(!db)return res.sendStatus(503);
     const row=await db.collection('customers').findOne({email:auth.email},{projection:{wishlist:1}});
     if(!row)return res.sendStatus(404);res.set('Cache-Control','no-store');return res.json({ids:normalizeWishlist(row.wishlist)});}catch{return res.sendStatus(500);}
   });
   app.put('/api/customers/wishlist', requireClientHeader, async(req,res)=>{
-    const auth=getCustomerAuth(req);
+    const auth=await getCustomerAuth(req);
     if(auth?.role!=='customer'||!auth.email)return res.sendStatus(401);
     const {id,saved}=req.body||{};
     if(!validWishlistId(id)||typeof saved!=='boolean')return res.sendStatus(400);
@@ -954,7 +994,7 @@ async function startServer() {
   });
   app.get('/api/customers/orders', requireClientHeader, async (req, res) => {
     try {
-      const auth = getCustomerAuth(req);
+      const auth = await getCustomerAuth(req);
       if (!auth || auth.role !== 'customer' || !auth.email) return res.status(401).json({ success: false, error: 'Customer authentication required.' });
       const orders = await mongoGetOrdersForCustomer(auth.email);
       if (orders === null) return res.status(503).json({ success: false, connected: false, orders: [] });
@@ -1508,7 +1548,7 @@ async function startServer() {
         { $match: { productId, ...publicReviewFilter } },
         { $group: { _id: null, count: { $sum: 1 }, average: { $avg: '$rating' } } },
       ]).toArray();
-      const auth = getCustomerAuth(req);
+      const auth = await getCustomerAuth(req);
       const email = auth?.role === 'customer' && auth.email ? auth.email.toLowerCase() : null;
       let eligible = false;
       let hasReviewed = false;
@@ -1543,7 +1583,7 @@ async function startServer() {
 
   app.post('/api/reviews/:productId', requireClientHeader, async (req, res) => {
     try {
-      const auth = getCustomerAuth(req);
+      const auth = await getCustomerAuth(req);
       if (!auth || auth.role !== 'customer' || !auth.email) {
         return res.status(401).json({ success: false, error: 'Sign in to review a product you have received.' });
       }
@@ -1690,7 +1730,7 @@ async function startServer() {
   app.post('/api/coupons/validate', requireClientHeader, async (req, res) => {
     try {
       const code = String(req.body?.code || '').trim().toUpperCase();
-      const auth = getCustomerAuth(req);
+      const auth = await getCustomerAuth(req);
       if (auth?.role !== 'customer' || !auth.email || !(await mongoFindCustomerByEmail(auth.email))?.isVerified) return res.status(401).json({ success: false, error: 'Sign in with a verified account to use coupons.' });
       const email = auth.email;
       const items = Array.isArray(req.body?.items) ? req.body.items : [];
@@ -1719,7 +1759,7 @@ async function startServer() {
       if (!allowLoginAttempt(`lookup:${String(req.ip || 'unknown')}`, 30)) return res.status(429).json({ success: false, error: 'Too many tracking requests. Please try again later.' });
       const query = String(req.body?.orderNumber || '').trim();
       if (!query) return res.status(400).json({ success: false, error: 'Order number is required.' });
-      const auth = getCustomerAuth(req);
+      const auth = await getCustomerAuth(req);
       if (auth?.role !== 'customer' || !auth.email) return res.status(401).json({ success: false, error: 'Sign in to track your order.' });
       const order = await mongoFindOrderForCustomer(query, auth.email);
       if (!order) return res.status(404).json({ success: false, error: 'Order not found or access denied.' });
@@ -1899,7 +1939,7 @@ async function startServer() {
       const couponCode = String(body.couponCode || '').trim().toUpperCase();
       let couponDoc: any = null;
       if (couponCode) {
-        const auth = getCustomerAuth(req);
+        const auth = await getCustomerAuth(req);
         if (auth?.role !== 'customer' || !auth.email || !(await mongoFindCustomerByEmail(auth.email))?.isVerified || auth.email !== String(c.email).trim().toLowerCase()) return res.status(401).json({ success: false, error: 'Sign in with a verified account and use its email to apply coupons.' });
         couponDoc = await mongoFindCoupon(couponCode);
         if (!couponDoc || couponDoc.active === false || String(couponDoc.expiresAt) < indiaTodayPlusDays(0)) return res.status(400).json({ success: false, error: 'Coupon is invalid or expired.' });
@@ -1917,7 +1957,7 @@ async function startServer() {
       const now = new Date().toISOString();
       const id = `ord-${crypto.randomUUID()}`;
       const orderNumber = '';
-      const customerAuth = getCustomerAuth(req);
+      const customerAuth = await getCustomerAuth(req);
       const safeCustomer = {
         fullName: String(c.fullName).trim().slice(0, 120), email: String(c.email).trim().toLowerCase().slice(0, 254), phone: String(c.phone).trim().slice(0, 30),
         deliveryAddress: String(c.deliveryAddress).trim().slice(0, 500), city: String(c.city).trim().slice(0, 120), pincode: String(c.pincode).replace(/\s/g, ''),

@@ -1,3 +1,4 @@
+import PasswordRecovery from './PasswordRecovery';
 import CustomerCopy from './CustomerCopy';
 import { useState, useEffect, type FormEvent } from 'react';
 import { 
@@ -42,7 +43,7 @@ export default function AuthModal({
   onAdminLoginSuccess,
   onRegisterSuccess,
 }: AuthModalProps) {
-  const [mode, setMode] = useState<'login' | 'register' | 'otp_verify'>('login');
+  const [mode, setMode] = useState<'login' | 'register' | 'otp_verify' | 'recover'>('login');
   
   // Login fields
   const [loginEmail, setLoginEmail] = useState('');
@@ -229,6 +230,7 @@ export default function AuthModal({
               {mode === 'login' && 'Sign In to Your Account'}
               {mode === 'register' && 'Create Customer Account'}
               {mode === 'otp_verify' && 'Verify Email with OTP'}
+              {mode === 'recover' && 'Recover your account'}
             </h2>
           </div>
           <button
@@ -240,7 +242,7 @@ export default function AuthModal({
         </div>
 
         {/* Mode Selector (only on login / register) */}
-        {mode !== 'otp_verify' && (
+        {mode !== 'otp_verify' && mode !== 'recover' && (
           <div className="grid grid-cols-2 border-b border-stone-100 text-xs font-semibold">
             <button
               type="button"
@@ -289,6 +291,7 @@ export default function AuthModal({
             </div>
           )}
 
+          {mode==='recover'&&<PasswordRecovery initialEmail={loginEmail} onBack={()=>setMode('login')} onDone={email=>{setLoginEmail(email);setLoginPassword('');setMode('login');setSuccessNotice('Password updated. Sign in with your new password.');}}/>}
           {/* VIEW 1: LOGIN FORM */}
           {mode === 'login' && (
             <form onSubmit={handleLoginSubmit} className="space-y-4">
@@ -333,6 +336,7 @@ export default function AuthModal({
                 </div>
               </div>
 
+              <button type="button" onClick={()=>{setError('');setSuccessNotice(null);setMode('recover');}} className="text-xs text-rose-700 underline">Forgot password?</button>
               <div className="pt-1">
                 <button type="button" onClick={() => setShowOwnerCode(value => !value)}
                   aria-expanded={showOwnerCode}

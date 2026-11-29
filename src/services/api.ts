@@ -537,3 +537,6 @@ export async function apiSetCouponActive(id:string,active:boolean):Promise<Coupo
 }
 
 export async function apiSyncGoogleSheets(kind:'users'|'orders'):Promise<{rows:number;tabs:string[];url:string}>{return parseResponse(await fetch(API_URL+'/api/admin/sheets/'+kind,{method:'POST',credentials:'include',headers:jsonHeaders,body:'{}'}));}
+
+export async function apiRequestRecovery(email:string){return parseResponse<{success:boolean;message:string}>(await fetch(API_URL+'/api/customers/recovery/request',{method:'POST',headers:jsonHeaders,credentials:'include',body:JSON.stringify({email})}));}
+export async function apiResetPassword(email:string,otp:string,password:string){return parseResponse<{success:boolean}>(await fetch(API_URL+'/api/customers/recovery/reset',{method:'POST',headers:jsonHeaders,credentials:'include',body:JSON.stringify({email,otp,password})}));}

@@ -493,6 +493,19 @@ export async function mongoSaveCustomer(customerData: {
   return sanitizeCustomer(newCustomer);
 }
 
+export async function mongoResetCustomerPassword(email:string,password:string,expectedId:string){
+ const database=await getMongoDb();if(!database||!client)return false;
+ let changed=false;
+ await client.withSession(session=>session.withTransaction(async()=>{
+  const filter={email,id:expectedId};
+  const account=await database.collection('customers').findOne(filter,{session})||await database.collection('Customerinfo').findOne(filter,{session});
+  if(!account||!account.isVerified)return;
+  const patch={passwordHash:hashPassword(password),sessionVersion:crypto.randomUUID(),updatedAt:new Date().toISOString()};
+  for(const name of ['customers','Customerinfo'])await database.collection(name).updateOne(filter,{$set:patch,$unset:{password:''}},{session});
+  changed=true;
+ }));
+ return changed;
+}
 export async function mongoVerifyCustomerLogin(email: string, password: string) {
   const database = await getMongoDb();
   if (!database) return null;
