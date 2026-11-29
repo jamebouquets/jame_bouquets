@@ -1632,7 +1632,7 @@
 
 /* Quiet text navigation; expressive motion reserved for actual actions. */
 .site-shell .jb-nav-inner > nav button,.site-shell .jb-nav-inner > nav a,.site-shell .jb-mobile-menu > button{transition:color .15s ease,background-color .15s ease!important;transform:none!important;animation:none!important}
-.site-shell .jb-nav-inner > nav button:hover,.site-shell .jb-nav-inner > nav a:hover,.site-shell .jb-mobile-menu > button:hover{color:inherit!important;text-decoration:none;filter:none;letter-spacing:inherit}
+.site-shell .jb-nav-inner > nav button:hover,.site-shell .jb-nav-inner > nav a:hover,.site-shell .jb-mobile-menu > button:hover{text-decoration:none;filter:none;letter-spacing:inherit}
 @media(prefers-reduced-motion:no-preference){
 .site-shell button:not(:disabled):not(.jb-wish-button):not([role=tab]):not(.jb-product-gallery){transition-property:transform,background-color,color,border-color,opacity;transition-duration:160ms;transition-timing-function:cubic-bezier(.2,.8,.2,1)}
 .site-shell button:not(:disabled):active:not(.jb-product-gallery){transform:scale(.88,1.09)}
@@ -1642,3 +1642,12 @@
 .site-shell .jb-motion-card button:not(:disabled):active{transform:scale(.86,1.1)}
 }
 @media(prefers-reduced-motion:reduce){.site-shell .jb-catalog-grid:has(.jb-motion-card:hover) .jb-motion-card:not(:hover){transform:none!important;opacity:1}.site-shell[data-hover-lift] .jb-motion-card:hover{transform:none!important}}
+
+/* Navigation hover: a theme-coloured line grows from the centre without shifting text. */
+.site-shell .jb-nav-inner > nav :is(button,a),.site-shell .jb-mobile-menu > :is(button,a){position:relative}
+.site-shell .jb-nav-inner > nav :is(button,a)::after,.site-shell .jb-mobile-menu > :is(button,a)::after{content:"";position:absolute;left:0;right:0;bottom:3px;height:2px;border-radius:2px;background:currentColor;pointer-events:none;transform:scaleX(0);transform-origin:center;opacity:0;transition:transform 220ms cubic-bezier(.2,.8,.2,1),opacity 160ms ease}
+@media(hover:hover) and (pointer:fine){
+.site-shell .jb-nav-inner > nav :is(button,a):hover::after,.site-shell .jb-mobile-menu > :is(button,a):hover::after{transform:scaleX(1);opacity:.85}
+}
+.site-shell .jb-nav-inner > nav :is(button,a):focus-visible::after,.site-shell .jb-mobile-menu > :is(button,a):focus-visible::after{transform:scaleX(1);opacity:1}
+@media(prefers-reduced-motion:reduce){.site-shell .jb-nav-inner > nav :is(button,a)::after,.site-shell .jb-mobile-menu > :is(button,a)::after{transition:none}}
