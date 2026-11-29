@@ -1714,7 +1714,7 @@ async function startServer() {
       if (!code || !email) return res.status(400).json({ success: false, error: 'Coupon code and email are required.' });
       const coupon = await mongoFindCoupon(code);
       if (!coupon || coupon.active === false) return res.status(404).json({ success: false, error: 'Invalid or inactive coupon.' });
-      if(uniqueCouponUnavailable(coupon))return res.status(409).json({success:false,error:'This single-use coupon has already been redeemed.'});
+      if(uniqueCouponUnavailable({singleUse:coupon.singleUse===true,redeemedAt:typeof coupon.redeemedAt==='string'?coupon.redeemedAt:undefined}))return res.status(409).json({success:false,error:'This single-use coupon has already been redeemed.'});
       if (String(coupon.expiresAt) < indiaTodayPlusDays(0)) return res.status(400).json({ success: false, error: 'This coupon has expired.' });
       if (coupon.firstOrderOnly && await mongoHasCustomerOrder(email)) return res.status(400).json({ success: false, error: 'This coupon is only valid on your first order.' });
       if (coupon.usageLimitPerCustomer) { const uses = await mongoCountCustomerCouponUses(code, email); if (uses === null) return res.status(503).json({ success: false, error: 'Database is unavailable.' }); if (uses >= Number(coupon.usageLimitPerCustomer)) return res.status(400).json({ success: false, error: 'You have reached the usage limit for this coupon.' }); }

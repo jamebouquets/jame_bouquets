@@ -1,5 +1,5 @@
 import {useState} from 'react';import type {Order} from '../types';import {apiCustomerOrderAction} from '../services/api';import {canCancelOrder} from '../../shared/accountOrderRules';
-export default function OrderCustomerActions({order,onUpdated}:{order:Order;onUpdated:(order:Order)=>void}){
+export default function OrderCustomerActions({order,onUpdated}:{key?:string;order:Order;onUpdated:(order:Order)=>void}){
  const [action,setAction]=useState<'cancel'|'return'|null>(null),[reason,setReason]=useState(''),[details,setDetails]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
  return <section className="rounded-xl border border-stone-200 p-4 text-xs space-y-2">
  {order.status==='Cancelled'?<p>{order.cancelledBy==='customer'?'You cancelled this order.':'Order cancelled.'}{order.refundPending?' Refund requires manual review.':''}</p>:canCancelOrder(order)?<button type="button" onClick={()=>{setAction('cancel');setReason('');}} className="text-red-700 underline">Cancel order</button>:order.status==='Delivered'&&!order.returnRequest?<button type="button" onClick={()=>{setAction('return');setReason('');}} className="text-rose-700 underline">Request return / report an issue</button>:<p>Cancellation unavailable once packed or booked for shipping.</p>}

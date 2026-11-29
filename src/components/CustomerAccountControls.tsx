@@ -2,7 +2,7 @@ import {useState} from 'react';
 import type {UserAccount} from '../types';
 import {apiManageCustomer} from '../services/api';
 import {accountBanned} from '../../shared/accountOrderRules';
-export default function CustomerAccountControls({user,onChanged}:{user:UserAccount;onChanged:(id:string,user:UserAccount|null)=>void}){
+export default function CustomerAccountControls({user,onChanged}:{key?:string;user:UserAccount;onChanged:(id:string,user:UserAccount|null)=>void}){
  const [days,setDays]=useState('7'),[action,setAction]=useState<'delete'|'ban'|'unban'|null>(null),[confirmation,setConfirmation]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const banned=accountBanned(user.bannedUntil),phrase=action==='delete'?'DELETE USER':action==='ban'?'BAN USER':'UNBAN USER';
  return <div className="mt-4 border-t border-stone-200 pt-4 space-y-2"><p className="text-xs font-semibold">{banned?'Banned · '+(user.bannedUntil==='permanent'?'Permanent':new Date(user.bannedUntil!).toLocaleString('en-IN')):'Account active'}</p><div className="flex flex-wrap gap-2"><button type="button" onClick={()=>{setAction(banned?'unban':'ban');setConfirmation('');}} className="rounded border px-3 py-2 text-xs">{banned?'Unban':'Ban user'}</button><button type="button" onClick={()=>{setAction('delete');setConfirmation('');}} className="rounded border border-red-200 px-3 py-2 text-xs text-red-700">Delete user</button></div>
