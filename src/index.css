@@ -1651,3 +1651,14 @@
 }
 .site-shell .jb-nav-inner > nav :is(button,a):focus-visible::after,.site-shell .jb-mobile-menu > :is(button,a):focus-visible::after{transform:scaleX(1);opacity:1}
 @media(prefers-reduced-motion:reduce){.site-shell .jb-nav-inner > nav :is(button,a)::after,.site-shell .jb-mobile-menu > :is(button,a)::after{transition:none}}
+
+/* Shopping bag: staggered, damped follow-through on mouse focus. */
+@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+.jb-cart-item{transition:transform 260ms cubic-bezier(.2,.85,.25,1),opacity 260ms ease,border-color 220ms ease}
+.jb-cart-item-photo{transition:transform 420ms cubic-bezier(.2,1.4,.4,1)}
+.jb-cart-item-details{transition:transform 360ms cubic-bezier(.2,1.2,.4,1) 45ms}
+.jb-cart-items:has(.jb-cart-item:hover) .jb-cart-item:not(:hover){opacity:.72}
+.jb-cart-item:hover{transform:translateY(-2px) scale(1.025);border-color:var(--site-accent,#9d777c);z-index:1}
+.jb-cart-item:hover .jb-cart-item-photo{transform:translateX(2px) rotate(-2deg) scale(1.055)}
+.jb-cart-item:hover .jb-cart-item-details{transform:translateX(3px)}
+}

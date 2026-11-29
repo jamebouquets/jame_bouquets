@@ -1,7 +1,6 @@
 import CustomerCopy from './CustomerCopy';
-import { useEffect, useState } from 'react';
-import { apiCartShippingQuote } from '../services/api';
-import { X, Trash2, ShoppingBag, ArrowRight, ShieldCheck } from 'lucide-react';
+import OptimizedProductImage from './OptimizedProductImage';
+import { X, Trash2, ShoppingBag, ArrowRight } from 'lucide-react';
 import { CartItem } from '../types';
 import { PRODUCT_SIZE_LABELS, productSizeFor } from '../../shared/productSizes';
 
@@ -22,34 +21,9 @@ export default function CartDrawer({
   onRemoveItem,
   onCheckout,
 }: CartDrawerProps) {
-  const [pin,setPin]=useState(()=>{try{return (localStorage.getItem('jb_delivery_pin')||'').replace(/\D/g,'').slice(0,6);}catch{return '';}});
-  const [quote,setQuote]=useState<{key:string;fee:number;subtotal:number}|null>(null);
-  const [quoteError,setQuoteError]=useState<{key:string;message:string}|null>(null);
-  const [revision,setRevision]=useState(0);
-  const cartKey=JSON.stringify(cartItems.map(item=>({productId:item.bouquet.id,quantity:item.quantity,selectedSize:item.selectedSize})));
-  const validPin=/^[0-9]{6}$/.test(pin);
-  const requestKey=pin+':'+cartKey+':'+revision;
-  useEffect(()=>{
-    let cancelled=false;
-    setQuote(null);setQuoteError(null);
-    if(!isOpen||!validPin||!cartItems.length)return;
-    const timer=window.setTimeout(async()=>{
-      try{
-        const result=await apiCartShippingQuote(pin,JSON.parse(cartKey));
-        const options=Array.isArray(result.options)?result.options:[];
-        const selected=options.find(o=>o.deliveryMode==='standard')||options[0];
-        if(!selected||!Number.isFinite(selected.customerDeliveryFee)||selected.customerDeliveryFee<0||!Number.isFinite(result.subtotal)||result.subtotal<0)throw Error('Delivery estimate unavailable.');
-        if(!cancelled)setQuote({key:requestKey,fee:selected.customerDeliveryFee,subtotal:result.subtotal});
-      }catch(err){if(!cancelled)setQuoteError({key:requestKey,message:err instanceof Error?err.message:'Delivery estimate unavailable.'});}
-    },300);
-    return ()=>{cancelled=true;window.clearTimeout(timer);};
-  },[isOpen,validPin,pin,cartKey,requestKey,cartItems.length]);
-  const changePin=(value:string)=>{const next=value.replace(/\D/g,'').slice(0,6);setPin(next);try{if(/^[0-9]{6}$/.test(next))localStorage.setItem('jb_delivery_pin',next);else localStorage.removeItem('jb_delivery_pin');}catch{}};
   if (!isOpen) return null;
-  const current=quote?.key===requestKey?quote:null;
-  const currentError=quoteError?.key===requestKey?quoteError.message:'';
-  const subtotal=current?.subtotal??cartItems.reduce((acc,item)=>acc+item.bouquet.price*item.quantity,0);
-  const deliveryFee=current?.fee??null;
+  const subtotal=cartItems.reduce((acc,item)=>acc+item.bouquet.price*item.quantity,0);
+  const unavailable=cartItems.some(item=>item.bouquet.inStock===false||item.quantity>20);
 
   return (
     <div role="dialog" aria-modal="true" aria-label="Shopping cart" id="jb-cart-drawer" className="fixed inset-0 z-[100] overflow-hidden animate-in fade-in duration-200">
@@ -81,7 +55,7 @@ export default function CartDrawer({
           </div>
 
           {/* Cart Items List */}
-          <div className="flex-1 overflow-y-auto p-6 space-y-4">
+          <div className="jb-cart-items flex-1 min-h-0 overflow-y-auto p-6 space-y-4">
             {cartItems.length === 0 ? (
               <div className="text-center py-16 space-y-4">
                 <div className="w-16 h-16 rounded-full bg-rose-50 text-rose-300 mx-auto flex items-center justify-center">
@@ -104,18 +78,18 @@ export default function CartDrawer({
               cartItems.map((item, idx) => (
                 <div
                   key={`${item.bouquet.id}-${idx}`}
-                  className="p-4 rounded-2xl border border-stone-200/90 bg-stone-50/40 flex gap-3.5 relative"
+                  className="jb-cart-item p-4 rounded-2xl border border-stone-200/90 bg-stone-50/40 flex gap-3.5 relative"
                 >
                   {/* Image */}
-                  <img
-                    src={item.bouquet.imageUrl}
+                  <OptimizedProductImage
+                    src={item.bouquet.imageUrl} widthHint={240} decoding="async"
                     alt={item.bouquet.title}
                     referrerPolicy="no-referrer"
-                    className="w-20 h-20 rounded-xl object-cover shrink-0 border border-stone-200"
+                    className="jb-cart-item-photo w-20 h-20 rounded-xl object-cover shrink-0 border border-stone-200"
                   />
 
                   {/* Details */}
-                  <div className="flex-1 min-w-0 flex flex-col justify-between">
+                  <div className="jb-cart-item-details flex-1 min-w-0 flex flex-col justify-between">
                     <div>
                       <div className="flex items-start justify-between gap-1">
                         <h4 className="text-xs font-bold text-stone-900 truncate">
@@ -170,37 +144,21 @@ export default function CartDrawer({
 
           {/* Footer with totals & checkout */}
           {cartItems.length > 0 && (
-            <div className="p-6 border-t border-stone-200 bg-white space-y-4">
+            <div className="shrink-0 p-6 border-t border-stone-200 bg-white space-y-4">
               <div className="flex justify-between text-sm text-stone-800">
                 <span><CustomerCopy id={"cart.1"} fallback={"Products subtotal"}/></span><strong>₹{subtotal}</strong>
               </div>
-              <div className="space-y-1">
-                <label htmlFor="cart-delivery-pin" className="text-xs font-medium">Delivery PIN code</label>
-                <input id="cart-delivery-pin" type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="postal-code" value={pin} onChange={e=>changePin(e.target.value)} placeholder="Enter six-digit PIN" className="w-full rounded-lg border border-stone-300 bg-transparent px-3 py-2 text-sm"/>
-              </div>
-              <div className="flex justify-between gap-3 text-sm text-stone-800" role="status">
-                <span><CustomerCopy id={"cart.2"} fallback={"Delivery"}/></span><strong className="text-right">{deliveryFee===null?(!validPin?'Enter PIN to calculate':currentError?'Unavailable':'Calculating…'):deliveryFee===0?'Free Delivery':`₹${deliveryFee.toLocaleString('en-IN')}`}</strong>
-              </div>
-              {currentError&&<div className="text-xs text-stone-600" role="alert">{currentError} <button type="button" className="underline" onClick={()=>setRevision(n=>n+1)}>Retry</button></div>}
-              {deliveryFee!==null&&<div className="flex justify-between text-sm font-semibold text-stone-900"><span>Estimated total</span><span>₹{(subtotal+deliveryFee).toLocaleString('en-IN')}</span></div>}
-              <p className="text-xs text-stone-500">Delivery charges are verified again at checkout.</p>
-              <p className="text-xs text-stone-500"><CustomerCopy id={"cart.3"} fallback={"No payment now. We'll call to confirm your order."}/></p>
               <button
                 id="cart-checkout-btn"
                 onClick={onCheckout}
-              disabled={cartItems.some(item => item.bouquet.inStock === false || item.quantity > 20)}
-                className="w-full py-3.5 rounded-xl bg-stone-900 hover:bg-rose-700 text-white font-semibold text-xs tracking-wider uppercase transition-colors shadow-md flex items-center justify-center gap-2 cursor-pointer"
+              disabled={unavailable}
+                className="w-full py-3.5 rounded-xl bg-stone-900 hover:bg-rose-700 text-white font-semibold text-sm transition-colors shadow-md disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
               >
-                <span><CustomerCopy id={"cart.4"} fallback={"Buy · Continue"}/></span>
+                <span>Proceed to checkout</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
 
-              <div className="flex items-center justify-center gap-1.5 text-[11px] text-stone-500">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                <span>{cartItems.some(item => item.bouquet.inStock === false) ? 'Remove unavailable items to continue' :
-                  cartItems.some(item => item.quantity > 20) ? 'Reduce product quantities to 20 or fewer' :
-                  'Order now, confirm with our team'}</span>
-              </div>
+              {unavailable&&<p role="alert" className="text-xs text-stone-500">{cartItems.some(item=>item.bouquet.inStock===false)?'Remove unavailable items to continue':'Reduce product quantities to 20 or fewer'}</p>}
             </div>
           )}
 

@@ -457,7 +457,7 @@ export const CUSTOMER_TEXT_FIELDS = [
   },
   {
     "id": "cart.4",
-    "label": "Buy · Continue",
+    "label": "Proceed to checkout",
     "section": "cart"
   },
   {
