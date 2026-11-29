@@ -1,3 +1,4 @@
+import {customerRewards} from './rewards';
 import {accountBanned,canCancelOrder,canDeleteOrder} from '../shared/accountOrderRules';
 import { DELIVERY_ADDRESS_LIMIT, normalizeDeliveryAddressBook } from '../shared/deliveryAddress.js';
 import 'dotenv/config';
@@ -606,11 +607,30 @@ export async function mongoCreateOrder(
   const unavailable = new Error('Stock changed');
   const date = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: '2-digit' }).format(new Date()).replaceAll('/', '');
   let savedOrder: any = null;
+  const originalItems=order.items,originalReservations=new Map(stockReservations);
   try {
     await client.withSession(session => session.withTransaction(async () => {
+      order.items=originalItems;delete order.rewardGift;stockReservations.clear();for(const [key,value] of originalReservations)stockReservations.set(key,value);
       const email = String(order.customerEmail || '').trim().toLowerCase();
       const account = email ? await database.collection('customers').findOne({ email }, { session }) : null;
       if(accountBanned(account?.bannedUntil))throw Error('ACCOUNT_BANNED');
+      // Serialize gift eligibility and redemption against simultaneous checkouts.
+      if(account&&order.authenticatedCustomer===true&&account.isVerified&&order.orderType!=='Custom'){
+        await database.collection('customers').updateOne({_id:account._id},{$inc:{rewardRevision:1}},{session});
+        const rewards=await customerRewards(database,account,session);
+        const tier=rewards.tiers.find(t=>t.unlocked&&!t.redeemed);
+        if(tier){
+          const gift=await database.collection('products').findOne({id:tier.productId,inStock:{$ne:false},stockLeft:{$gte:1}},{session});
+          if(gift){
+            const previous=stockReservations.get(tier.productId);
+            if(Number(gift.stockLeft)>=(previous?.quantity||0)+1){
+              stockReservations.set(tier.productId,{quantity:(previous?.quantity||0)+1,updatedAt:gift.updatedAt});
+              order.items=[...order.items,{bouquet:{...gift,price:0},quantity:1,rewardGift:true}];
+              order.rewardGift={versionId:rewards.versionId,tierId:tier.id,productId:tier.productId,title:tier.title};
+            }
+          }
+        }
+      }
       const customerSerial = order.authenticatedCustomer === true && account?.customerSerial ? String(account.customerSerial) : 'G';
       const prefix = `O-${date}#${customerSerial}-`;
       const counterKey = customerSerial === 'G' ? prefix : `customer-orders:${customerSerial}`;

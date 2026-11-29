@@ -1,3 +1,4 @@
+import RewardManager from './RewardManager';
 import {apiDeleteOrder} from '../services/api';
 import SheetSyncButton from './SheetSyncButton';
 import {apiSetCouponActive} from '../services/api';
@@ -84,7 +85,7 @@ export default function OwnerDashboard({
   onCloseDashboard,
   onOpenSiteEditor,
 }: OwnerDashboardProps) {
-  const [activeTab, setActiveTab] = useState<'orders' | 'catalog' | 'stock' | 'customers' | 'coupons' | 'reviews' | 'blog' | 'about' | 'seoCollections' | 'settings'>('orders');
+  const [activeTab, setActiveTab] = useState<'orders' | 'catalog' | 'stock' | 'customers' | 'coupons' | 'rewards' | 'reviews' | 'blog' | 'about' | 'seoCollections' | 'settings'>('orders');
   const [statusFilter, setStatusFilter] = useState<'ALL' | OrderStatus>('ALL');
   const [orderSearch, setOrderSearch] = useState('');
   const [orderFrom, setOrderFrom] = useState('');
@@ -336,6 +337,7 @@ export default function OwnerDashboard({
             ['catalog', 'Products', bouquets.length],
             ['stock', 'Stock Manager', bouquets.filter(b => typeof b.stockLeft === 'number' && b.stockLeft < 3).length],
             ['coupons', 'Offers', coupons.length],
+            ['rewards', 'Rewards', null],
             ['reviews', 'Reviews', null],
             ['blog', 'Blog', null],
             ['about', 'About Us', null],
@@ -544,7 +546,7 @@ export default function OwnerDashboard({
                               <Eye className="w-3.5 h-3.5" />
                               <span>View Details</span>
                             </button>
-                            {order.refundPending&&<p className="mt-1 text-xs text-red-700">Refund review required</p>}{order.returnRequest&&<p className="mt-1 text-xs text-amber-700" title={order.returnRequest.details}>Return requested: {order.returnRequest.reason}</p>}
+                            {order.rewardGift&&<p className="mt-1 text-xs text-emerald-700">Free reward: {order.rewardGift.title}</p>}{order.refundPending&&<p className="mt-1 text-xs text-red-700">Refund review required</p>}{order.returnRequest&&<p className="mt-1 text-xs text-amber-700" title={order.returnRequest.details}>Return requested: {order.returnRequest.reason}</p>}
                             <button type="button" className="ml-2 text-xs text-red-700 underline" onClick={async()=>{const confirmation=prompt('Type DELETE ORDER to permanently remove this order from the active list.');if(confirmation!=='DELETE ORDER')return;try{await apiDeleteOrder(order.id,confirmation);onOrderDeleted(order.id);}catch(e){alert(e instanceof Error?e.message:'Could not delete order.');}}}>Delete</button>
                           </td>
 
@@ -692,6 +694,7 @@ export default function OwnerDashboard({
           </div>
         )}
 
+        {activeTab === 'rewards' && <RewardManager products={bouquets}/>}
         {activeTab === 'reviews' && <ReviewModerationPanel/>}
         {activeTab === 'blog' && <BlogEditor/>}
         {activeTab === 'about' && <AboutEditor/>}

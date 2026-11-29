@@ -1,3 +1,5 @@
+import {customerRewards} from './server/rewards';
+import {hasProductSizes as rewardHasSizes} from './shared/productSizes';
 import {otpEmail,orderEmail} from './server/emailTemplates';
 import {accountBanned} from './shared/accountOrderRules';
 import {syncGoogleSheets} from './server/googleSheets';
@@ -927,6 +929,29 @@ async function startServer() {
   }
   app.post('/api/customers/avatar',requireClientHeader,async(req,res)=>{
     try{const auth=await getCustomerAuth(req);if(!auth?.email)return res.sendStatus(401);if(!allowLoginAttempt('avatar:'+auth.email,5))return res.sendStatus(429);const url=req.body?.remove===true?'':await customerImage(req.body?.image,'jame_customer_avatars');const db=await getMongoDb();if(!db)return res.sendStatus(503);for(const name of ['customers','Customerinfo'])await db.collection(name).updateOne({email:auth.email},{$set:{avatarUrl:url}});return res.json({url});}catch{return res.status(400).json({error:'Photo upload failed. Choose a supported image under 2 MB.'});}
+  });
+  app.get('/api/customers/rewards',requireClientHeader,async(req,res)=>{
+    try{const auth=await getCustomerAuth(req);if(!auth?.email)return res.sendStatus(401);const db=await getMongoDb();if(!db)return res.sendStatus(503);const account=await db.collection('customers').findOne({email:auth.email});if(!account)return res.sendStatus(404);res.set('Cache-Control','no-store');return res.json(await customerRewards(db,account));}catch{return res.status(503).json({error:'Rewards unavailable.'});}
+  });
+  app.get('/api/admin/rewards',requireOwner,async(_req,res)=>{
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const doc=await db.collection('reward_program').findOne({key:'active'});return res.json({versions:doc?.versions||[]});}catch{return res.sendStatus(503);}
+  });
+  app.post('/api/admin/rewards',requireOwner,requireClientHeader,async(req,res)=>{
+    try{
+      const db=await getMongoDb();if(!db)return res.sendStatus(503);
+      const input=req.body?.tiers;if(!Array.isArray(input)||input.length<1||input.length>12)return res.status(400).json({error:'Configure 1–12 milestones.'});
+      const tiers=[];let last=0;
+      for(const row of input){
+        const orders=Number(row.orders),minimum=Number(row.minimum);
+        if(!Number.isInteger(orders)||orders<=last||orders>1000||!Number.isFinite(minimum)||minimum<1||minimum>1000000)return res.status(400).json({error:'Use increasing order milestones and valid minimum prices.'});
+        const product=await db.collection('products').findOne({id:String(row.productId||'')});
+        if(!product||rewardHasSizes(product as any)||!Number.isSafeInteger(product.stockLeft))return res.status(400).json({error:'Choose a stocked single-size gift product.'});
+        tiers.push({id:crypto.randomUUID(),orders,minimum,productId:product.id,title:product.title,imageUrl:product.imageUrl||''});last=orders;
+      }
+      const version={id:crypto.randomUUID(),publishedAt:new Date().toISOString(),tiers};
+      await db.collection('reward_program').updateOne({_id:'active' as any},{$push:{versions:version},$setOnInsert:{key:'active'} } as any,{upsert:true});
+      return res.json({version});
+    }catch{return res.status(503).json({error:'Could not publish reward programme.'});}
   });
   app.patch('/api/customers/profile', requireClientHeader, async (req, res) => {
     try {
@@ -2120,7 +2145,7 @@ async function startServer() {
       }
       // Do not mark an order cancelled/reopened while a courier shipment is active or uncertain.
       if(order.courierShipment&&status!==order.status&&(status!=='Delivered'||order.courierShipment.state!=='pickup_requested'))return res.status(409).json({success:false,error:'Reconcile the courier shipment in its portal before changing this order status.'});
-      const updatedResult=await orders.updateOne({id:order.id,status:order.status,...(order.courierShipment?{'courierShipment.state':order.courierShipment.state}:{courierShipment:{$exists:false}})},{$set:{status,updatedAt:new Date().toISOString()}});
+      const updatedResult=await orders.updateOne({id:order.id,status:order.status,...(order.courierShipment?{'courierShipment.state':order.courierShipment.state}:{courierShipment:{$exists:false}})},{$set:{status,updatedAt:new Date().toISOString(),...(status==='Delivered'&&order.status!=='Delivered'?{deliveredAt:new Date().toISOString()}:{})}});
       if(!updatedResult.matchedCount)return res.status(409).json({success:false,error:'Order changed. Refresh before retrying.'});
       const updated=await orders.findOne({id:order.id});
       if (!updated) return res.status(404).json({ success: false, error: 'Order not found.' });
