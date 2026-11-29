@@ -920,6 +920,14 @@ async function startServer() {
     }
   });
 
+  async function customerImage(value:unknown,folder:string){
+    if(typeof value!=='string'||!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(value)||value.length>2800000)throw Error('Invalid image');
+    const result=await cloudinary.uploader.upload(value,{folder,resource_type:'image',transformation:[{width:1000,height:1000,crop:'limit',quality:'auto',fetch_format:'auto'}]});
+    return String(result.secure_url);
+  }
+  app.post('/api/customers/avatar',requireClientHeader,async(req,res)=>{
+    try{const auth=await getCustomerAuth(req);if(!auth?.email)return res.sendStatus(401);if(!allowLoginAttempt('avatar:'+auth.email,5))return res.sendStatus(429);const url=req.body?.remove===true?'':await customerImage(req.body?.image,'jame_customer_avatars');const db=await getMongoDb();if(!db)return res.sendStatus(503);for(const name of ['customers','Customerinfo'])await db.collection(name).updateOne({email:auth.email},{$set:{avatarUrl:url}});return res.json({url});}catch{return res.status(400).json({error:'Photo upload failed. Choose a supported image under 2 MB.'});}
+  });
   app.patch('/api/customers/profile', requireClientHeader, async (req, res) => {
     try {
       const auth = await getCustomerAuth(req);

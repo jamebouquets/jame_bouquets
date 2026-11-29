@@ -94,6 +94,7 @@ export interface Order {
 }
 
 export interface UserAccount {
+  avatarUrl?:string;
   bannedUntil?:string;customerId?:string;
   addresses?: string[];
   savedDeliveryAddresses?: import('../shared/deliveryAddress').SavedDeliveryAddress[];

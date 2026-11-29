@@ -1,3 +1,4 @@
+import ProfilePage from './components/ProfilePage';
 import {useWishlist} from './services/wishlist';
 import {flyBouquet} from './services/storefrontMotion';
 import OptimizedProductImage from './components/OptimizedProductImage';
@@ -173,7 +174,7 @@ export default function App() {
   const [activeUser, setUser] = useState<UserAccount | null>(null);
   const wishlist=useWishlist(activeUser?.email,studioPreview||editorRoute);
   const [wishlistOpen,setWishlistOpen]=useState(false);
-  const [profileOpen, setProfileOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(()=>window.location.pathname.replace(/\/$/,'')==='/profile');
   const [profileName, setProfileName] = useState('');
   const [profileAddress, setProfileAddress] = useState('');
   const [profileAddresses, setProfileAddresses] = useState<string[]>([]);
@@ -187,8 +188,9 @@ export default function App() {
     setProfileAddresses(activeUser.addresses || []);
     setDeliveryAddresses(normalizeDeliveryAddressBook(activeUser.savedDeliveryAddresses || []) || []);
     setProfileError('');
-    setProfileOpen(true);
+    if(!studioPreview)window.location.assign('/profile');else setProfileOpen(true);
   };
+  useEffect(()=>{if(!profileOpen||!activeUser)return;setProfileName(activeUser.name);setProfileAddress(activeUser.address||'');setProfileAddresses(activeUser.addresses||[]);setDeliveryAddresses(normalizeDeliveryAddressBook(activeUser.savedDeliveryAddresses||[])||[]);},[profileOpen,activeUser?.id]);
   const saveProfile = async () => {
     const book = normalizeDeliveryAddressBook(deliveryAddresses);
     if (!book) { setProfileError('Complete all delivery fields with a valid email and 6-digit PIN code.'); return; }
@@ -198,7 +200,7 @@ export default function App() {
       const res = await fetch(base + '/api/customers/profile', { method: 'PATCH', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-JG-Client': '1' }, body: JSON.stringify({ name: profileName, address: profileAddress, addresses: profileAddresses.filter(a => a.trim()), savedDeliveryAddresses: book }) });
       const data = await res.json();
       if (!res.ok || !data.user) throw new Error(data.error || 'Unable to save profile.');
-      setUser(data.user); setProfileOpen(false);
+      setUser(data.user); showToast('Profile saved.');
     } catch (e) { setProfileError(e instanceof Error ? e.message : 'Unable to save profile.'); }
     finally { setProfileBusy(false); }
   };
@@ -259,6 +261,7 @@ export default function App() {
       const path = window.location.pathname;
       setProductSize(new URLSearchParams(window.location.search).get('size'));
       setAllProducts(path.replace(/\/$/,'')==='/all-products');
+      setProfileOpen(path.replace(/\/$/,'')==='/profile');
       if (path.startsWith('/products/')) {
         try { setProductId(decodeURIComponent(path.slice('/products/'.length))); }
         catch { setProductId(null); }
@@ -284,13 +287,13 @@ export default function App() {
     const path = '/products/' + encodeURIComponent(id) + (size ? '?size=' + size : '');
     if (window.location.pathname + window.location.search !== path) window.history.pushState({}, '', path);
     setIsOwnerView(false);
-    setProductId(id);setProductSize(size ?? null);setAllProducts(false);
+    setProfileOpen(false);setProductId(id);setProductSize(size ?? null);setAllProducts(false);
     window.scrollTo(0, 0);
   };
   const navigateCatalogue=(category='ALL',preserveSearch=false)=>{
     if(studioPreview)return;
     if(window.location.pathname!=='/all-products')window.history.pushState({},'','/all-products');
-    setProductId(null);setAllProducts(true);setIsOwnerView(false);setSelectedCategory(category);
+    setProfileOpen(false);setProductId(null);setAllProducts(true);setIsOwnerView(false);setSelectedCategory(category);
     if(!preserveSearch)setSearchQuery('');
     setAvailability('all');window.scrollTo({top:0,behavior:'smooth'});
   };
@@ -298,7 +301,7 @@ export default function App() {
   const goHome=()=>{
     if(studioPreview)return;
     if(window.location.pathname!=='/')window.history.pushState({},'','/');
-    setProductId(null);setAllProducts(false);setIsOwnerView(false);setSearchQuery('');
+    setProfileOpen(false);setProductId(null);setAllProducts(false);setIsOwnerView(false);setSearchQuery('');
     window.scrollTo({top:0,behavior:'smooth'});
   };
 
@@ -370,7 +373,7 @@ export default function App() {
       allProducts,
       productId,
       product: bouquets.find(product => product.id === productId),
-      privatePage: editorRoute || isOwnerView || window.location.pathname === '/owner-login' || new URLSearchParams(window.location.search).has('owner'),
+      privatePage: profileOpen || editorRoute || isOwnerView || window.location.pathname === '/owner-login' || new URLSearchParams(window.location.search).has('owner'),
       missingProduct: Boolean(productId && catalogStatus === 'ready' && !bouquets.some(product => product.id === productId)),
       logoUrl: storeSettings.logoUrl,
       reviewSummary: productId ? reviewSummaries[productId] : undefined,
@@ -987,9 +990,8 @@ export default function App() {
             onSelectProduct={p=>{setSearchQuery('');navigateToProduct(p);}}
             onSearchSubmit={()=>navigateCatalogue('ALL',true)}
           />
-          {profileOpen && activeUser && <div className="fixed inset-0 z-[100] bg-black/40 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="My profile">
-            <form className="bg-white text-stone-800 rounded-2xl p-6 w-full max-w-md max-h-[90vh] overflow-auto space-y-3" onSubmit={e => { e.preventDefault(); void saveProfile(); }}>
-              <h2 className="text-xl font-semibold">My Profile</h2>
+          {profileOpen&&!studioPreview ? (activeUser?<ProfilePage user={activeUser} orders={orders} products={bouquets} wishlist={wishlist.ids} onRemove={id=>void wishlist.toggle(id)} onTrack={id=>{setPreselectedTrackingId(id);setTrackingModalOpen(true);}} onAvatar={url=>setUser({...activeUser,avatarUrl:url})} onSignIn={()=>setAuthModalOpen(true)} onReview={refreshReviewDisplays} details={<form className="space-y-3" onSubmit={e => { e.preventDefault(); void saveProfile(); }}>
+              
               <label className="block text-sm">Name<input className="block w-full border rounded p-2" required maxLength={120} value={profileName} onChange={e => setProfileName(e.target.value)} /></label>
               <label className="block text-sm">Email<input className="block w-full border rounded p-2 bg-stone-100" readOnly value={activeUser.email} /></label>
               <label className="block text-sm">Phone (locked)<input className="block w-full border rounded p-2 bg-stone-100" readOnly value={activeUser.phone || ''} /></label>
@@ -1006,11 +1008,8 @@ export default function App() {
               </fieldset>)}
               <button type="button" disabled={profileBusy||deliveryAddresses.length>=DELIVERY_ADDRESS_LIMIT} className="text-rose-600 text-sm disabled:opacity-50" onClick={()=>setDeliveryAddresses(prev=>[...prev,{fullName:profileName,email:activeUser.email,phone:activeUser.phone||'',city:'',deliveryAddress:'',pincode:''}])}>+ Add new delivery address</button>
               {profileError && <p role="alert" className="text-red-600 text-sm">{profileError}</p>}
-              <div className="flex gap-3"><button type="submit" disabled={profileBusy} className="bg-stone-900 text-white rounded px-4 py-2">{profileBusy?'Saving…':'Save changes'}</button><button type="button" onClick={() => setProfileOpen(false)}>Close</button></div>
-            </form>
-          </div>}
-
-          {productId ? (
+              <div className="flex gap-3"><button type="submit" disabled={profileBusy} className="bg-stone-900 text-white rounded px-4 py-2">{profileBusy?'Saving…':'Save changes'}</button></div>
+            </form>}/>:<main className="mx-auto max-w-xl p-8 text-center"><h1 className="text-2xl">My account</h1><p className="my-4 text-sm">{ownerChecked?'Sign in to manage your account.':'Checking session…'}</p>{ownerChecked&&<button className="bg-[#650c2c] px-5 py-3 text-white" onClick={()=>setAuthModalOpen(true)}>Sign in</button>}</main>) : productId ? (
             bouquets.find(item => item.id === productId) ? (
               <ProductPage key={productId} product={bouquets.find(item => item.id === productId)!}
                 initialSize={isProductSize(productSize) ? productSize : undefined}

@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/profile",
+      "destination": "/app-shell.html"
+    },
+    {
       "source": "/collections",
       "destination": "https://jerrys-garden.onrender.com/collections"
     },
@@ -58,6 +62,15 @@
     }
   ],
   "headers": [
+    {
+      "source": "/profile",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex"
+        }
+      ]
+    },
     {
       "source": "/admin/:path*",
       "headers": [
