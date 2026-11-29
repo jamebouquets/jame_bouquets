@@ -535,3 +535,5 @@ export async function apiUpdateCouponExpiries(edits:{id:string;expiresAt:string}
 export async function apiSetCouponActive(id:string,active:boolean):Promise<Coupon>{
  return (await parseResponse<{coupon:Coupon}>(await fetch(API_URL+'/api/coupons/'+encodeURIComponent(id)+'/active',{method:'PATCH',headers:jsonHeaders,credentials:'include',body:JSON.stringify({active})}))).coupon;
 }
+
+export async function apiSyncGoogleSheets(kind:'users'|'orders'):Promise<{rows:number;tabs:string[];url:string}>{return parseResponse(await fetch(API_URL+'/api/admin/sheets/'+kind,{method:'POST',credentials:'include',headers:jsonHeaders,body:'{}'}));}

@@ -1,3 +1,4 @@
+import SheetSyncButton from './SheetSyncButton';
 import {apiSetCouponActive} from '../services/api';
 import BlogEditor from './BlogEditor';
 import AboutEditor from './AboutEditor';
@@ -401,6 +402,7 @@ export default function OwnerDashboard({
         {/* TAB 1: ORDERS LIST & STATUS MANAGEMENT */}
         {activeTab === 'orders' && (
           <div className="space-y-4">
+            <SheetSyncButton kind="orders"/>
             
             {/* Filter & Search Bar */}
             <div className="bg-white rounded-2xl p-4 border border-stone-200/90 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -644,7 +646,7 @@ export default function OwnerDashboard({
 
         {/* TAB 3: REGISTERED CUSTOMERS (MONGODB ATLAS & LOCAL) */}
         {activeTab === 'customers' && (
-          <div><details className="mb-4 rounded-xl border border-stone-200 bg-white p-3 text-xs text-stone-600"><summary className="cursor-pointer font-semibold">ID format guide</summary><p className="mt-2">Customer: C-DDMMYY#Serial — C-010126#73 means customer 73, registered 1 January 2026. The serial is global, not reset daily.</p><p className="mt-1">Order: O-DDMMYY#CustomerSerial-OrderSequence — O-010126#73-7 means customer 73's seventh order, placed 1 January 2026. G denotes guest orders. Legacy accounts may not yet have a customer ID.</p></details><CustomerInsights customers={customers} orders={orders} onViewOrder={onOpenOrderDetails}/></div>
+          <div><SheetSyncButton kind="users"/><details className="mb-4 rounded-xl border border-stone-200 bg-white p-3 text-xs text-stone-600"><summary className="cursor-pointer font-semibold">ID format guide</summary><p className="mt-2">Customer: C-DDMMYY#Serial — C-010126#73 means customer 73, registered 1 January 2026. The serial is global, not reset daily.</p><p className="mt-1">Order: O-DDMMYY#CustomerSerial-OrderSequence — O-010126#73-7 means customer 73's seventh order, placed 1 January 2026. G denotes guest orders. Legacy accounts may not yet have a customer ID.</p></details><CustomerInsights customers={customers} orders={orders} onViewOrder={onOpenOrderDetails}/></div>
         )}
 
         {/* TAB 4: UPI & STORE SETTINGS */}

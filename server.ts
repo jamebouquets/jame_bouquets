@@ -1,3 +1,4 @@
+import {syncGoogleSheets} from './server/googleSheets';
 import {normalizeExpiryEdits,validCouponExpiry} from './shared/couponExpiry';
 import {generateCouponCode,normalizeCouponPrefix,MAX_COUPON_BATCH,uniqueCouponUnavailable} from './shared/uniqueCoupons';
 import {normalizeWishlist,validWishlistId,WISHLIST_LIMIT} from './shared/wishlist';
@@ -827,6 +828,11 @@ async function startServer() {
       const results = await seedMongoCollections(req.body || {});
       return res.json({ success: true, message: 'Data synchronized with MongoDB.', results });
     } catch (err: any) { return res.status(500).json({ success: false, error: 'Request failed. Please try again.' }); }
+  });
+
+  app.post('/api/admin/sheets/:kind',requireOwner,requireClientHeader,async(req,res)=>{
+    const kind=req.params.kind;if(kind!=='users'&&kind!=='orders')return res.sendStatus(404);
+    try{const customers=kind==='users'?await mongoGetCustomers():[];const orders=await mongoGetOrders();if(!customers||!orders)return res.status(503).json({success:false,error:'Database unavailable.'});const result=await syncGoogleSheets(kind,customers,orders);return res.json({success:true,...result});}catch(err:any){return res.status(502).json({success:false,error:typeof err?.message==='string'&&/^(Google|Spreadsheet|Use two|A synchronization)/.test(err.message)?err.message:'Spreadsheet sync failed. Check credentials and permissions.'});}
   });
 
   // Customers: only owner can list customers. Registration/login are public.

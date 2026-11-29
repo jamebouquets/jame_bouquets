@@ -1,0 +1,6 @@
+import {useState} from 'react';
+import {apiSyncGoogleSheets} from '../services/api';
+export default function SheetSyncButton({kind}:{kind:'users'|'orders'}){
+ const [busy,setBusy]=useState(false),[message,setMessage]=useState(''),[url,setUrl]=useState(''),[error,setError]=useState('');
+ return <div className="flex flex-wrap items-center gap-3 rounded-xl border border-stone-200 bg-white p-3"><button type="button" disabled={busy} className="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50" onClick={async()=>{if(busy)return;setBusy(true);setMessage('');setError('');try{const result=await apiSyncGoogleSheets(kind);setMessage(result.rows+' records synchronized.');setUrl(result.url);}catch(e){setError(e instanceof Error?e.message:'Sync failed.');}finally{setBusy(false);}}}>{busy?'Synchronizing…':'Save to Google Sheets'}</button><span className="text-xs text-stone-500">Updates all records, not just the current filter.</span>{message&&<span role="status" className="text-xs text-emerald-700">{message} <a href={url} target="_blank" rel="noopener noreferrer" className="underline">Open sheet</a></span>}{error&&<span role="alert" className="text-xs text-red-700">{error}</span>}</div>;
+}

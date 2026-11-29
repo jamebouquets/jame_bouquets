@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {buildSheetTabs} from '../server/googleSheets';
+test('deduplicates and never exports auth secrets',()=>{const c={id:'a',email:'a@example.com',passwordHash:'DO_NOT_EXPORT',createdAt:'2026-11-01'};const tabs=buildSheetTabs('users',[c,c],[]);assert.equal(tabs[0].rows.length,2);assert.ok(!JSON.stringify(tabs).includes('DO_NOT_EXPORT'));});
+test('unknown expenses remain unknown',()=>{const o={id:'o',orderNumber:'O-1',createdAt:'2026-11-01',totalAmount:100,payment:{paymentStatus:'Verified'},items:[]};const tabs=buildSheetTabs('orders',[],[o,o]);assert.equal(tabs[0].rows.length,2);assert.equal(tabs[0].rows[1].at(-1),'');});
