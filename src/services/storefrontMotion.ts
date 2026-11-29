@@ -22,7 +22,7 @@ export function flyBouquet(source?:HTMLElement,imageUrl?:string){
  const frames=Array.from({length:31},(_,i)=>{const t=i/30,k=1-t,px=2*k*t*cx+t*t*dx,py=2*k*t*cy+t*t*dy;
  const scale=t<.18?.82+t*1.6:1.108-(t-.18)*.96;
  return {transform:'translate(-50%,-50%) translate('+px+'px,'+py+'px) scale('+scale+')',opacity:t>.94?(1-t)/.06:1,offset:t};});
- const anim=icon.animate(frames,{duration:1050,easing:'cubic-bezier(.36,.02,.28,1)',fill:'forwards'});
+ const anim=icon.animate(frames,{duration:1400,easing:'cubic-bezier(.36,.02,.28,1)',fill:'forwards'});
  anim.onfinish=()=>{icon.remove();if(cart.isConnected)cart.animate([{transform:'scale(1)'},{transform:'scale(1.26,.79)'},{transform:'scale(.88,1.15)'},{transform:'scale(1.05,.97)'},{transform:'scale(1)'}],{duration:360});};
- anim.oncancel=()=>icon.remove();window.setTimeout(()=>icon.remove(),1500);
+ anim.oncancel=()=>icon.remove();window.setTimeout(()=>icon.remove(),1900);
 }
