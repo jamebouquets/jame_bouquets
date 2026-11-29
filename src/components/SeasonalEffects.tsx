@@ -96,7 +96,7 @@ export default function SeasonalEffects({
               sizes="100vw"/>
           )}
           <img src={cdn(desktopPhoto, 1920)}
-            srcSet={retinaSrcSet(desktopPhoto, [640, 960, 1280, 1600, 1920, 2400])}
+            srcSet={retinaSrcSet(desktopPhoto, [640, 960, 1280, 1600, 1920, 2400, 3200])}
             sizes="100vw" alt="" draggable={false} fetchPriority="high" decoding="async"
             style={{
               '--jb-photo-crop-desktop': `${imageCrop?.desktop.x ?? 50}% ${imageCrop?.desktop.y ?? imagePosition}%`,

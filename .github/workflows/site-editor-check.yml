@@ -1,7 +1,5 @@
 name: Site Editor CI
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 jobs:
   verify:

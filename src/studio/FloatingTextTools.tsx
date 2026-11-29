@@ -32,6 +32,14 @@ export default function FloatingTextTools({selection,value,presentation,onText,o
   useEffect(()=>{if(selection.textRange&&selection.textRange.end>selection.textRange.start){const r={start:Math.min(displayText.length,selection.textRange.start),end:Math.min(displayText.length,selection.textRange.end)};saveRange(r);requestAnimationFrame(()=>{area.current?.focus();area.current?.setSelectionRange(r.start,r.end);});}},[selection.key,selection.textRange]);
   useEffect(()=>{const key=(e:KeyboardEvent)=>{if(e.key==='Escape')onClose();};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);},[onClose]);
   const remember=(allowCollapsed=true)=>{if(area.current){const r={start:area.current.selectionStart,end:area.current.selectionEnd};if(allowCollapsed||r.end>r.start)saveRange(r);}};
+  // Native select events also cover programmatic and browser-specific selection changes.
+  useEffect(()=>{
+    const node=area.current;
+    if(!editing||!node)return;
+    const sync=()=>{const r={start:node.selectionStart,end:node.selectionEnd};if(r.end>r.start){range.current=r;setHighlight(r);}};
+    node.addEventListener('select',sync);
+    return()=>node.removeEventListener('select',sync);
+  },[editing,selection.key]);
   const maxStored=selection.kind==='object'?1000:selection.kind==='customer'?500:selection.kind==='banner'?(selection.key==='buttonText'?70:selection.key==='eyebrow'?110:350):selection.key.endsWith('.button')?60:selection.key==='shop.description'?250:selection.key.endsWith('.description')?350:700;
   const commit=(next:TextRun[])=>{
     const encoded=writeTextRuns(next);

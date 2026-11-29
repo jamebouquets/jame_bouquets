@@ -21,8 +21,6 @@ jobs:
           node-version: '22'
       - name: Install dependencies
         run: npm install --no-audit --no-fund
-      - name: Install browser test package
-        run: npm install --no-save --no-audit --no-fund @playwright/test@1.58.2
       - name: Typecheck
         run: npm run lint
       - name: Test custom order validation
