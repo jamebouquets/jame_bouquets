@@ -1,6 +1,18 @@
 {
   "rewrites": [
     {
+      "source": "/collections",
+      "destination": "https://jerrys-garden.onrender.com/collections"
+    },
+    {
+      "source": "/collections/:slug",
+      "destination": "https://jerrys-garden.onrender.com/collections/:slug"
+    },
+    {
+      "source": "/collections-sitemap.xml",
+      "destination": "https://jerrys-garden.onrender.com/collections-sitemap.xml"
+    },
+    {
       "source": "/blog",
       "destination": "https://jerrys-garden.onrender.com/blog"
     },

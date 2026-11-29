@@ -2,6 +2,7 @@ import { notifyIndexNow } from './server/indexNow';
 import { sanitizeProductSeo } from './shared/productSeo';
 import { registerBlogRoutes } from './server/blog';
 import { registerAboutRoutes } from './server/about';
+import { registerSeoCollections } from './server/seoCollections';
 import { normalizeDeliveryAddress, normalizeDeliveryAddressBook } from './shared/deliveryAddress.js';
 import { preparationDaysFor, enabledCourierModes, carrierModeCode, carrierShippingName, customerShippingFee, type CourierMode, type DeliveryMode } from './shared/deliveryModes';
 import { validParcel, estimateParcel, chargeableGrams } from './shared/parcelShipping';
@@ -396,6 +397,7 @@ async function startServer() {
 
   registerBlogRoutes(app, requireOwner, requireClientHeader);
   registerAboutRoutes(app, requireOwner, requireClientHeader);
+  registerSeoCollections(app, requireOwner, requireClientHeader);
 
   // API Health check
   app.get('/api/health', (req, res) => {
@@ -1316,7 +1318,7 @@ async function startServer() {
         return res.status(400).json({ success: false, error: 'Enter valid packed parcel measurements for each available size.' });
       }
       const previous = await database.collection('products').findOne({ id: bouquet.id });
-      Object.assign(bouquet, sanitizeProductSeo({ ...previous, ...bouquet }));
+      Object.assign(bouquet, sanitizeProductSeo({ seoTitle: bouquet.seoTitle ?? previous?.seoTitle, seoDescription: bouquet.seoDescription ?? previous?.seoDescription, imageAlt: bouquet.imageAlt ?? previous?.imageAlt }));
       const saved = await mongoSaveBouquet(bouquet);
       if (!saved) return res.status(503).json({ success: false, connected: false, error: 'Database is unavailable.' });
       const cleanup = previous && previous.imageUrl !== saved.imageUrl

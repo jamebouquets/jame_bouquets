@@ -1,3 +1,4 @@
+import type { SeoCollection } from '../../shared/seoCollections';
 import type { AboutContent } from '../../shared/about';
 import { sanitizeProductSeo } from '../../shared/productSeo';
 import type { BlogBanner, BlogFields, BlogPost } from '../../shared/blog';
@@ -514,3 +515,6 @@ export async function apiSaveAbout(content: AboutContent): Promise<AboutContent>
   const res = await fetch(`${API_URL}/api/admin/about`, { ...authOptions, method: 'PUT', headers: jsonHeaders, body: JSON.stringify(content) });
   return (await parseResponse<{ content: AboutContent }>(res)).content;
 }
+
+export async function apiListSeoCollections(){return (await parseResponse<{pages:SeoCollection[]}>(await fetch(API_URL+'/api/admin/seo-collections',authOptions))).pages;}
+export async function apiSaveSeoCollection(page:SeoCollection){return (await parseResponse<{page:SeoCollection}>(await fetch(API_URL+'/api/admin/seo-collections',{...authOptions,method:'PUT',headers:jsonHeaders,body:JSON.stringify(page)}))).page;}

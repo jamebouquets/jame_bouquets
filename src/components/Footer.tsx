@@ -143,6 +143,7 @@ export default function Footer({
                   <CustomerCopy id="footer.track" fallback="Track Your Order"/>
                 </button>
               </li>
+              <li><a href="/collections" className="hover:text-rose-400 transition-colors">Shop by collection</a></li>
               <li><a href="/about" className="hover:text-rose-400 transition-colors">About Jame Bouquets</a></li>
               <li><a href="/blog" className="hover:text-rose-400 transition-colors">Blog</a></li>
               <li>
