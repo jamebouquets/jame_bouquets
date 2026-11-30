@@ -18,6 +18,60 @@ let db: Db | null = null;
 let isConnecting = false;
 let lastConnectionError: string | null = null;
 
+
+function identityDigest(kind:string,value:string){
+ const secret=process.env.REWARD_REGISTRY_SECRET||process.env.AUTH_SECRET;
+ if(!secret)throw Error('Reward identity registry is unavailable');
+ let normalized=value.trim().toLowerCase();
+ if(kind==='phone'){normalized=normalized.replace(/\D/g,'');if(normalized.length===12&&normalized.startsWith('91'))normalized=normalized.slice(2);if(normalized.length<10)return '';}
+ return normalized?crypto.createHmac('sha256',secret).update('jame-reward-registry-v1:'+kind+':'+normalized).digest('hex'):'';
+}
+function identityHashes(account:any){return {emailHash:identityDigest('email',String(account.email||'')),phoneHash:identityDigest('phone',String(account.phone||''))};}
+export async function accountOrderFilter(database:Db,email:string,session?:import('mongodb').ClientSession){
+ const normalized=email.trim().toLowerCase(),account=await database.collection('customers').findOne({email:normalized},{session});
+ if(!account)return {customerEmail:normalized,customerId:'__no_account__'};
+ if(!account.customerId)return {customerEmail:normalized,customerId:{$exists:false},createdAt:{$gte:account.createdAt||'9999'}};
+ return {customerEmail:normalized,$or:[{customerId:account.customerId},{customerId:{$exists:false},createdAt:{$gte:account.createdAt||'9999'}}]};
+}
+export async function setAccountDeletion(email:string,action:'request'|'withdraw'){
+ const database=await getMongoDb();if(!database||!client)return null;
+ let updated:any=null;
+ await client.withSession(session=>session.withTransaction(async()=>{
+  const account=await database.collection('customers').findOne({email},{session});if(!account)return;
+  if(action==='request'&&account.accountDeletion){updated=sanitizeCustomer(account);return;}
+  const settings=await database.collection('reward_restriction_settings').findOne({key:'active'},{session});
+  const days=Number.isInteger(settings?.waitingDays)?Math.min(90,Math.max(7,settings!.waitingDays)):30;
+  const patch=action==='request'?{$set:{accountDeletion:{requestedAt:new Date().toISOString(),dueAt:new Date(Date.now()+days*86400000).toISOString()}}}:{$unset:{accountDeletion:''}};
+  for(const name of ['customers','Customerinfo']){const row=await database.collection(name).findOneAndUpdate({id:account.id},patch as any,{session,returnDocument:'after'});if(name==='customers')updated=sanitizeCustomer(row);}
+  await database.collection('admin_audit').insertOne({action:'customer_deletion_'+action,targetId:account.id,actor:'customer',at:new Date().toISOString()},{session});
+ }));
+ return updated;
+}
+export async function finalizeAccountDeletion(id:string,actor:string,requireDue=true){
+ const database=await getMongoDb();if(!database||!client)return false;
+ let done=false;
+ await client.withSession(session=>session.withTransaction(async()=>{
+  const customers=database.collection('customers');const account=await customers.findOne({id},{session});if(!account)return;
+  if(requireDue&&(!account.accountDeletion||String(account.accountDeletion.dueAt)>new Date().toISOString()))return;
+  // Write the account to serialize against checkout before checking open obligations.
+  await customers.updateOne({id},{$inc:{rewardRevision:1}},{session});
+  const filter=await accountOrderFilter(database,account.email,session);
+  const open=await database.collection('orders').findOne({...filter,$and:[{$or:[{status:{$nin:['Delivered','Cancelled']}},{refundPending:true},{'returnRequest.status':{$in:['Requested','Pending','Approved']}},{status:'Delivered','payment.paymentStatus':{$in:['Awaiting Confirmation','Pending on Delivery']}}]}]},{session});
+  if(open)return;
+  const hashes=identityHashes(account);const now=new Date().toISOString();
+  await database.collection('deleted_reward_identities').updateOne({previousCustomerId:account.customerId||account.id},{$setOnInsert:{previousCustomerId:account.customerId||account.id,...hashes,requestedAt:account.accountDeletion?.requestedAt||now,completedAt:now,reason:'previous_account_deleted',active:true}},{upsert:true,session});
+  for(const name of ['customers','Customerinfo'])await database.collection(name).deleteMany({id},{session});
+  await database.collection('admin_audit').insertOne({action:'customer_deletion_completed',targetId:id,actor,at:now},{session});
+  done=true;
+ }));
+ return done;
+}
+export async function processDueAccountDeletions(){
+ const database=await getMongoDb();if(!database)return;
+ const rows=await database.collection('customers').find({'accountDeletion.dueAt':{$lte:new Date().toISOString()}},{projection:{id:1}}).limit(25).toArray();
+ for(const row of rows)try{await finalizeAccountDeletion(row.id,'scheduled');}catch{console.warn('Account deletion deferred');}
+}
+
 function hashPassword(password: string, salt = crypto.randomBytes(16).toString('hex')) {
   const hash = crypto.scryptSync(password, salt, 64).toString('hex');
   return `${salt}:${hash}`;
@@ -490,10 +544,14 @@ export async function mongoSaveCustomer(customerData: {
     passwordHash: passwordHash || '', sessionVersion:crypto.randomUUID(), isVerified: customerData.isVerified ?? true,
     createdAt: now, updatedAt: now,
   };
-  await Promise.all([
-    database.collection('customers').insertOne({ ...newCustomer }),
-    database.collection('Customerinfo').insertOne({ ...newCustomer }),
-  ]);
+  if(!client)throw Error('Database unavailable');
+  const hashes=identityHashes(newCustomer);
+  await client.withSession(session=>session.withTransaction(async()=>{
+    const matched=await database.collection('deleted_reward_identities').findOne({active:true,$or:[{emailHash:hashes.emailHash},...(hashes.phoneHash?[{phoneHash:hashes.phoneHash}]:[])]},{session});
+    if(matched)newCustomer.rewardRestriction={reason:matched.emailHash===hashes.emailHash?'previous_account_deleted':'identity_review_required'};
+    await database.collection('customers').insertOne({...newCustomer},{session});
+    await database.collection('Customerinfo').insertOne({...newCustomer},{session});
+  }));
   return sanitizeCustomer(newCustomer);
 }
 
@@ -585,7 +643,7 @@ export async function mongoGetOrders() {
 export async function mongoGetOrdersForCustomer(email: string) {
   const database = await getMongoDb();
   if (!database) return null;
-  return await database.collection('orders').find({ customerEmail: String(email).trim().toLowerCase() }).sort({ createdAt: -1 }).toArray();
+  return await database.collection('orders').find(await accountOrderFilter(database,email)).sort({ createdAt: -1 }).toArray();
 }
 
 export async function mongoFindOrderForCustomer(orderNumber: string, customerEmail: string) {
@@ -593,7 +651,7 @@ export async function mongoFindOrderForCustomer(orderNumber: string, customerEma
   if (!database) return null;
   return database.collection('orders').findOne({
     orderNumber: orderNumber.toUpperCase(),
-    customerEmail: customerEmail.toLowerCase(),
+    ...await accountOrderFilter(database,customerEmail),
   });
 }
 
@@ -616,6 +674,9 @@ export async function mongoCreateOrder(
       const email = String(order.customerEmail || '').trim().toLowerCase();
       const account = email ? await database.collection('customers').findOne({ email }, { session }) : null;
       if(accountBanned(account?.bannedUntil))throw Error('ACCOUNT_BANNED');
+      if(order.authenticatedCustomer===true&&!account)throw Error('ACCOUNT_UNAVAILABLE');
+      if(account&&order.authenticatedCustomer===true)await database.collection('customers').updateOne({_id:account._id},{$inc:{checkoutRevision:1}},{session});
+      if(account?.accountDeletion&&order.authenticatedCustomer===true)throw Error('ACCOUNT_DELETION_PENDING');
       // Serialize gift eligibility and redemption against simultaneous checkouts.
       if(account&&order.authenticatedCustomer===true&&account.isVerified&&order.orderType!=='Custom'){
         await database.collection('customers').updateOne({_id:account._id},{$inc:{rewardRevision:1}},{session});
@@ -839,6 +900,7 @@ export async function mongoUpdateCustomerProfile(email: string, changes: { name?
 }
 
 export async function mongoManageCustomer(id:string,action:'delete'|'ban'|'unban',until:string|null,actor:string){
+ if(action==='delete')return finalizeAccountDeletion(id,actor,false);
  const database=await getMongoDb();if(!database||!client)return null;
  let result:any=false;
  await client.withSession(session=>session.withTransaction(async()=>{
@@ -846,10 +908,7 @@ export async function mongoManageCustomer(id:string,action:'delete'|'ban'|'unban
   const account=await primary.findOne({id},{session})||await legacy.findOne({id},{session});
   if(!account)return;
   const filter={email:account.email,id:account.id};
-  if(action==='delete'){
-   // Keep order and financial history; remove both account copies.
-   await primary.deleteMany(filter,{session});await legacy.deleteMany(filter,{session});result=true;
-  }else{
+  {
    const patch={bannedUntil:action==='unban'?'':until,sessionVersion:crypto.randomUUID(),updatedAt:new Date().toISOString()};
    await primary.updateMany(filter,{$set:patch},{session});await legacy.updateMany(filter,{$set:patch},{session});
    result=sanitizeCustomer({...account,...patch});
@@ -863,7 +922,7 @@ export async function mongoCancelOrder(id:string,email:string|null,reason:string
  let result:any=false;
  await client.withSession(session=>session.withTransaction(async()=>{
   const orders=database.collection('orders');
-  const order=await orders.findOne({id,...(email?{customerEmail:email}:{})},{session});
+  const order=await orders.findOne({id,...(email?await accountOrderFilter(database,email,session):{})},{session});
   if(!order||!canCancelOrder(order))return;
   const at=new Date().toISOString();
   const patch={status:'Cancelled',cancelledBy:email?'customer':'admin',cancelledAt:at,cancellationReason:reason,refundPending:order.payment?.paymentStatus==='Verified',updatedAt:at};
