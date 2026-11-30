@@ -34,7 +34,7 @@ export default function CartDrawer({
       />
 
       <div className="fixed inset-y-0 right-0 max-w-full flex pl-10">
-        <div className="jb-customer-panel w-screen max-w-md bg-white shadow-2xl flex flex-col justify-between">
+        <div data-flow-box="cart.panel" className="jb-customer-panel w-screen max-w-md bg-white shadow-2xl flex flex-col justify-between">
           
           {/* Header */}
           <div className="p-6 border-b border-stone-200 flex items-center justify-between">
@@ -55,7 +55,7 @@ export default function CartDrawer({
           </div>
 
           {/* Cart Items List */}
-          <div className="jb-cart-items flex-1 min-h-0 overflow-y-auto p-6 space-y-4">
+          <div data-flow-box="cart.items" className="jb-cart-items flex-1 min-h-0 overflow-y-auto p-6 space-y-4">
             {cartItems.length === 0 ? (
               <div className="text-center py-16 space-y-4">
                 <div className="w-16 h-16 rounded-full bg-rose-50 text-rose-300 mx-auto flex items-center justify-center">
@@ -149,7 +149,7 @@ export default function CartDrawer({
                 <span><CustomerCopy id={"cart.1"} fallback={"Products subtotal"}/></span><strong>₹{subtotal}</strong>
               </div>
               <button
-                id="cart-checkout-btn"
+                data-flow-box="cart.checkout" id="cart-checkout-btn"
                 onClick={onCheckout}
               disabled={unavailable}
                 className="w-full py-3.5 rounded-xl bg-stone-900 hover:bg-rose-700 text-white font-semibold text-sm transition-colors shadow-md disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
