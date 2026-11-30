@@ -13,7 +13,7 @@ function CompactCard({product,saved,onToggle,onAdd,offers}:{product:RibbonBouque
  const price=variant?.price??product.price,old=variant?.originalPrice??(!variant?product.originalPrice:undefined);
  const discount=discountPercent(price,old),available=product.inStock&&product.stockLeft!==0&&(!hasProductSizes(product)||!!variant);
  const url='/products/'+encodeURIComponent(product.id)+(variant?'?size='+variant.size:'');
- return <article className="relative flex w-[158px] shrink-0 snap-start flex-col rounded-lg border border-[var(--jp-line)] bg-[var(--jp-surface)] p-2 sm:w-[174px]">
+ return <article className="relative flex w-[var(--jp-card-width,168px)] shrink-0 snap-start flex-col rounded-lg border border-[var(--jp-line)] bg-[var(--jp-surface)] p-2">
  <a href={url} className="relative block overflow-hidden rounded-md bg-[var(--jp-metric-a)] aspect-[5/4]"><OptimizedProductImage src={variant?.images?.[0]||product.imageUrl} alt={product.title} widthHint={320} loading="lazy" className="h-full w-full object-cover"/>{discount>0&&<span className="absolute left-1 top-1 rounded bg-[var(--jp-primary)] px-1.5 py-1 text-[10px] text-[var(--jp-on-primary)]">{discount}% off</span>}</a>
  <div className="absolute right-3 top-3"><WishlistButton compact saved={saved} label={product.title} onToggle={onToggle}/></div>
  <a href={url} className="mt-2 line-clamp-2 min-h-8 text-xs font-medium">{product.title}</a>
