@@ -17,3 +17,8 @@ test('address book deduplicates and limits entries',()=>{
   assert.equal(normalizeDeliveryAddressBook(Array(11).fill(address)),null);
   assert.deepEqual(normalizeDeliveryAddressBook([]),[]);
 });
+
+test('address labels survive normalization and unsafe labels are omitted',()=>{
+ assert.equal(normalizeDeliveryAddress({...address,label:' Home '})?.label,'Home');
+ assert.equal(normalizeDeliveryAddress({...address,label:'<script>'})?.label,undefined);
+});
