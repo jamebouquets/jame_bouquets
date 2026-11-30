@@ -220,7 +220,7 @@ export default function AuthModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-200">
-      <div className="jb-customer-panel relative w-full max-w-md bg-white rounded-3xl shadow-2xl border border-stone-200 overflow-hidden my-8">
+      <div data-flow-box="auth.panel" className="jb-customer-panel relative w-full max-w-md bg-white rounded-3xl shadow-2xl border border-stone-200 overflow-hidden my-8">
         
         {/* Header */}
         <div className="p-6 bg-gradient-to-r from-rose-50/80 via-white to-amber-50/60 border-b border-stone-200 flex items-center justify-between">
@@ -234,7 +234,7 @@ export default function AuthModal({
             </h2>
           </div>
           <button
-            onClick={onClose}
+            data-studio-action="close-auth" onClick={onClose}
             className="p-2 text-stone-400 hover:text-stone-700 rounded-full hover:bg-stone-100 transition-colors"
           >
             <X className="w-5 h-5" />
@@ -245,9 +245,7 @@ export default function AuthModal({
         {mode !== 'otp_verify' && mode !== 'recover' && (
           <div className="grid grid-cols-2 border-b border-stone-100 text-xs font-semibold">
             <button
-              type="button"
-              onClick={() => {
-                setMode('login');
+              data-flow-box="auth.login-tab" data-studio-action="local" type="button" onClick={() => {setMode('login');
                 setError('');
               }}
               className={`py-3 text-center border-b-2 transition-all cursor-pointer ${
@@ -259,9 +257,7 @@ export default function AuthModal({
               Sign In with Password
             </button>
             <button
-              type="button"
-              onClick={() => {
-                setMode('register');
+              data-flow-box="auth.register-tab" data-studio-action="local" type="button" onClick={() => {setMode('register');
                 setError('');
               }}
               className={`py-3 text-center border-b-2 transition-all cursor-pointer ${
@@ -294,7 +290,7 @@ export default function AuthModal({
           {mode==='recover'&&<PasswordRecovery initialEmail={loginEmail} onBack={()=>setMode('login')} onDone={email=>{setLoginEmail(email);setLoginPassword('');setMode('login');setSuccessNotice('Password updated. Sign in with your new password.');}}/>}
           {/* VIEW 1: LOGIN FORM */}
           {mode === 'login' && (
-            <form onSubmit={handleLoginSubmit} className="space-y-4">
+            <form data-flow-box="auth.login-form" onSubmit={handleLoginSubmit} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold text-stone-700 mb-1">
                   Email Address *
@@ -387,7 +383,7 @@ export default function AuthModal({
 
           {/* VIEW 2: SIGNUP FORM (Gathers details, then sends OTP) */}
           {mode === 'register' && (
-            <form onSubmit={handleRegisterSubmit} className="space-y-3.5">
+            <form data-flow-box="auth.register-form" onSubmit={handleRegisterSubmit} className="space-y-3.5">
               <div>
                 <label className="block text-xs font-bold text-stone-700 mb-1">
                   Your Full Name *
