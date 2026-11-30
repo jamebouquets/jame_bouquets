@@ -1,3 +1,4 @@
+import {sanitizeFlowLayouts,type FlowLayouts} from './flowLayout';
 import {sanitizeProfileDesign,type ProfileDesign} from './profileDesign';
 export type SectionId = 'hero' | 'collections' | 'shop' | 'reviews' | 'custom' | 'story';
 export type FontId = 'playfair' | 'cormorant' | 'lora' | 'plus-jakarta' | 'dm-sans' | 'inter';
@@ -650,6 +651,7 @@ export interface SiteContent {
   textLinks:Record<string,string>;
   studioThemes: StudioThemeLibrary;
   canvasOffsets: CanvasOffsets;
+  flowLayouts?: FlowLayouts;
   cartIconUrl: string;
   storeDesign: StoreDesign;
   promotion: PromotionConfig;
@@ -802,6 +804,7 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
   textLinks: {},
   studioThemes: {active:'',custom:[],archived:[],originals:{}},
   canvasOffsets: {},
+  flowLayouts: {},
   cartIconUrl: '',
   storeDesign: DEFAULT_STORE_DESIGN,
   promotion: DEFAULT_PROMOTION,
@@ -1151,6 +1154,7 @@ export function sanitizeSiteContent(value: unknown, includeLibrary = true): Site
     textLinks: Object.fromEntries(Object.entries(raw.textLinks&&typeof raw.textLinks==='object'?raw.textLinks:{}).filter(([k,v])=>isLinkableText(k)&&safeTextLink(v)).map(([k,v])=>[k,safeTextLink(v)])),
     studioThemes: {active:'',custom:[],archived:[],originals:{}},
     canvasOffsets: sanitizeCanvasOffsets(raw.canvasOffsets),
+    flowLayouts: sanitizeFlowLayouts(raw.flowLayouts),
     cartIconUrl: safeEditorImage(raw.cartIconUrl),
     storeDesign: {
       enabled: sd.enabled === true,
