@@ -243,9 +243,9 @@ test('navbar text box can be added and linked to a catalogue page',async({page})
 
 test('cart icon opens and closes the shopping drawer in studio preview',async({page})=>{
  const {errors}=await openMockedStudio(page);
- await preview(page).getByRole('button',{name:'View shopping cart'}).click();
+ await preview(page).getByRole('button',{name:'View shopping cart'}).click({button:'right'});
  await expect(preview(page).getByRole('dialog',{name:'Shopping cart'})).toBeVisible();
- await preview(page).getByRole('button',{name:'Close shopping cart'}).click();
+ await preview(page).getByRole('button',{name:'Close shopping cart'}).click({button:'right'});
  await expect(preview(page).getByRole('dialog',{name:'Shopping cart'})).toHaveCount(0);
  expect(errors).toEqual([]);
 });
@@ -292,4 +292,35 @@ test('winter banner upload and crop keep the whole studio visible without openin
   await page.getByRole('button',{name:'Save',exact:true}).click();
   await expect.poll(()=>state.draft.themeBanners.winter.imageUrl).toContain('c_crop');
   expect(errors).toEqual([]);
+});
+
+test('left-click edits sign-in; right-click opens safe auth preview',async({page})=>{
+ const {state,errors}=await openMockedStudio(page);
+ const sign=preview(page).locator('#sign-in-btn [data-studio-copy="navButton.4"]');
+ await sign.click();
+ await expect(page.getByRole('dialog',{name:'Floating text editor'})).toBeVisible();
+ await expect(page.getByRole('textbox',{name:'Edit selected text'})).toHaveValue(/Sign In/i);
+ await page.getByRole('button',{name:'Close text toolbar'}).click();
+ await sign.click({button:'right'});
+ await expect(page.getByLabel('Preview page')).toHaveValue('auth');
+ await expect(preview(page).getByText('Sign In to Your Account')).toBeVisible();
+ await preview(page).getByText('Sign Up (OTP Verification)').click({button:'right'});
+ await expect(preview(page).getByText('Create Customer Account')).toBeVisible();
+ expect(state.writes).toBe(0);expect(errors).toEqual([]);
+});
+test('registered responsive boxes persist device-specific layout overrides',async({page})=>{
+ const {state,errors}=await openMockedStudio(page);
+ const brand=preview(page).locator('[data-flow-box="navbar.brand"]');
+ await brand.click({position:{x:3,y:3}});
+ await expect(page.getByText('Selected responsive box',{exact:true})).toBeVisible();
+ await page.getByLabel('Width (%)',{exact:true}).fill('30');
+ await page.getByLabel('Padding',{exact:true}).fill('12');
+ await page.getByRole('button',{name:'Save',exact:true}).click();
+ await expect.poll(()=>state.draft.flowLayouts?.default?.['box:navbar.brand']?.desktop?.width).toBe(30);
+ await page.getByRole('button',{name:'phone',exact:true}).click();
+ await expect(page.getByLabel('Padding',{exact:true})).toHaveValue('8');
+ await page.getByLabel('Padding',{exact:true}).fill('4');
+ await page.getByRole('button',{name:'Save',exact:true}).click();
+ await expect.poll(()=>state.draft.flowLayouts?.default?.['box:navbar.brand']?.phone?.padding).toBe(4);
+ expect(errors).toEqual([]);
 });
