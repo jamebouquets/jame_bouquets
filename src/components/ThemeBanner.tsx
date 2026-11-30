@@ -28,7 +28,7 @@ export default function ThemeBanner({ theme, config, editorPreview = false }: Pr
     borderColor: buttonVariant === 'outline' ? (config.textColors?.buttonText || config.accentColor) : undefined,
   };
   return (
-    <section className="jb-theme-banner relative isolate overflow-hidden border-b border-white/15"
+    <section data-flow-box="banner.surface" className="jb-theme-banner relative isolate overflow-hidden border-b border-white/15"
       aria-label={`${theme} campaign announcement`}
       style={{
         backgroundColor: config.background, color: config.textColor,
