@@ -31,16 +31,16 @@ export default function CheckoutModal({ isOpen, initialDeliveryMode='standard', 
   const [areaConfirmed, setAreaConfirmed] = useState(false);
   const [saveAddress, setSaveAddress] = useState(false);
   const [addressNotice, setAddressNotice] = useState('');
-  const [addressSelection, setAddressSelection] = useState('');
+  const [addressSelection, setAddressSelection] = useState(()=>activeUser?.savedDeliveryAddresses?.length?'saved:0':'');
   const savedAddresses = normalizeDeliveryAddressBook(activeUser?.savedDeliveryAddresses || []) || [];
   const legacyAddresses = [...new Set([activeUser?.address, ...(activeUser?.addresses || [])].filter((a): a is string => typeof a === 'string' && !!a.trim()))];
   const [customer, setCustomer] = useState<CustomerDetails>({
-    fullName: activeUser?.name || '',
-    email: activeUser?.email || '',
-    phone: activeUser?.phone || '',
-    deliveryAddress: activeUser?.address || '',
-    city: '',
-    pincode: (() => { try { return localStorage.getItem('jb_delivery_pin') || ''; } catch { return ''; } })(),
+    fullName: savedAddresses[0]?.fullName || activeUser?.name || '',
+    email: savedAddresses[0]?.email || activeUser?.email || '',
+    phone: savedAddresses[0]?.phone || activeUser?.phone || '',
+    deliveryAddress: savedAddresses[0]?.deliveryAddress || activeUser?.address || '',
+    city: savedAddresses[0]?.city || '',
+    pincode: savedAddresses[0]?.pincode || (() => { try { return localStorage.getItem('jb_delivery_pin') || ''; } catch { return ''; } })(),
     deliveryDate: '',
     deliveryTimeSlot: '',
     specialInstructions: '',
@@ -202,7 +202,7 @@ export default function CheckoutModal({ isOpen, initialDeliveryMode='standard', 
             {activeUser && (savedAddresses.length>0 || legacyAddresses.length>0) && <label className="mb-5 block text-sm font-medium">Use a saved address
               <select className="mt-2 w-full rounded border border-stone-300 bg-white p-3 text-sm" value={addressSelection} onChange={e=>chooseAddress(e.target.value)}>
                 <option value="">Enter a new address / edit details</option>
-                {savedAddresses.map((a,i)=><option key={'saved'+i} value={'saved:'+i}>{a.fullName} · {a.deliveryAddress}, {a.city} – {a.pincode}</option>)}
+                {savedAddresses.map((a,i)=><option key={'saved'+i} value={'saved:'+i}>{a.label? a.label+' · ':''}{a.fullName} · {a.deliveryAddress}, {a.city} – {a.pincode}</option>)}
                 {legacyAddresses.map((a,i)=><option key={'legacy'+i} value={'legacy:'+i}>{a} (complete remaining details)</option>)}
               </select>
             </label>}
