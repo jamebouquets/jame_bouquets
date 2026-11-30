@@ -1,3 +1,4 @@
+import {setAccountDeletion,processDueAccountDeletions,finalizeAccountDeletion,accountOrderFilter} from './server/mongodb';
 import {VIP_RANKS,DEFAULT_VIP_BADGES,resolveVipBadge,type VipBadgeVersion,type VipBadgeRule} from './shared/vipBadges';
 import {customerRewards} from './server/rewards';
 import {hasProductSizes as rewardHasSizes,productSizeFor as rewardSizeFor,PRODUCT_SIZE_LABELS as rewardSizeLabels} from './shared/productSizes';
@@ -980,6 +981,49 @@ async function startServer() {
       await db.collection('reward_program').updateOne({_id:'active' as any},{$push:{versions:version},$setOnInsert:{key:'active'} } as any,{upsert:true});
       return res.json({version});
     }catch{return res.status(503).json({error:'Could not publish reward programme.'});}
+  });
+  app.post('/api/customers/deletion/otp',requireClientHeader,async(req,res)=>{
+    try{const auth=await getCustomerAuth(req);if(!auth?.email)return res.sendStatus(401);if(!AUTH_SECRET)return res.sendStatus(503);
+      if(!allowLoginAttempt('delete-otp:'+auth.email,4)||!allowLoginAttempt('delete-ip:'+String(req.ip||''),10))return res.sendStatus(429);
+      const db=await getMongoDb();if(!db)return res.sendStatus(503);const account=await db.collection('customers').findOne({email:auth.email,isVerified:true});if(!account)return res.sendStatus(403);
+      const action=req.body?.action==='withdraw'?'withdraw':'request',otp=String(crypto.randomInt(100000,1000000)),key=account.id+':'+action;
+      const digest=crypto.createHmac('sha256',AUTH_SECRET).update('account-deletion:'+key+':'+otp).digest('hex');
+      await db.collection('account_deletion_otp').updateOne({_id:key as any},{$set:{digest,attempts:0,expiresAt:new Date(Date.now()+300000),accountId:account.id}},{upsert:true});
+      try{await sendEmailWithAgentMail({to:auth.email,subject:'Jame Bouquets account deletion verification',text:'Your code to '+(action==='withdraw'?'withdraw':'request')+' account deletion is '+otp+'. It expires in 5 minutes. Do not share it.',html:'<p>Your account deletion verification code: <strong>'+otp+'</strong></p><p>Expires in 5 minutes. Do not share it.</p>'});}catch{await db.collection('account_deletion_otp').deleteOne({_id:key as any,digest});throw Error('Email unavailable');}
+      return res.json({success:true});
+    }catch{return res.status(503).json({error:'Could not send verification code.'});}
+  });
+  app.post('/api/customers/deletion/confirm',requireClientHeader,async(req,res)=>{
+    try{const auth=await getCustomerAuth(req);if(!auth?.email)return res.sendStatus(401);if(!AUTH_SECRET)return res.sendStatus(503);if(!allowLoginAttempt('delete-confirm:'+auth.email,12))return res.sendStatus(429);
+      const action=req.body?.action==='withdraw'?'withdraw':'request',otp=String(req.body?.otp||'');
+      if(!/^\d{6}$/.test(otp)||req.body?.confirmation!== (action==='request'?'DELETE ACCOUNT':'WITHDRAW REQUEST'))return res.status(400).json({error:'Enter the code and confirm your request.'});
+      const db=await getMongoDb();if(!db)return res.sendStatus(503);const account=await db.collection('customers').findOne({email:auth.email,isVerified:true});if(!account)return res.sendStatus(403);
+      const key=account.id+':'+action,filter={_id:key as any,expiresAt:{$gt:new Date()},attempts:{$lt:5}};
+      const entry=await db.collection('account_deletion_otp').findOneAndUpdate(filter,{$inc:{attempts:1}},{returnDocument:'after'});
+      if(!entry)return res.status(400).json({error:'Invalid or expired code.'});
+      const digest=crypto.createHmac('sha256',AUTH_SECRET).update('account-deletion:'+key+':'+otp).digest('hex');
+      if(digest!==entry.digest)return res.status(400).json({error:'Invalid or expired code.'});
+      const consumed=await db.collection('account_deletion_otp').deleteOne({_id:key as any,digest,expiresAt:{$gt:new Date()}});if(!consumed.deletedCount)return res.status(409).json({error:'Code already used.'});
+      const user=await setAccountDeletion(auth.email,action);if(!user)return res.sendStatus(503);return res.json({user});
+    }catch{return res.status(503).json({error:'Could not update deletion request. Request a new code.'});}
+  });
+  app.get('/api/admin/reward-restrictions',requireOwner,async(req,res)=>{
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);
+      const q=String(req.query.q||'').trim().slice(0,254),settings=await db.collection('reward_restriction_settings').findOne({key:'active'});
+      const filter=q?{$or:[{customerId:q},{email:q.toLowerCase()},{phone:q},{id:q}]}:{$or:[{rewardRestriction:{$exists:true}},{accountDeletion:{$exists:true}}]};
+      const customers=await db.collection('customers').find(filter,{projection:{_id:0,id:1,customerId:1,name:1,email:1,phone:1,accountDeletion:1,rewardRestriction:1}}).limit(100).toArray();
+      const registry=await db.collection('deleted_reward_identities').find(q?{previousCustomerId:q}:{},{projection:{_id:0,emailHash:0,phoneHash:0}}).sort({completedAt:-1}).limit(100).toArray();
+      return res.json({customers,registry,waitingDays:settings?.waitingDays||30});
+    }catch{return res.sendStatus(503);}
+  });
+  app.post('/api/admin/reward-restrictions',requireOwner,requireClientHeader,async(req,res)=>{
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const {action,id,reason,waitingDays}=req.body||{};
+      if(action==='settings'){if(!Number.isInteger(waitingDays)||waitingDays<7||waitingDays>90)return res.status(400).json({error:'Waiting period must be 7–90 days.'});await db.collection('reward_restriction_settings').updateOne({key:'active'},{$set:{waitingDays}},{upsert:true});}
+      else if(action==='finalize'){if(!await finalizeAccountDeletion(String(id),ADMIN_EMAIL))return res.status(409).json({error:'Waiting period or outstanding orders/refunds prevent deletion.'});}
+      else if(action==='restrict'||action==='restore'){const account=await db.collection('customers').findOne({id:String(id)});if(!account)return res.sendStatus(404);if(action==='restrict'&&(typeof reason!=='string'||!reason.trim()||reason.length>200))return res.status(400).json({error:'A reason is required.'});const patch=action==='restrict'?{$set:{rewardRestriction:{reason:reason.trim()}}}:{$unset:{rewardRestriction:''}};for(const name of ['customers','Customerinfo'])await db.collection(name).updateOne({id:account.id},patch as any);}
+      else return res.sendStatus(400);
+      await db.collection('admin_audit').insertOne({action:'reward_restriction_'+action,targetId:String(id||''),actor:ADMIN_EMAIL,at:new Date().toISOString()});return res.json({success:true});
+    }catch{return res.status(503).json({error:'Could not update reward restrictions.'});}
   });
   app.patch('/api/customers/personal-details',requireClientHeader,async(req,res)=>{
     try{const auth=await getCustomerAuth(req);if(auth?.role!=='customer'||!auth.email)return res.sendStatus(401);
@@ -2044,7 +2088,7 @@ async function startServer() {
         } catch (emailErr) { console.error("[Jame Bouquets] Order confirmation email failed:", emailErr); }
       }
       return res.status(201).json({ success: true, connected: true, order: saved });
-    } catch (err: any) { if(err?.message==='UNIQUE_COUPON_UNAVAILABLE')return res.status(409).json({success:false,error:'This coupon was redeemed, deactivated or changed. Remove it and try again.'}); console.error('Order creation error:', err); return res.status(500).json({ success: false, error: 'Could not place your order. Please try again.' }); }
+    } catch (err: any) { if(err?.message==='ACCOUNT_DELETION_PENDING')return res.status(409).json({success:false,error:'Withdraw your pending account deletion request before placing an order.'});if(err?.message==='UNIQUE_COUPON_UNAVAILABLE')return res.status(409).json({success:false,error:'This coupon was redeemed, deactivated or changed. Remove it and try again.'}); console.error('Order creation error:', err); return res.status(500).json({ success: false, error: 'Could not place your order. Please try again.' }); }
   });
 
 
@@ -2159,7 +2203,7 @@ async function startServer() {
     const auth=await getCustomerAuth(req);if(!auth?.email)return res.sendStatus(401);
     const reason=String(req.body?.reason||'');const details=String(req.body?.details||'').trim().slice(0,1000);
     if(!['Damaged or defective','Wrong item','Not as described','Delivery issue','Other concern'].includes(reason)||!details)return res.status(400).json({success:false,error:'Choose a reason and describe the issue.'});
-    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const order=await db.collection('orders').findOneAndUpdate({id:req.params.id,customerEmail:auth.email,status:'Delivered',returnRequest:{$exists:false}},{$set:{returnRequest:{reason,details,status:'Requested',requestedAt:new Date().toISOString()},updatedAt:new Date().toISOString()}},{returnDocument:'after'});if(!order)return res.status(409).json({success:false,error:'Return request unavailable or already submitted.'});return res.json({success:true,order});}catch{return res.status(503).json({success:false,error:'Could not submit request.'});}
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const order=await db.collection('orders').findOneAndUpdate({id:req.params.id,...await accountOrderFilter(db,auth.email),status:'Delivered',returnRequest:{$exists:false}},{$set:{returnRequest:{reason,details,status:'Requested',requestedAt:new Date().toISOString()},updatedAt:new Date().toISOString()}},{returnDocument:'after'});if(!order)return res.status(409).json({success:false,error:'Return request unavailable or already submitted.'});return res.json({success:true,order});}catch{return res.status(503).json({success:false,error:'Could not submit request.'});}
   });
   app.delete('/api/admin/orders/:id',requireOwner,requireClientHeader,async(req,res)=>{
     if(req.body?.confirmation!=='DELETE ORDER')return res.status(400).json({success:false,error:'Type DELETE ORDER exactly.'});
@@ -2283,6 +2327,8 @@ async function startServer() {
   }
 
   startShadowfaxReconciliation(trackingOrders);
+  void processDueAccountDeletions().catch(()=>{});
+  setInterval(()=>void processDueAccountDeletions().catch(()=>{}),15*60*1000).unref();
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Server running on http://0.0.0.0:${PORT}`);
   });
