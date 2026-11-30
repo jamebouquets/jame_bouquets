@@ -729,7 +729,7 @@ export default function App() {
       setProductId(area==='product'&&product?product.id:null);
       setCartDrawerOpen(area==='cart');setCheckoutModalOpen(area==='checkout');
       setAuthModalOpen(area==='auth');setTrackingModalOpen(area==='tracking');
-      setPolicyOpen(area==='policy'?'delivery':null);setCustomMobileOpen(true);
+      setPolicyOpen(area==='policy'&&['delivery','returns','privacy','terms'].includes(event.data.productId)?event.data.productId as PolicyType:area==='policy'?'delivery':null);setCustomMobileOpen(true);
       setCartItems(product&&(area==='cart'||area==='checkout')?[{bouquet:product,quantity:1}]:[]);
     };
     let localPreviewClick:HTMLElement|null=null;
@@ -743,10 +743,16 @@ export default function App() {
       if(event.type==='contextmenu'){
         const action=target.closest<HTMLElement>('[data-studio-action],#sign-in-btn,#cart-btn,#nav-track-btn,#nav-shop-btn,#cart-checkout-btn,[data-cart-close],#mobile-menu-toggle,#search-toggle-btn');
         const name=action?.dataset.studioAction||action?.id;
+        const copy=target.closest<HTMLElement>('[data-studio-copy]')?.dataset.studioCopy;
         const areas:Record<string,string>={'sign-in-btn':'auth','cart-btn':'cart','nav-track-btn':'tracking','nav-shop-btn':'catalog','cart-checkout-btn':'checkout','home':'home','auth':'auth','tracking':'tracking','catalog':'catalog','close-auth':'home','close-checkout':'cart','close-tracking':'home','policy':'policy'};
         const navigate=(area:string,productId?:string)=>window.parent.postMessage({type:'jb-studio-navigate',area,productId},location.origin);
         if(action?.hasAttribute('data-cart-close')){window.parent.postMessage({type:'jb-studio-cart',action:'close'},location.origin);return;}
+        if(name==='policy'){navigate('policy',action?.dataset.previewPolicy);return;}
         if(name&&areas[name]){navigate(areas[name]);return;}
+        if(copy==='navButton.4'||copy==='tracking.signIn'){navigate('auth');return;}
+        if(copy==='navButton.2'||copy==='footer.track'){navigate('tracking');return;}
+        if(copy==='navButton.0'||copy==='footer.browse'){navigate('catalog');return;}
+        if(copy==='navButton.3'||copy==='footer.aboutLink'){document.getElementById('ribbon-story')?.scrollIntoView({block:'start'});return;}
         if(action&&(name==='mobile-menu-toggle'||name==='search-toggle-btn'||name==='local')){
           // Only explicitly allowlisted UI toggles may run; never replay arbitrary clicks.
           localPreviewClick=action;try{action.click()}finally{localPreviewClick=null;}return;
@@ -758,11 +764,11 @@ export default function App() {
           if(url.pathname.startsWith('/products/')){navigate('product',decodeURIComponent(url.pathname.slice(10)));return;}
           if(url.pathname==='/all-products'||url.pathname==='/collections'){navigate('catalog');return;}
           if(url.pathname==='/profile'){navigate('profile');return;}
-          if(url.pathname==='/returnpolicy'){navigate('policy');return;}
+          if(url.pathname==='/returnpolicy'){navigate('policy','returns');return;}
           if(url.pathname==='/'&&url.hash){document.getElementById(url.hash.slice(1))?.scrollIntoView({block:'start'});return;}
           if(url.pathname==='/'){navigate('home');return;}
         }
-        if(target.closest('[data-studio-copy="navButton.1"]'))document.getElementById('custom-builder')?.scrollIntoView({block:'start'});
+        if(copy==='navButton.1')document.getElementById('custom-builder')?.scrollIntoView({block:'start'});
         else if(target.closest('#nav-story-btn'))document.getElementById('ribbon-story')?.scrollIntoView({block:'start'});
         else if(target.closest('[data-editor-slot="hero.button"]'))document.getElementById('shop-section')?.scrollIntoView({block:'start'});
         return;
@@ -1172,7 +1178,7 @@ renderCatalogue(true)
           initialDeliveryMode={directBuyItems?preferredDeliveryMode:'standard'}
           cartItems={directBuyItems ?? cart}
           storeSettings={storeSettings}
-          activeUser={activeUser}
+          activeUser={studioPreview?null:activeUser}
           onAddressSaved={user=>setUser(current=>current?.email===user.email?user:current)}
           onTrackOrder={orderNumber => {
             setCheckoutModalOpen(false);
