@@ -1696,7 +1696,7 @@ async function startServer() {
       const [product, customer, deliveredOrder] = await Promise.all([
         database.collection('products').findOne({ id: productId }, { projection: { id: 1 } }),
         mongoFindCustomerByEmail(auth.email),
-        database.collection('orders').findOne(deliveredPurchaseFilter(auth.email.toLowerCase(), productId), { projection: { _id: 1 } }),
+        database.collection('orders').findOne({$and:[deliveredPurchaseFilter(auth.email.toLowerCase(), productId),await accountOrderFilter(database,auth.email)]}, { projection: { _id: 1 } }),
       ]);
       if (!product) return res.status(404).json({ success: false, error: 'Product not found.' });
       if (!customer || !deliveredOrder) {
@@ -1734,6 +1734,15 @@ async function startServer() {
   });
 
   // Coupons
+  app.get('/api/customers/product-offers',requireClientHeader,async(req,res)=>{
+    try{const auth=await getCustomerAuth(req);if(!auth?.email)return res.sendStatus(401);const db=await getMongoDb();if(!db)return res.sendStatus(503);const account=await mongoFindCustomerByEmail(auth.email);if(!account?.isVerified)return res.json({offers:[]});
+      const rows=await db.collection('coupons').find({publicOffer:true,singleUse:{$ne:true},active:{$ne:false},expiresAt:{$gte:indiaTodayPlusDays(0)},redeemedAt:{$exists:false},rewardCustomerId:{$exists:false},rewardTierId:{$exists:false},vipReward:{$ne:true}}).limit(50).toArray();
+      const hasOrders=await mongoHasCustomerOrder(auth.email);const offers=[];
+      for(const r of rows){if(r.firstOrderOnly&&hasOrders!==false)continue;if(r.usageLimitPerCustomer){const uses=await mongoCountCustomerCouponUses(r.code,auth.email);if(uses===null||uses>=Number(r.usageLimitPerCustomer))continue;}
+        offers.push({code:r.code,discountType:r.discountType,discountValue:r.discountValue,applicableProductIds:r.applicableProductIds||[]});}
+      res.set('Cache-Control','no-store');return res.json({offers});
+    }catch{return res.sendStatus(503);}
+  });
   app.get('/api/coupons', requireOwner, async (req, res) => {
     try { const coupons = await mongoGetCoupons(); if (coupons === null) return res.status(503).json({ success: false, connected: false, coupons: [] }); return res.json({ success: true, connected: true, coupons }); }
     catch (err: any) { return res.status(500).json({ success: false, error: 'Request failed. Please try again.' }); }
@@ -1790,6 +1799,7 @@ async function startServer() {
         updatedAt: new Date().toISOString(),
       };
       coupon.singleUse=c.singleUse===true;
+      coupon.publicOffer=c.publicOffer===true&&!coupon.singleUse;
       if (usageLimit !== undefined&&!coupon.singleUse) coupon.usageLimitPerCustomer = usageLimit;
       const existing=await mongoFindCoupon(code);
       if(existing&&existing.id!==coupon.id)return res.status(409).json({success:false,error:'This code already exists. Edit or activate its existing card.'});
