@@ -724,7 +724,7 @@ export default function App() {
       if(event.data?.type!=='jb-studio-draft')return;
       setSiteContent(sanitizeSiteContent(event.data.content));setPreviewReady(true);
       const area=event.data.area;
-      setAllProducts(area==='catalog');
+      setAllProducts(area==='catalog');setProfileOpen(area==='profile');
       const product=bouquets.find(p=>p.id===event.data.productId)||bouquets[0];
       setProductId(area==='product'&&product?product.id:null);
       setCartDrawerOpen(area==='cart');setCheckoutModalOpen(area==='checkout');
@@ -757,11 +757,13 @@ export default function App() {
         if(link){const url=new URL(link.href,location.origin);if(url.origin!==location.origin)return;
           if(url.pathname.startsWith('/products/')){navigate('product',decodeURIComponent(url.pathname.slice(10)));return;}
           if(url.pathname==='/all-products'||url.pathname==='/collections'){navigate('catalog');return;}
+          if(url.pathname==='/profile'){navigate('profile');return;}
           if(url.pathname==='/returnpolicy'){navigate('policy');return;}
           if(url.pathname==='/'&&url.hash){document.getElementById(url.hash.slice(1))?.scrollIntoView({block:'start'});return;}
           if(url.pathname==='/'){navigate('home');return;}
         }
-        if(target.closest('#nav-story-btn'))document.getElementById('ribbon-story')?.scrollIntoView({block:'start'});
+        if(target.closest('[data-studio-copy="navButton.1"]'))document.getElementById('custom-builder')?.scrollIntoView({block:'start'});
+        else if(target.closest('#nav-story-btn'))document.getElementById('ribbon-story')?.scrollIntoView({block:'start'});
         else if(target.closest('[data-editor-slot="hero.button"]'))document.getElementById('shop-section')?.scrollIntoView({block:'start'});
         return;
       }
@@ -891,7 +893,7 @@ export default function App() {
                 </button>}
               </div>
             ) : (
-              <div className="jb-catalog-grid grid grid-cols-2 gap-2.5 sm:grid-cols-2 sm:gap-5 lg:grid-cols-4 lg:gap-6">
+              <div data-flow-box="shop.grid" className="jb-catalog-grid grid grid-cols-2 gap-2.5 sm:grid-cols-2 sm:gap-5 lg:grid-cols-4 lg:gap-6">
                 {shown.map((bouquet) => (
                   <BouquetCard
                     key={bouquet.id + (bouquet.listingSize ? ":" + bouquet.listingSize : "")}
@@ -1022,7 +1024,7 @@ export default function App() {
             onSelectProduct={p=>{setSearchQuery('');navigateToProduct(p);}}
             onSearchSubmit={()=>navigateCatalogue('ALL',true)}
           />
-          {!studioPreview&&window.location.pathname.replace(/\/$/,'')==='/vipmembersfaq' ? <main className="mx-auto min-h-[55vh] max-w-3xl px-6 py-16 text-center"><h1 className="font-serif text-3xl">VIP Membership</h1><p className="mt-4 text-sm">Membership information is coming soon.</p><a className="mt-6 inline-block underline text-sm" href="/profile#rewards">View my rewards</a></main> : profileOpen&&!studioPreview ? (activeUser?<ProfilePage design={getProfileDesign(siteContent.profileDesign,siteContent.theme,siteContent.studioThemes.active)} key={activeUser.id} user={activeUser} orders={orders} products={bouquets} recentlyViewed={recentlyViewed} onLogout={()=>void logoutProfileCustomer()} wishlist={wishlist.ids} onRemove={id=>void wishlist.toggle(id)} onTrack={id=>{setPreselectedTrackingId(id);setTrackingModalOpen(true);}} onSignIn={()=>setAuthModalOpen(true)} onReview={refreshReviewDisplays} onUser={setUser} onAdd={handleAddToCart}/>:<main className="mx-auto max-w-xl p-8 text-center"><h1 className="text-2xl">My account</h1><p className="my-4 text-sm">{ownerChecked?'Sign in to manage your account.':'Checking session…'}</p>{ownerChecked&&<button className="bg-[#650c2c] px-5 py-3 text-white" onClick={()=>setAuthModalOpen(true)}>Sign in</button>}</main>) : productId ? (
+          {!studioPreview&&window.location.pathname.replace(/\/$/,'')==='/vipmembersfaq' ? <main className="mx-auto min-h-[55vh] max-w-3xl px-6 py-16 text-center"><h1 className="font-serif text-3xl">VIP Membership</h1><p className="mt-4 text-sm">Membership information is coming soon.</p><a className="mt-6 inline-block underline text-sm" href="/profile#rewards">View my rewards</a></main> : profileOpen&&studioPreview ? <ProfilePage preview user={{id:'studio-sample',name:'Sample Customer',email:'preview@example.invalid',createdAt:'2026-01-01'}} orders={[]} products={bouquets} wishlist={[]} onRemove={()=>{}} onTrack={()=>{}} onSignIn={()=>{}} onReview={()=>{}} onUser={()=>{}} onAdd={()=>{}} design={getProfileDesign(siteContent.profileDesign,siteContent.theme,siteContent.studioThemes.active)}/> : profileOpen&&!studioPreview ? (activeUser?<ProfilePage design={getProfileDesign(siteContent.profileDesign,siteContent.theme,siteContent.studioThemes.active)} key={activeUser.id} user={activeUser} orders={orders} products={bouquets} recentlyViewed={recentlyViewed} onLogout={()=>void logoutProfileCustomer()} wishlist={wishlist.ids} onRemove={id=>void wishlist.toggle(id)} onTrack={id=>{setPreselectedTrackingId(id);setTrackingModalOpen(true);}} onSignIn={()=>setAuthModalOpen(true)} onReview={refreshReviewDisplays} onUser={setUser} onAdd={handleAddToCart}/>:<main className="mx-auto max-w-xl p-8 text-center"><h1 className="text-2xl">My account</h1><p className="my-4 text-sm">{ownerChecked?'Sign in to manage your account.':'Checking session…'}</p>{ownerChecked&&<button className="bg-[#650c2c] px-5 py-3 text-white" onClick={()=>setAuthModalOpen(true)}>Sign in</button>}</main>) : productId ? (
             bouquets.find(item => item.id === productId) ? (
               <ProductPage key={productId} product={bouquets.find(item => item.id === productId)!}
                 initialSize={isProductSize(productSize) ? productSize : undefined}
