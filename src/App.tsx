@@ -398,6 +398,7 @@ export default function App() {
     };
   }, [isOwner]);
 
+  const logoutProfileCustomer=async()=>{await apiLogoutCustomer();setActiveUser(null);setUser(null);setOrders([]);setPreselectedTrackingId(undefined);showToast('Logged out of customer account.');};
   // Sync cart to storage when modified
   const updateCart = (newItems: CartItem[]) => {
     setCartItems(newItems);
@@ -976,14 +977,7 @@ export default function App() {
             onNavigateToStory={() => scrollToSection('ribbon-story')}
             activeUser={studioPreview?null:activeUser}
             onOpenProfile={openProfile}
-            onLogoutUser={async () => {
-              await apiLogoutCustomer();
-              setActiveUser(null);
-              setUser(null);
-              setOrders([]);
-              setPreselectedTrackingId(undefined);
-              showToast('Logged out of customer account.');
-            }}
+            onLogoutUser={logoutProfileCustomer}
             isOwner={studioPreview?false:isOwner}
             onOpenOwnerDashboard={() => setIsOwnerView(true)}
             storeSettings={storeSettings}
@@ -994,7 +988,7 @@ export default function App() {
             onSelectProduct={p=>{setSearchQuery('');navigateToProduct(p);}}
             onSearchSubmit={()=>navigateCatalogue('ALL',true)}
           />
-          {!studioPreview&&window.location.pathname.replace(/\/$/,'')==='/vipmembersfaq' ? <main className="mx-auto min-h-[55vh] max-w-3xl px-6 py-16 text-center"><h1 className="font-serif text-3xl">VIP Membership</h1><p className="mt-4 text-sm">Membership information is coming soon.</p><a className="mt-6 inline-block underline text-sm" href="/profile#rewards">View my rewards</a></main> : profileOpen&&!studioPreview ? (activeUser?<ProfilePage user={activeUser} orders={orders} products={bouquets} wishlist={wishlist.ids} onRemove={id=>void wishlist.toggle(id)} onTrack={id=>{setPreselectedTrackingId(id);setTrackingModalOpen(true);}} onAvatar={url=>setUser({...activeUser,avatarUrl:url})} onSignIn={()=>setAuthModalOpen(true)} onReview={refreshReviewDisplays} details={<form className="space-y-3" onSubmit={e => { e.preventDefault(); void saveProfile(); }}>
+          {!studioPreview&&window.location.pathname.replace(/\/$/,'')==='/vipmembersfaq' ? <main className="mx-auto min-h-[55vh] max-w-3xl px-6 py-16 text-center"><h1 className="font-serif text-3xl">VIP Membership</h1><p className="mt-4 text-sm">Membership information is coming soon.</p><a className="mt-6 inline-block underline text-sm" href="/profile#rewards">View my rewards</a></main> : profileOpen&&!studioPreview ? (activeUser?<ProfilePage key={activeUser.id} user={activeUser} orders={orders} products={bouquets} recentlyViewed={recentlyViewed} onLogout={()=>void logoutProfileCustomer()} wishlist={wishlist.ids} onRemove={id=>void wishlist.toggle(id)} onTrack={id=>{setPreselectedTrackingId(id);setTrackingModalOpen(true);}} onAvatar={url=>setUser({...activeUser,avatarUrl:url})} onSignIn={()=>setAuthModalOpen(true)} onReview={refreshReviewDisplays} details={<form className="space-y-3" onSubmit={e => { e.preventDefault(); void saveProfile(); }}>
               
               <label className="block text-sm">Name<input className="block w-full border rounded p-2" required maxLength={120} value={profileName} onChange={e => setProfileName(e.target.value)} /></label>
               <label className="block text-sm">Email<input className="block w-full border rounded p-2 bg-stone-100" readOnly value={activeUser.email} /></label>
