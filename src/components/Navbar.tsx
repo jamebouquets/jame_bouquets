@@ -105,7 +105,7 @@ export default function Navbar({
       <div className="flex items-center justify-between px-3 py-2">
         <button type="button" onClick={()=>{setAppSearchFocused(false);(onNavigateHome||onNavigateToShop)();}} aria-label="Jame Bouquets home"><Logo size="sm" showSubtitle={false} logoUrl={storeSettings.logoUrl} fallbackLogoUrl="/favicon.png" brandName={storeSettings.storeName||'Jame Bouquets'}/></button>
         <div className="flex items-center gap-1">{activeUser&&<><button type="button" aria-label="Account options" onClick={()=>setUserDropdownOpen(v=>!v)} className="grid h-8 w-8 shrink-0 place-items-center rounded-full overflow-hidden bg-stone-100 text-stone-800 text-xs">{avatar}</button>{badgeLink}</>}{onOpenWishlist&&<button type="button" aria-label={'Open wishlist, '+wishlistCount+' saved items'} onClick={onOpenWishlist} className="relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-rose-700"><Heart size={20}/>{wishlistCount>0&&<span className="absolute right-0 top-0 rounded-full bg-rose-700 px-1 text-[10px] text-white">{wishlistCount}</span>}</button>}
-        <button type="button" id="cart-btn" onClick={()=>{setAppSearchFocused(false);onOpenCart();}} aria-label={`Shopping cart, ${cartCount} items`} className="relative flex h-10 w-10 items-center justify-center rounded-full bg-stone-100">
+        <button type="button" data-flow-box="navbar.cart" id="cart-btn" onClick={()=>{setAppSearchFocused(false);onOpenCart();}} aria-label={`Shopping cart, ${cartCount} items`} className="relative flex h-10 w-10 items-center justify-center rounded-full bg-stone-100">
           {useCustomCartIcon?<img src={cartIconUrl} alt="" className="h-6 w-6 object-contain" onError={()=>setFailedCartIcon(cartIconUrl)}/>:<ShoppingBag size={20}/>}
           {cartCount>0&&<span className="absolute -right-1 -top-1 rounded-full bg-rose-700 px-1.5 py-0.5 text-[10px] font-bold text-white">{cartCount}</span>}
         </button></div>
@@ -181,16 +181,16 @@ export default function Navbar({
         </div>
       )}
       <div className="relative max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
-        <div className="jb-nav-inner flex min-h-[68px] items-center justify-between gap-2 sm:min-h-20">
+        <div data-flow-box="navbar.inner" className="jb-nav-inner flex min-h-[68px] items-center justify-between gap-2 sm:min-h-20">
           {/* Brand Logo */}
-          <div onClick={onNavigateHome||onNavigateToShop} className="jb-nav-brand min-w-0 shrink cursor-pointer">
+          <div onClick={onNavigateHome||onNavigateToShop} data-flow-box="navbar.brand" data-studio-action="home" className="jb-nav-brand min-w-0 shrink cursor-pointer">
             <Logo editableBrand size="md" logoUrl={storeSettings.logoUrl} fallbackLogoUrl="/favicon.png" brandName={storeSettings.storeName || "Jame Bouquets"} />
           </div>
 
           {/* Desktop Navigation Links */}
-          <nav className="hidden lg:flex min-w-0 flex-wrap items-center justify-center gap-x-5 gap-y-0 text-sm font-medium text-stone-600">
+          <nav data-flow-box="navbar.links" className="hidden lg:flex min-w-0 flex-wrap items-center justify-center gap-x-5 gap-y-0 text-sm font-medium text-stone-600">
             <button
-              id="nav-shop-btn"
+              data-flow-box="navbar.shop" id="nav-shop-btn"
               onClick={()=>follow('navButton.0',onNavigateToShop)}
               className="hover:text-rose-600 transition-colors py-2"
             >
@@ -203,7 +203,7 @@ export default function Navbar({
               <CustomerCopy id="navButton.1" fallback={navigationLabels?.custom || 'Custom Orders'}/>
             </button>
             <button
-              id="nav-track-btn"
+              data-flow-box="navbar.track" id="nav-track-btn"
               onClick={onOpenTracking}
               className="hover:text-rose-600 transition-colors py-2 flex items-center gap-1.5"
             >
@@ -211,7 +211,7 @@ export default function Navbar({
               <span><CustomerCopy id="navButton.2" fallback={navigationLabels?.track || 'Track Order'}/></span>
             </button>
             <button
-              id="nav-story-btn"
+              data-flow-box="navbar.story" id="nav-story-btn"
               onClick={()=>follow('navButton.3',onNavigateToStory)}
               className="hover:text-rose-600 transition-colors py-2"
             >
@@ -222,7 +222,7 @@ export default function Navbar({
 
           {/* Right Action Icons */}
           <div className="jb-nav-actions flex shrink-0 items-center gap-1 sm:gap-4">
-            <button ref={searchToggle} id="search-toggle-btn" type="button" onClick={()=>{if(showSearchBar)closeSearch(true);else{setShowSearchBar(true);setMobileMenuOpen(false);setUserDropdownOpen(false);}}} aria-label="Search products" aria-expanded={showSearchBar} aria-controls="jb-search-panel" className="p-2 text-stone-600 hover:text-rose-600 hover:bg-stone-100 rounded-lg transition-colors"><Search className="w-5 h-5"/></button>
+            <button ref={searchToggle} data-flow-box="navbar.search" id="search-toggle-btn" type="button" onClick={()=>{if(showSearchBar)closeSearch(true);else{setShowSearchBar(true);setMobileMenuOpen(false);setUserDropdownOpen(false);}}} aria-label="Search products" aria-expanded={showSearchBar} aria-controls="jb-search-panel" className="p-2 text-stone-600 hover:text-rose-600 hover:bg-stone-100 rounded-lg transition-colors"><Search className="w-5 h-5"/></button>
             {onOpenWishlist&&<button type="button" aria-label={'Open wishlist, '+wishlistCount+' saved items'} onClick={onOpenWishlist} className="relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-rose-700"><Heart size={20}/>{wishlistCount>0&&<span className="absolute right-0 top-0 rounded-full bg-rose-700 px-1 text-[10px] text-white">{wishlistCount}</span>}</button>}
             {/* Cart Button with Count Badge */}
             <button
@@ -290,7 +290,7 @@ export default function Navbar({
               </div>
             ) : (
               <button
-                id="sign-in-btn"
+                data-flow-box="navbar.sign-in" id="sign-in-btn"
                 onClick={onOpenAuth}
                 className="hidden sm:flex items-center gap-1.5 text-xs font-medium text-stone-700 hover:text-stone-900 px-3 py-2 rounded-lg border border-stone-200 hover:border-stone-300 transition-colors"
               >
