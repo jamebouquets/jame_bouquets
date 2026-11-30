@@ -1,3 +1,4 @@
+import {VIP_RANKS,DEFAULT_VIP_BADGES,resolveVipBadge,type VipBadgeVersion,type VipBadgeRule} from './shared/vipBadges';
 import {customerRewards} from './server/rewards';
 import {hasProductSizes as rewardHasSizes,productSizeFor as rewardSizeFor,PRODUCT_SIZE_LABELS as rewardSizeLabels} from './shared/productSizes';
 import {otpEmail,orderEmail} from './server/emailTemplates';
@@ -932,6 +933,31 @@ async function startServer() {
   });
   app.get('/api/customers/rewards',requireClientHeader,async(req,res)=>{
     try{const auth=await getCustomerAuth(req);if(!auth?.email)return res.sendStatus(401);const db=await getMongoDb();if(!db)return res.sendStatus(503);const account=await db.collection('customers').findOne({email:auth.email});if(!account)return res.sendStatus(404);res.set('Cache-Control','no-store');return res.json(await customerRewards(db,account));}catch{return res.status(503).json({error:'Rewards unavailable.'});}
+  });
+  app.get('/api/customers/vip-badge',requireClientHeader,async(req,res)=>{
+    try{const auth=await getCustomerAuth(req);if(auth?.role!=='customer'||!auth.email)return res.sendStatus(401);const db=await getMongoDb();if(!db)return res.sendStatus(503);const account=await db.collection('customers').findOne({email:auth.email});if(!account)return res.sendStatus(404);
+      const config=await db.collection('vip_badges').findOne({key:'active'});
+      const orders=await db.collection('orders').find(account.customerId?{customerId:account.customerId}:{customerEmail:account.email,authenticatedCustomer:true,customerId:{$exists:false}}).toArray();
+      res.set('Cache-Control','no-store');return res.json(resolveVipBadge((config?.versions||[]) as VipBadgeVersion[],orders));
+    }catch{return res.sendStatus(503);}
+  });
+  app.get('/api/admin/vip-badges',requireOwner,async(_req,res)=>{
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const config=await db.collection('vip_badges').findOne({key:'active'});const versions=(config?.versions||[]) as VipBadgeVersion[];return res.json({rules:versions.at(-1)?.rules||DEFAULT_VIP_BADGES});}catch{return res.sendStatus(503);}
+  });
+  app.post('/api/admin/vip-badges',requireOwner,requireClientHeader,async(req,res)=>{
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const input=req.body?.rules;
+      if(!Array.isArray(input)||input.length!==VIP_RANKS.length)return res.status(400).json({error:'Configure all eight badge ranks.'});
+      const rules:VipBadgeRule[]=[];let last=0;
+      for(const rank of VIP_RANKS){const row=input.find((r:any)=>r?.rank===rank);if(!row)return res.status(400).json({error:'Missing badge rank.'});
+        const orders=Number(row.orders),active=rank==='None'||row.active===true,iconUrl=String(row.iconUrl||'');
+        if(!Number.isInteger(orders)||orders<0||orders>10000||(rank==='None'?orders!==0:orders<1)||iconUrl.length>2048||(iconUrl&&!/^https:\/\/res\.cloudinary\.com\//.test(iconUrl)))return res.status(400).json({error:'Invalid order count or icon URL.'});
+        if(rank!=='None'&&active){if(orders<=last)return res.status(400).json({error:'Active badge order counts must increase with rank.'});last=orders;}
+        rules.push({rank,orders,active,iconUrl});
+      }
+      const version={publishedAt:new Date().toISOString(),rules};
+      await db.collection('vip_badges').updateOne({_id:'active' as any},{$push:{versions:version},$setOnInsert:{key:'active'}} as any,{upsert:true});
+      return res.json({rules});
+    }catch{return res.status(503).json({error:'Could not save VIP badges.'});}
   });
   app.get('/api/admin/rewards',requireOwner,async(_req,res)=>{
     try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const doc=await db.collection('reward_program').findOne({key:'active'});return res.json({versions:doc?.versions||[]});}catch{return res.sendStatus(503);}
@@ -2230,7 +2256,7 @@ async function startServer() {
     app.use(express.static(distPath));
     app.get('/all-products', (_req, res) => res.sendFile(path.join(distPath, 'catalogue.html')));
     app.get('/returnpolicy', (_req, res) => res.sendFile(path.join(distPath, 'return-policy.html')));
-    app.get(['/admin/editor', '/owner-login'], (_req, res) => res.sendFile(path.join(distPath, 'app-shell.html')));
+    app.get(['/admin/editor', '/owner-login', '/vipmembersfaq'], (_req, res) => res.sendFile(path.join(distPath, 'app-shell.html')));
     app.get('/products/:productId', async (req, res) => {
       try {
         const db = await getMongoDb();
