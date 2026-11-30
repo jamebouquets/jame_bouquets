@@ -33,11 +33,11 @@ export default function Hero({
   const seasonal = theme !== 'default';
   const showOffer = seasonal && offer?.enabled && Boolean(offer.code);
   return (
-    <section className={`jb-hero-surface relative isolate overflow-hidden border-b border-stone-200 ${seasonal ? 'jb-hero-seasonal' : ''} ${photoUrl ? 'jb-hero-with-image' : ''}`}>
+    <section data-flow-box="hero.surface" className={`jb-hero-surface relative isolate overflow-hidden border-b border-stone-200 ${seasonal ? 'jb-hero-seasonal' : ''} ${photoUrl ? 'jb-hero-with-image' : ''}`}>
       <SeasonalEffects settings={effects} theme={theme} photoUrl={photoUrl} mobilePhotoUrl={mobilePhotoUrl} imagePosition={imagePosition} imageCrop={imageCrop} previewDevice={previewDevice}/>
-      <div className={`jb-hero-layout relative z-10 mx-auto grid max-w-7xl items-center gap-12 px-5 py-14 sm:px-8 lg:gap-16 lg:px-12 lg:py-24
+      <div data-flow-box="hero.layout" className={`jb-hero-layout relative z-10 mx-auto grid max-w-7xl items-center gap-12 px-5 py-14 sm:px-8 lg:gap-16 lg:px-12 lg:py-24
         ${seasonal ? 'jb-hero-seasonal-layout lg:grid-cols-1' : 'lg:min-h-[620px] lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]'}`}>
-        <div className={`jb-hero-copy min-w-0 ${seasonal ? 'jb-hero-seasonal-copy' : ''}`}>
+        <div data-flow-box="hero.copy" className={`jb-hero-copy min-w-0 ${seasonal ? 'jb-hero-seasonal-copy' : ''}`}>
           <p className="mb-5 text-[10px] uppercase tracking-[0.26em] text-stone-600 sm:mb-7">
             <RichText value={content.eyebrow} presentation={textPresentations?.['hero.eyebrow']} editorSlot="hero.eyebrow"/>
           </p>
@@ -51,7 +51,7 @@ export default function Hero({
           <p className="site-body-copy mt-5 max-w-sm leading-relaxed text-stone-700 sm:mt-7">
             <RichText value={content.description} presentation={textPresentations?.['hero.description']} editorSlot="hero.description"/>
           </p>
-          <button type="button" onClick={onExploreClick}
+          <button data-flow-box="hero.cta" data-studio-action="catalog" type="button" onClick={onExploreClick}
             className="site-outline-button mt-7 inline-flex min-h-11 items-center gap-3 border-b pb-2 text-xs font-semibold uppercase tracking-[0.13em] transition-all hover:gap-5 sm:mt-9">
             <RichText value={content.button} presentation={textPresentations?.['hero.button']} editorSlot="hero.button" inline/> <ArrowRight className="h-4 w-4"/>
           </button>
@@ -75,8 +75,8 @@ export default function Hero({
         </div>
 
         {!seasonal && (featuredProduct?.imageUrl ? (
-          <button type="button" onClick={() => onFeaturedClick(featuredProduct)}
-            className="jb-featured-panel group relative block w-full max-w-md justify-self-center text-left lg:justify-self-end"
+          <button data-preview-product={featuredProduct.id} type="button" onClick={() => onFeaturedClick(featuredProduct)}
+            data-flow-box="hero.featured" className="jb-featured-panel group relative block w-full max-w-md justify-self-center text-left lg:justify-self-end"
             aria-label={`View featured product: ${featuredProduct.title}`}>
             <div className="jb-featured-photo relative aspect-[4/5] overflow-hidden bg-[#E9E0D9] shadow-[0_18px_56px_rgba(64,45,41,0.10)]">
               <OptimizedProductImage src={featuredProduct.imageUrl} widthHint={960} widths={[480,800,960]} sizes="(max-width: 767px) 90vw, 448px" fetchPriority="high" decoding="async" alt={featuredProduct.title}
