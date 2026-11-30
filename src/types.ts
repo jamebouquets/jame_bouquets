@@ -95,7 +95,7 @@ export interface Order {
 }
 
 export interface UserAccount {
-  firstName?:string;lastName?:string;alternativePhone?:string;birthDate?:string;accountDeletion?:{requestedAt:string;dueAt:string};rewardRestriction?:{reason:string};
+  firstName?:string;lastName?:string;alternativePhone?:string;birthDate?:string;accountDeletion?:{requestedAt:string;dueAt:string};rewardRestriction?:{reason:string;restrictedAt?:string};
   avatarUrl?:string;
   bannedUntil?:string;customerId?:string;
   addresses?: string[];
