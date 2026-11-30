@@ -1,3 +1,4 @@
+import {sanitizeProfileDesign,type ProfileDesign} from './profileDesign';
 export type SectionId = 'hero' | 'collections' | 'shop' | 'reviews' | 'custom' | 'story';
 export type FontId = 'playfair' | 'cormorant' | 'lora' | 'plus-jakarta' | 'dm-sans' | 'inter';
 export type CategoryCountMode = 'auto' | 'custom';
@@ -653,6 +654,7 @@ export interface SiteContent {
   storeDesign: StoreDesign;
   promotion: PromotionConfig;
   rewardPopup?: PromotionConfig;
+  profileDesign?: Record<string,ProfileDesign>;
   customerText: Record<string, string>;
   customerTextStyles: Record<string, TextPresentation>;
 
@@ -804,6 +806,7 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
   storeDesign: DEFAULT_STORE_DESIGN,
   promotion: DEFAULT_PROMOTION,
   rewardPopup: DEFAULT_REWARD_POPUP,
+  profileDesign: {},
   customerText: {},
   customerTextStyles: {},
   policyCopy: { delivery: '', returns: '', privacy: '', terms: '' },
@@ -1177,6 +1180,7 @@ export function sanitizeSiteContent(value: unknown, includeLibrary = true): Site
       background:hex(rp.background,DEFAULT_REWARD_POPUP.background),textColor:hex(rp.textColor,DEFAULT_REWARD_POPUP.textColor),
       start:date(rp.start),end:date(rp.end),location:'home',delaySeconds:Math.round(numberRange(rp.delaySeconds,5,2,60)),
     },
+    profileDesign: Object.fromEntries(Object.entries(raw.profileDesign&&typeof raw.profileDesign==='object'?raw.profileDesign:{}).filter(([id])=>ALL_THEME_IDS.includes(id as ThemeId)||/^theme-[a-zA-Z0-9-]{5,60}$/.test(id)).slice(0,20).map(([id,value])=>[id,sanitizeProfileDesign(value,ALL_THEME_IDS.includes(id as ThemeId)?id as ThemeId:theme)])),
     customerTextStyles: Object.fromEntries(Object.entries(raw.customerTextStyles && typeof raw.customerTextStyles === 'object' ? raw.customerTextStyles : {}).filter(([key,value]) => CUSTOMER_TEXT_FIELDS.some(field => field.id === key) && value && typeof value === 'object').map(([key,value]) => [key, {font: FONT_LABELS[(value as any).font as FontId] ? (value as any).font : 'inherit', size: numberRange((value as any).size,0,0,MAX_EDITOR_FONT_SIZE),responsiveSizes:sanitizeResponsiveSizes((value as any).responsiveSizes), align: ['left','center','right'].includes((value as any).align) ? (value as any).align : 'left',bold:(value as any).bold===true,italic:(value as any).italic===true,underline:(value as any).underline===true,strike:(value as any).strike===true,color:(value as any).color ? hex((value as any).color,'#292524') : '',lineHeight:numberRange((value as any).lineHeight,0,0,3),letterSpacing:numberRange((value as any).letterSpacing,0,-3,12),transform:['none','uppercase','lowercase','capitalize'].includes((value as any).transform) ? (value as any).transform : 'none'}])),
     customerText: Object.fromEntries(Object.entries(raw.customerText && typeof raw.customerText === 'object' ? raw.customerText : {}).filter(([key,value]) => CUSTOMER_TEXT_FIELDS.some(field => field.id === key) && typeof value === 'string').map(([key,value]) => [key, key==='navButton.0'&&value==='Shop Products'?'All Products':String(value).slice(0, 500)])),
     policyCopy: Object.fromEntries((['delivery','returns','privacy','terms'] as const).map(key => [key, typeof raw.policyCopy?.[key] === 'string' ? raw.policyCopy[key].slice(0, 6000) : ''])) as SiteContent['policyCopy'],
