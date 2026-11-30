@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/vipmembersfaq",
+      "destination": "/app-shell.html"
+    },
+    {
       "source": "/profile",
       "destination": "/app-shell.html"
     },
