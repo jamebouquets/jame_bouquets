@@ -53,7 +53,7 @@ export default function Footer({
     ? { description: valentines.footerDescription, orderNote: valentines.footerOrderNote }
     : content;
   return (
-    <footer className={`jb-footer-surface text-stone-300 border-t border-stone-800 pb-12 ${sceneEnabled ? 'jb-footer-with-scene' : 'pt-16'} ${valentineMode ? 'jb-valentine-footer' : ''}`}>
+    <footer data-flow-box="footer.surface" className={`jb-footer-surface text-stone-300 border-t border-stone-800 pb-12 ${sceneEnabled ? 'jb-footer-with-scene' : 'pt-16'} ${valentineMode ? 'jb-valentine-footer' : ''}`}>
       {sceneEnabled && (footerMode === 'image' ? Boolean(themeExtras?.footerImageUrl) : Boolean(sceneUrl)) && (
         <div className={`jb-festival-scene relative isolate overflow-hidden jb-footer-scene-${theme}`}
           aria-hidden="true">
