@@ -680,6 +680,7 @@ export async function mongoCreateOrder(
       // Serialize gift eligibility and redemption against simultaneous checkouts.
       if(account&&order.authenticatedCustomer===true&&account.isVerified&&order.orderType!=='Custom'){
         await database.collection('customers').updateOne({_id:account._id},{$inc:{rewardRevision:1}},{session});
+        await database.collection('reward_restriction_settings').updateOne({key:'active'},{$inc:{checkoutRevision:1},$setOnInsert:{enabled:true}},{upsert:true,session});
         const rewards=await customerRewards(database,account,session);
         const tier=rewards.tiers.find(t=>t.unlocked&&!t.redeemed);
         if(tier){
@@ -690,7 +691,7 @@ export async function mongoCreateOrder(
             if(Number(gift.stockLeft)>=(previous?.quantity||0)+1){
               stockReservations.set(tier.productId,{quantity:(previous?.quantity||0)+1,updatedAt:gift.updatedAt});
               order.items=[...order.items,{bouquet:{...gift,...(variant?{...variant.parcel,flowerCount:variant.flowerCount,imageUrl:variant.images?.[0]||gift.imageUrl}:{}),price:0},quantity:1,rewardGift:true,...(variant?{selectedSize:variant.size}:{})}];
-              order.rewardGift={versionId:rewards.versionId,tierId:tier.id,productId:tier.productId,title:tier.title,...(tier.size?{size:tier.size}:{})};
+              order.rewardGift={versionId:tier.versionId||rewards.versionId,tierId:tier.id,productId:tier.productId,title:tier.title,...(tier.size?{size:tier.size}:{})};
             }
           }
         }
@@ -718,6 +719,7 @@ export async function mongoCreateOrder(
       if(expectedCoupon){
         const current=await database.collection('coupons').findOne({id:expectedCoupon.id,code:expectedCoupon.code,updatedAt:expectedCoupon.updatedAt,active:{$ne:false}},{session});
         if(!current||Boolean(current.singleUse)!==Boolean(expectedCoupon.singleUse))throw new Error('UNIQUE_COUPON_UNAVAILABLE');
+        if(current.rewardTierId||current.rewardCustomerId||current.vipReward===true){const access=await database.collection('reward_restriction_settings').findOne({key:'active'},{session});if(access?.enabled===false)throw new Error('UNIQUE_COUPON_UNAVAILABLE');}
         if((current.rewardTierId||current.rewardCustomerId||current.vipReward===true)&&(!account||account.accountDeletion||account.rewardRestriction||current.rewardCustomerId!==account.customerId))throw new Error('UNIQUE_COUPON_UNAVAILABLE');
         // Write the coupon document even for regular codes so concurrent edits and orders serialize.
         const guard=await database.collection('coupons').updateOne({_id:current._id,updatedAt:expectedCoupon.updatedAt},{$inc:{orderRevision:1}},{session});
