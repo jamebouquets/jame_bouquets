@@ -143,9 +143,9 @@ export default function Footer({
                   <CustomerCopy id="footer.track" fallback="Track Your Order"/>
                 </button>
               </li>
-              <li><a href="/collections" className="hover:text-rose-400 transition-colors">Shop by collection</a></li>
-              <li><a href="/about" className="hover:text-rose-400 transition-colors">About Jame Bouquets</a></li>
-              <li><a href="/blog" className="hover:text-rose-400 transition-colors">Blog</a></li>
+              <li><a href="/collections" className="hover:text-rose-400 transition-colors"><CustomerCopy id="footer.collectionsLink" fallback="Shop by collection"/></a></li>
+              <li><a href="/about" className="hover:text-rose-400 transition-colors"><CustomerCopy id="footer.aboutLink" fallback="About Jame Bouquets"/></a></li>
+              <li><a href="/blog" className="hover:text-rose-400 transition-colors"><CustomerCopy id="footer.blogLink" fallback="Blog"/></a></li>
               <li>
                 <span className="text-stone-400"><CustomerCopy id={"footer.0"} fallback={"Berhampore deliveries · by confirmation"}/></span>
               </li>
