@@ -14,7 +14,7 @@ import RichTextEditor from '../components/RichTextEditor';
 import VisualCropDialog,{type CropTask} from '../components/VisualCropDialog';
 import {DesignControls,PromotionControls} from '../components/StoreDesignControls';
 
-type Page='home'|'catalog'|'product'|'cart'|'checkout'|'auth'|'tracking'|'policy';
+type Page='home'|'catalog'|'product'|'cart'|'checkout'|'auth'|'tracking'|'policy'|'profile';
 type Inspector='text'|'layout'|'media'|'theme'|'banner'|'collections'|'cards'|'details'|'loading'|'popup'|'rewardPopup'|'profileDesign'|'seo'|'history'|'block'|'navbar'|'footer';
 const pageOptions: {id:Page;label:string;groups:string[]}[]=[
   {id:'home',label:'Homepage',groups:['custom','reviewSection','nav','navButton','footer','story','shop']},
@@ -25,6 +25,7 @@ const pageOptions: {id:Page;label:string;groups:string[]}[]=[
   {id:'auth',label:'Sign in / register',groups:['auth','authExtra']},
   {id:'tracking',label:'Order tracking',groups:['tracking','trackingExtra']},
   {id:'policy',label:'Customer policies',groups:['policies']},
+  {id:'profile',label:'Customer profile',groups:['profile']},
 ];
 const sectionLabels:Record<string,string>={hero:'Hero',collections:'Category collections',shop:'Shop / products',reviews:'Customer reviews',custom:'Custom order',story:'Our craft / About'};
 const defaultPresentation:TextPresentation={font:'inherit',size:0,align:'left',bold:false,italic:false,color:'',lineHeight:0,letterSpacing:0,transform:'none'};
