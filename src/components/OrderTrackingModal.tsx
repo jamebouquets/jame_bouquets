@@ -81,7 +81,7 @@ export default function OrderTrackingModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-200">
-      <div className="jb-customer-panel relative w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-stone-200 overflow-hidden my-8">
+      <div data-flow-box="tracking.panel" className="jb-customer-panel relative w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-stone-200 overflow-hidden my-8">
         
         {/* Header */}
         <div className="p-6 bg-gradient-to-r from-rose-50 via-white to-amber-50 border-b border-stone-200 flex items-center justify-between">
@@ -99,7 +99,7 @@ export default function OrderTrackingModal({
             </div>
           </div>
           <button
-            onClick={onClose}
+            data-studio-action="close-tracking" onClick={onClose}
             className="p-2 text-stone-400 hover:text-stone-700 rounded-full hover:bg-stone-100 transition-colors"
           >
             <X className="w-5 h-5" />
@@ -108,7 +108,7 @@ export default function OrderTrackingModal({
 
         {/* Search Bar */}
         <div className="p-6 border-b border-stone-100 bg-stone-50/50">
-          <form onSubmit={handleSearch} className="flex gap-2">
+          <form data-flow-box="tracking.form" onSubmit={handleSearch} className="flex gap-2">
             <div className="relative flex-1">
               <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-3" />
               <input
