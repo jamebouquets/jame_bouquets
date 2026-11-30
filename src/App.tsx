@@ -774,7 +774,7 @@ export default function App() {
         return;
       }
       if(!target)return;
-      const selected=selection.select(target);
+      const selected=selection.select(target,event instanceof MouseEvent&&event.shiftKey);
       const slot=target.closest('[data-editor-slot]')?.getAttribute('data-editor-slot');
       const customer=target.closest('[data-studio-copy]')?.getAttribute('data-studio-copy');
       const section=target.closest('[data-studio-section]')?.getAttribute('data-studio-section')|| (target.closest('.jb-product-card')?'cards':target.closest('footer')?'footer':target.closest('header')?'navbar':target.closest('#product-page')?'product':'');
