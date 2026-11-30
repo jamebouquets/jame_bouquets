@@ -4,7 +4,7 @@ import {FONT_LABELS,MAX_EDITOR_FONT_SIZE,responsiveFontSize,type CanvasDevice,ty
 import type {InlineStyle} from '../services/inlineStyles';
 import {readTextRuns,plainText,writeTextRuns,styleTextRange,selectedRuns,editPlainText,type TextRange,type TextRun} from './selectionText';
 type Rect={x:number;y:number;w:number;h:number};
-export interface CanvasSelection {kind:'slot'|'customer'|'banner'|'object';key:string;block:string;rect:Rect;text:string;fontSize:number;color:string;movable:boolean;textRange?:TextRange}
+export interface CanvasSelection {kind:'slot'|'customer'|'banner'|'object'|'flow';flowKey?:string;key:string;block:string;rect:Rect;text:string;fontSize:number;color:string;movable:boolean;textRange?:TextRange}
 const control='h-8 rounded border border-slate-200 bg-white px-2 text-xs text-slate-800 hover:bg-violet-50 disabled:opacity-50';
 export default function FloatingTextTools({selection,value,presentation,onText,onStyle,onClose,frameRect,scale,disabled,onResetMove,device,onCopy,onPaste,link,onLink}:{key?:string;selection:CanvasSelection;value:string;presentation:TextPresentation;onText:(v:string)=>void;onStyle:(p:Partial<TextPresentation>)=>void;onClose:()=>void;frameRect:DOMRect;scale:number;disabled:boolean;onResetMove?:()=>void;device:CanvasDevice;onCopy?:()=>void;onPaste?:()=>void;link?:string;onLink?:(v:string)=>void}){
   const area=useRef<HTMLTextAreaElement>(null);
