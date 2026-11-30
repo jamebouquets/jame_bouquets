@@ -154,7 +154,7 @@ export default function CartDrawer({
               disabled={unavailable}
                 className="w-full py-3.5 rounded-xl bg-stone-900 hover:bg-rose-700 text-white font-semibold text-sm transition-colors shadow-md disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
               >
-                <span>Proceed to checkout</span>
+                <span><CustomerCopy id="cart.checkoutLabel" fallback="Proceed to checkout"/></span>
                 <ArrowRight className="w-4 h-4" />
               </button>
 
