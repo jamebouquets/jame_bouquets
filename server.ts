@@ -981,6 +981,19 @@ async function startServer() {
       return res.json({version});
     }catch{return res.status(503).json({error:'Could not publish reward programme.'});}
   });
+  app.patch('/api/customers/personal-details',requireClientHeader,async(req,res)=>{
+    try{const auth=await getCustomerAuth(req);if(auth?.role!=='customer'||!auth.email)return res.sendStatus(401);
+      const {firstName,lastName,alternativePhone='',birthDate=''}=req.body||{};
+      const validName=(v:unknown)=>typeof v==='string'&&v.trim().length>0&&v.trim().length<=60&&!/[<>\x00-\x1f]/.test(v);
+      const dateValid=typeof birthDate==='string'&&(!birthDate||(/^\d{4}-\d{2}-\d{2}$/.test(birthDate)&&birthDate>='1900-01-01'&&birthDate<=indiaTodayPlusDays(0)&&Number.isFinite(Date.parse(birthDate))&&new Date(birthDate).toISOString().slice(0,10)===birthDate));
+      if(!validName(firstName)||!validName(lastName)||typeof alternativePhone!=='string'||(alternativePhone&&!/^\+?[0-9]{10,15}$/.test(alternativePhone.trim()))||!dateValid)return res.status(400).json({error:'Enter valid names, mobile number and birth date.'});
+      const user=await mongoUpdateCustomerProfile(auth.email,{name:firstName.trim()+' '+lastName.trim(),firstName:firstName.trim(),lastName:lastName.trim(),alternativePhone:alternativePhone.trim(),birthDate});
+      if(!user)return res.sendStatus(404);return res.json({user});
+    }catch{return res.status(503).json({error:'Could not save personal details.'});}
+  });
+  app.put('/api/customers/address-book',requireClientHeader,async(req,res)=>{
+    try{const auth=await getCustomerAuth(req);if(auth?.role!=='customer'||!auth.email)return res.sendStatus(401);const book=normalizeDeliveryAddressBook(req.body?.addresses);if(!book)return res.status(400).json({error:'Enter valid delivery details for each saved address.'});const user=await mongoUpdateCustomerProfile(auth.email,{savedDeliveryAddresses:book});if(!user)return res.sendStatus(404);return res.json({user});}catch{return res.status(503).json({error:'Could not save address book.'});}
+  });
   app.patch('/api/customers/profile', requireClientHeader, async (req, res) => {
     try {
       const auth = await getCustomerAuth(req);
