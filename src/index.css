@@ -1665,3 +1665,17 @@
 
 /* Slightly smaller cart-flight thumbnail on narrow screens. */
 @media(max-width: 700px){.jb-cart-flight{width:60px;height:60px;font-size:24px}}
+
+/* Account controls follow the festive winter navigation palette. */
+.site-shell[data-site-theme="winter"] #user-menu-btn.jb-account-pill {
+  background: #18384a !important;
+  color: #fff7ef !important;
+  border: 1px solid rgba(235,245,255,.42);
+}
+.site-shell[data-site-theme="winter"] #user-menu-btn.jb-account-pill:hover {background:#244b60 !important;}
+.site-shell[data-site-theme="winter"] #user-menu-btn .jb-account-avatar {
+  background:#dbeaf1 !important; color:#16384a !important;
+}
+.site-shell[data-site-theme="winter"] .jb-vip-badge {
+  background:#18384a; color:#fff7ef !important; border-color:#9bbbc8;
+}
