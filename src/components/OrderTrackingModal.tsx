@@ -91,10 +91,10 @@ export default function OrderTrackingModal({
             </div>
             <div>
               <h2 className="font-serif text-2xl font-bold text-stone-900">
-                Track Your Order
+                <CustomerCopy id="tracking.heading" fallback="Track Your Order"/>
               </h2>
               <p className="text-xs text-stone-500">
-                Order progress, courier updates and estimated delivery
+                <CustomerCopy id="tracking.description" fallback="Order progress, courier updates and estimated delivery"/>
               </p>
             </div>
           </div>
@@ -129,7 +129,7 @@ export default function OrderTrackingModal({
           </form>
 
           {!email && <p className="mt-3 text-xs text-stone-600">
-            <button type="button" onClick={onSignIn} className="font-semibold text-rose-800 underline">Sign in</button>
+            <button type="button" onClick={onSignIn} className="font-semibold text-rose-800 underline"><CustomerCopy id="tracking.signIn" fallback="Sign in"/></button>
             {' with the email used at checkout to track your order.'}
           </p>}
           {email && reference && !currentLookup && <p role="status" className="mt-3 text-xs text-stone-600">Checking order status…</p>}
