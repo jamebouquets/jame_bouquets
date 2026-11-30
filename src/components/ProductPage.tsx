@@ -129,7 +129,7 @@ export default function ProductPage({
   };
 
   return (
-    <main id="product-page" className="jb-product-enter flex-1 bg-[#FAF8F5] text-stone-900">
+    <main data-flow-box="product.page" id="product-page" className="jb-product-enter flex-1 bg-[#FAF8F5] text-stone-900">
       <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-8 lg:px-12">
         <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-xs text-stone-500">
           <a href="/" className="hover:text-stone-900"><CustomerCopy id={"product.0"} fallback={"Home"}/></a>
@@ -138,10 +138,10 @@ export default function ProductPage({
           <ChevronRight className="h-3.5 w-3.5"/>
           <span className="max-w-48 truncate text-stone-800 sm:max-w-none">{product.title}</span>
         </nav>
-        <div className="mt-8 grid items-start gap-8 pb-14 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:gap-12">
+        <div data-flow-box="product.detail-grid" className="mt-8 grid items-start gap-8 pb-14 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:gap-12">
           <div className="lg:sticky lg:top-24">
             <button type="button" style={{touchAction:"pan-y pinch-zoom"}} onTouchStart={e => { suppressClick.current=false; const t=e.touches[0]; touchStart.current=e.touches.length===1?{x:t.clientX,y:t.clientY}:null; }} onTouchMove={e=>{const start=touchStart.current;if(!start||photos.length<2||e.touches.length!==1)return;const t=e.touches[0],dx=t.clientX-start.x,dy=t.clientY-start.y;if(Math.abs(dx)>Math.abs(dy)*1.4)setDragX(Math.max(-65,Math.min(65,dx*.35)));}} onTouchCancel={()=>{touchStart.current=null;setDragX(0);}} onTouchEnd={e=>{const start=touchStart.current; touchStart.current=null;setDragX(0); if(!start||photos.length<2||!e.changedTouches.length)return; const t=e.changedTouches[0]; const dx=t.clientX-start.x; const dy=t.clientY-start.y; if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.4){suppressClick.current=true;setSwipeDirection(dx<0?1:-1);setPhotoIndex(i=>(i+(dx<0?1:photos.length-1))%photos.length);}}} onClick={() => { if(suppressClick.current){suppressClick.current=false;return;} setShowFullImage(v => !v); }}
-              className="jb-product-gallery relative flex w-full items-center justify-center overflow-hidden border border-stone-200 bg-[#EEEAE5]"
+              data-flow-box="product.gallery" className="jb-product-gallery relative flex w-full items-center justify-center overflow-hidden border border-stone-200 bg-[#EEEAE5]"
               aria-label={showFullImage ? 'Fit product photo' : 'Enlarge product photo'}>
               {photo ? <OptimizedProductImage key={photo} data-swipe={swipeDirection||undefined} style={{'--jb-drag-x':dragX+'px'} as import('react').CSSProperties} src={photo} widthHint={showFullImage ? 1600 : 960} widths={showFullImage ? [800,1200,1600] : [480,800,1200]} sizes={showFullImage ? '100vw' : '(max-width: 1023px) 94vw, 52vw'} fetchPriority="high" decoding="async" alt={productImageAlt(product, isBouquet ? chosen?.name : undefined, photoIndex)}
                 className={`jb-swipe-photo w-full object-contain transition-all duration-300 ${showFullImage ? 'max-h-[80vh]' : 'jb-product-photo aspect-[4/5] max-h-[650px]'}`}/>
