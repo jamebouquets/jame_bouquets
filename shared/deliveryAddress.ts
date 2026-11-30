@@ -7,7 +7,7 @@ export const DELIVERY_ADDRESS_FIELDS = [
   { key: 'deliveryAddress', label: 'Delivery address', max: 500, type: 'text' },
   { key: 'pincode', label: 'PIN code', max: 6, type: 'text' },
 ] as const;
-export type SavedDeliveryAddress = Record<typeof DELIVERY_ADDRESS_FIELDS[number]['key'], string>;
+export type SavedDeliveryAddress = Record<typeof DELIVERY_ADDRESS_FIELDS[number]['key'], string> & {label?:string};
 
 export function normalizeDeliveryAddress(value: unknown): SavedDeliveryAddress | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
@@ -20,6 +20,7 @@ export function normalizeDeliveryAddress(value: unknown): SavedDeliveryAddress |
     if (!cleaned || cleaned.length > max || /[<>\x00-\x1f]/.test(cleaned)) return null;
     output[key] = cleaned;
   }
+  if(typeof input.label==='string'&&input.label.trim().length<=40&&!/[<>\x00-\x1f]/.test(input.label)&&input.label.trim())output.label=input.label.trim();
   output.email = output.email.toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(output.email) || !/^\d{6}$/.test(output.pincode)) return null;
   return output;
