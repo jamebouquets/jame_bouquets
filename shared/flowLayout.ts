@@ -35,7 +35,7 @@ export function responsiveFlowBox(devices:Partial<Record<FlowDevice,FlowBox>>|un
 }
 export function flowDeclarations(b:FlowBox,key:string){
  const a:string[]=[];if(b.width!==undefined)a.push('box-sizing:border-box','width:'+b.width+'%!important','max-width:100%!important','min-width:0!important','flex-shrink:1','flex-basis:'+b.width+'%');
- if((b.width!==undefined||b.minHeight!==undefined||b.padding!==undefined||b.margin!==undefined)&&/^(slot|copy):/.test(key))a.push('display:inline-block','vertical-align:middle','overflow-wrap:anywhere');
+ if((b.width!==undefined||b.minHeight!==undefined||b.padding!==undefined||b.margin!==undefined)&&/^(slot|copy):/.test(key))a.push('display:inline-block!important','vertical-align:middle','overflow-wrap:anywhere');
  if(b.minHeight!==undefined)a.push('min-height:'+b.minHeight+'px!important');
  if(b.padding!==undefined)a.push('padding:'+b.padding+'px!important');
  if(b.margin!==undefined)a.push('margin:'+b.margin+'px!important','max-width:calc(100% - '+b.margin*2+'px)!important');
@@ -52,7 +52,18 @@ export function flowDeclarations(b:FlowBox,key:string){
 export function flowStyles(layouts:FlowLayouts|undefined,theme:string){
  const boxes=layouts?.[theme]||{};
  return (['desktop','tablet','phone'] as const).map(device=>{
- const rules=Object.entries(boxes).map(([key,devices])=>{const s=flowSelector(key);return s?'.site-shell '+s+'{'+flowDeclarations(responsiveFlowBox(devices,device),key)+'}':'';}).join('\n');
+ const rules=Object.entries(boxes).map(([key,devices])=>{
+ const s=flowSelector(key),b=responsiveFlowBox(devices,device);if(!s)return '';
+ const isCard=key==='box:product.card'||key==='box:collections.card';
+ const maxCols=device==='phone'?2:device==='tablet'?3:6;
+ if(b.span!==undefined)b.span=Math.min(b.span,maxCols);
+ if(isCard&&b.width!==undefined){
+  const cols=Math.max(1,Math.min(maxCols,Math.floor(100/b.width)));
+  const grid=key==='box:product.card'?'shop.grid':'collections.grid';
+  return '.site-shell [data-flow-box="'+grid+'"]{grid-template-columns:repeat('+cols+',minmax(0,1fr))!important}.site-shell '+s+'{'+flowDeclarations({...b,width:100,span:Math.min(b.span||1,cols)},key)+'}';
+ }
+ return '.site-shell '+s+'{'+flowDeclarations(b,key)+'}';
+ }).join('\n');
  return '@media '+(device==='desktop'?'(min-width:1024px)':device==='tablet'?'(min-width:600px) and (max-width:1023px)':'(max-width:599px)')+'{'+rules+'}';
  }).join('\n');
 }
