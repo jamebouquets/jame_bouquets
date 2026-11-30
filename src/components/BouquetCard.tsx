@@ -54,7 +54,7 @@ export default function BouquetCard({
     return () => { cancelled = true; };
   }, [bouquet.id, bouquet.parcelWeightGrams,bouquet.parcelLengthCm,bouquet.parcelWidthCm,bouquet.parcelHeightCm]);
   return (
-    <div onClick={event => { if ((event.target as HTMLElement).closest("button, a")) return; onSelect(bouquet); }} className="jb-product-card jb-motion-card group bg-white border border-stone-200/60 hover:border-stone-300 transition-all duration-300 flex flex-col overflow-hidden relative cursor-pointer no-underline">
+    <div data-flow-box="product.card" data-preview-product={bouquet.id} onClick={event => { if ((event.target as HTMLElement).closest("button, a")) return; onSelect(bouquet); }} className="jb-product-card jb-motion-card group bg-white border border-stone-200/60 hover:border-stone-300 transition-all duration-300 flex flex-col overflow-hidden relative cursor-pointer no-underline">
       {/* Labels sit above the image, never over the product photo. */}
       <div className="relative flex min-h-9 items-center justify-between gap-1 border-b border-stone-100 bg-white px-2 py-1 sm:px-3">
         {bouquet.featured && (
@@ -67,7 +67,7 @@ export default function BouquetCard({
       </div>
       {/* Image container */}
       <div
-        className="jb-card-image relative aspect-square sm:aspect-[4/5] overflow-hidden bg-stone-100 cursor-pointer"
+        data-flow-box="product.card.image" className="jb-card-image relative aspect-square sm:aspect-[4/5] overflow-hidden bg-stone-100 cursor-pointer"
       >
         <OptimizedProductImage
           src={bouquet.imageUrl} widthHint={640} widths={[320,480,640,960]} sizes="(max-width: 639px) 48vw, (max-width: 1023px) 45vw, 25vw" decoding="async"
@@ -99,7 +99,7 @@ export default function BouquetCard({
         </div>
       )}
       {/* Details container */}
-      <div className="p-2 sm:p-3 flex-1 flex flex-col justify-between gap-2">
+      <div data-flow-box="product.card.body" className="p-2 sm:p-3 flex-1 flex flex-col justify-between gap-2">
         <div>
           {/* Ribbon Color tags */}
           <div className="hidden">
@@ -133,7 +133,7 @@ export default function BouquetCard({
         </div>
 
         {/* Price & Action button */}
-        <div className="pt-1.5 border-t border-stone-100 flex flex-col gap-2">
+        <div data-flow-box="product.card.price-actions" className="pt-1.5 border-t border-stone-100 flex flex-col gap-2">
           <div>
             <div className="flex items-baseline gap-1.5">
               {originalPrice && originalPrice > startingPrice && (
