@@ -266,3 +266,30 @@ test('custom cart icon upload is saved, published and remains clickable',async({
  await page.getByRole('button',{name:'Close shopping cart'}).click();
  await expect(page.getByRole('dialog',{name:'Shopping cart'})).toHaveCount(0);
 });
+
+test('winter banner upload and crop keep the whole studio visible without opening DevTools',async({page})=>{
+  await page.setViewportSize({width:1648,height:900});
+  const {errors,state}=await openMockedStudio(page);
+  await page.getByRole('button',{name:'Theme Manager',exact:true}).click();
+  await page.getByRole('button',{name:'Winter / Christmas / New Year',exact:true}).click();
+  await page.getByRole('button',{name:'Website Editor',exact:true}).click();
+  await page.getByRole('button',{name:'Announcement banner',exact:true}).click();
+  await page.getByLabel('Enabled',{exact:true}).check();
+  await page.getByRole('heading',{name:'Banner photo',exact:true}).locator('..').locator('input[type=file]').setInputFiles({name:'winter.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aDmcAAAAASUVORK5CYII=','base64')});
+  await expect(page.getByRole('dialog',{name:'Crop Banner photo'})).toBeVisible();
+  await page.getByRole('button',{name:'Save crop to draft'}).click();
+  await expect(page.getByRole('dialog',{name:'Crop Banner photo'})).toHaveCount(0);
+  await expect(preview(page).locator('.jb-theme-banner img')).toBeVisible();
+  for(const width of [1648,830,1648]){
+    await page.setViewportSize({width,height:900});
+    await expect(page.getByRole('button',{name:'Publish',exact:true})).toBeInViewport();
+    await expect(page.locator('.jb-studio-workspace')).toBeInViewport();
+    await expect.poll(()=>page.evaluate(()=>window.scrollY)).toBe(0);
+  }
+  await page.getByRole('button',{name:'Refresh preview',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Publish',exact:true})).toBeEnabled();
+  await expect(preview(page).locator('.jb-theme-banner img')).toBeVisible();
+  await page.getByRole('button',{name:'Save',exact:true}).click();
+  await expect.poll(()=>state.draft.themeBanners.winter.imageUrl).toContain('c_crop');
+  expect(errors).toEqual([]);
+});
