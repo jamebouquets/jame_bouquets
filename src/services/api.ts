@@ -549,7 +549,7 @@ export async function apiCustomerOrderAction(id:string,action:'cancel'|'return',
 
 export async function apiAvatar(image?:string){return parseResponse<{url:string}>(await fetch(API_URL+'/api/customers/avatar',{method:'POST',credentials:'include',headers:jsonHeaders,body:JSON.stringify(image?{image}:{remove:true})}));}
 
-export async function apiGetRewards(){return parseResponse<{versionId:string;tiers:import('../../shared/rewards').RewardProgress[]}>(await fetch(API_URL+'/api/customers/rewards',{credentials:'include',headers:jsonHeaders}));}
+export async function apiGetRewards(){return parseResponse<{versionId:string;tiers:import('../../shared/rewards').RewardProgress[];restriction?:string}>(await fetch(API_URL+'/api/customers/rewards',{credentials:'include',headers:jsonHeaders}));}
 export async function apiGetRewardPrograms(){return parseResponse<{versions:import('../../shared/rewards').RewardVersion[]}>(await fetch(API_URL+'/api/admin/rewards',{credentials:'include',headers:jsonHeaders}));}
 export async function apiPublishRewards(tiers:{orders:number;minimum:number;productId:string;size?:string}[]){return parseResponse<{version:import('../../shared/rewards').RewardVersion}>(await fetch(API_URL+'/api/admin/rewards',{method:'POST',credentials:'include',headers:jsonHeaders,body:JSON.stringify({tiers})}));}
 
@@ -560,3 +560,9 @@ export async function apiSaveVipBadgeRules(rules:import('../../shared/vipBadges'
 export type PersonalDetailsInput={firstName:string;lastName:string;alternativePhone:string;birthDate:string};
 export async function apiSavePersonalDetails(details:PersonalDetailsInput){return (await parseResponse<{user:UserAccount}>(await fetch(API_URL+'/api/customers/personal-details',{method:'PATCH',credentials:'include',headers:jsonHeaders,body:JSON.stringify(details)}))).user;}
 export async function apiSaveAddressBook(addresses:SavedDeliveryAddress[]){return (await parseResponse<{user:UserAccount}>(await fetch(API_URL+'/api/customers/address-book',{method:'PUT',credentials:'include',headers:jsonHeaders,body:JSON.stringify({addresses})}))).user;}
+
+export async function apiDeletionOtp(action:'request'|'withdraw'){return parseResponse<{success:boolean}>(await fetch(API_URL+'/api/customers/deletion/otp',{method:'POST',credentials:'include',headers:jsonHeaders,body:JSON.stringify({action})}));}
+export async function apiConfirmDeletion(action:'request'|'withdraw',otp:string,confirmation:string){return (await parseResponse<{user:UserAccount}>(await fetch(API_URL+'/api/customers/deletion/confirm',{method:'POST',credentials:'include',headers:jsonHeaders,body:JSON.stringify({action,otp,confirmation})}))).user;}
+export interface RewardRestrictionAdminData {customers:Pick<UserAccount,'id'|'customerId'|'name'|'email'|'phone'|'accountDeletion'|'rewardRestriction'>[];registry:{previousCustomerId:string;requestedAt:string;completedAt:string;reason:string;active:boolean}[];waitingDays:number}
+export async function apiRewardRestrictions(q=''){return parseResponse<RewardRestrictionAdminData>(await fetch(API_URL+'/api/admin/reward-restrictions?q='+encodeURIComponent(q),{credentials:'include',headers:jsonHeaders,cache:'no-store'}));}
+export async function apiManageRewardRestrictions(payload:{action:'settings'|'restrict'|'restore'|'finalize';id?:string;reason?:string;waitingDays?:number}){return parseResponse<{success:boolean}>(await fetch(API_URL+'/api/admin/reward-restrictions',{method:'POST',credentials:'include',headers:jsonHeaders,body:JSON.stringify(payload)}));}
