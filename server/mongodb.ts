@@ -718,6 +718,7 @@ export async function mongoCreateOrder(
       if(expectedCoupon){
         const current=await database.collection('coupons').findOne({id:expectedCoupon.id,code:expectedCoupon.code,updatedAt:expectedCoupon.updatedAt,active:{$ne:false}},{session});
         if(!current||Boolean(current.singleUse)!==Boolean(expectedCoupon.singleUse))throw new Error('UNIQUE_COUPON_UNAVAILABLE');
+        if((current.rewardTierId||current.rewardCustomerId||current.vipReward===true)&&(!account||account.accountDeletion||account.rewardRestriction||current.rewardCustomerId!==account.customerId))throw new Error('UNIQUE_COUPON_UNAVAILABLE');
         // Write the coupon document even for regular codes so concurrent edits and orders serialize.
         const guard=await database.collection('coupons').updateOne({_id:current._id,updatedAt:expectedCoupon.updatedAt},{$inc:{orderRevision:1}},{session});
         if(guard.matchedCount!==1)throw new Error('UNIQUE_COUPON_UNAVAILABLE');
