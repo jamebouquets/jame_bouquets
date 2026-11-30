@@ -1,3 +1,4 @@
+import {AccountDeletionManager,RewardCustomerList} from './RewardRestrictions';
 import RewardManager from './RewardManager';
 import {apiDeleteOrder} from '../services/api';
 import SheetSyncButton from './SheetSyncButton';
@@ -85,7 +86,8 @@ export default function OwnerDashboard({
   onCloseDashboard,
   onOpenSiteEditor,
 }: OwnerDashboardProps) {
-  const [activeTab, setActiveTab] = useState<'orders' | 'catalog' | 'stock' | 'customers' | 'coupons' | 'rewards' | 'reviews' | 'blog' | 'about' | 'seoCollections' | 'settings'>('orders');
+  const [rewardCustomerFilter,setRewardCustomerFilter]=useState<'all'|'restricted'>('all');
+  const [activeTab, setActiveTab] = useState<'orders' | 'catalog' | 'stock' | 'customers' | 'coupons' | 'rewards' | 'rewardCustomers' | 'accountDeletion' | 'reviews' | 'blog' | 'about' | 'seoCollections' | 'settings'>('orders');
   const [statusFilter, setStatusFilter] = useState<'ALL' | OrderStatus>('ALL');
   const [orderSearch, setOrderSearch] = useState('');
   const [orderFrom, setOrderFrom] = useState('');
@@ -338,6 +340,7 @@ export default function OwnerDashboard({
             ['stock', 'Stock Manager', bouquets.filter(b => typeof b.stockLeft === 'number' && b.stockLeft < 3).length],
             ['coupons', 'Offers', coupons.length],
             ['rewards', 'Rewards', null],
+            ['accountDeletion','Account Deletion Management',null],
             ['reviews', 'Reviews', null],
             ['blog', 'Blog', null],
             ['about', 'About Us', null],
@@ -695,7 +698,9 @@ export default function OwnerDashboard({
           </div>
         )}
 
-        {activeTab === 'rewards' && <RewardManager products={bouquets}/>}
+        {activeTab === 'rewards' && <RewardManager products={bouquets} onOpenCustomers={filter=>{setRewardCustomerFilter(filter);setActiveTab('rewardCustomers')}}/>}
+        {activeTab==='rewardCustomers'&&<RewardCustomerList initialFilter={rewardCustomerFilter} onBack={()=>setActiveTab('rewards')}/>}
+        {activeTab==='accountDeletion'&&<AccountDeletionManager/>}
         {activeTab === 'reviews' && <ReviewModerationPanel/>}
         {activeTab === 'blog' && <BlogEditor/>}
         {activeTab === 'about' && <AboutEditor/>}
