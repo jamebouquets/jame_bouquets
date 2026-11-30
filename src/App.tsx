@@ -72,7 +72,7 @@ import StorePolicies, { type PolicyType } from './components/StorePolicies';
 import CollectionShowcase from './components/CollectionShowcase';
 import StudioErrorBoundary from './components/StudioErrorBoundary';
 import CustomPageBlock from './components/CustomPageBlock';
-import { DEFAULT_SITE_CONTENT, FONT_STACKS, safeEditorLink, sanitizeSiteContent } from '../shared/siteEditor';
+import { DEFAULT_SITE_CONTENT, FONT_STACKS, safeEditorLink, sanitizeSiteContent, promotionActive } from '../shared/siteEditor';
 import type { SiteContent } from '../shared/siteEditor';
 import { storeDesignStyle, PromotionPopup } from './components/StoreDesignControls';
 
@@ -939,7 +939,11 @@ export default function App() {
       ) : (
         /* CUSTOMER SHOP VIEW */
         <>
-          {!studioPreview && !cartDrawerOpen && !checkoutModalOpen && !authModalOpen && <PromotionPopup config={siteContent.promotion} product={Boolean(productId)}/>}
+          {!studioPreview && !cartDrawerOpen && !checkoutModalOpen && !authModalOpen && !trackingModalOpen && !wishlistOpen && !profileOpen && !allProducts && (Boolean(productId)||window.location.pathname==='/') && (
+            !productId && siteContent.rewardPopup && promotionActive(siteContent.rewardPopup,false)
+              ? <PromotionPopup key="reward" reward config={siteContent.rewardPopup} product={false}/>
+              : <PromotionPopup key="promotion" config={siteContent.promotion} product={Boolean(productId)}/>
+          )}
           {/* Header & Navigation */}
           <Navbar
             androidApp={androidApp&&!studioPreview}
