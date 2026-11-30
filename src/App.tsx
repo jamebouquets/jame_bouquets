@@ -1,3 +1,4 @@
+import {flowStyles} from '../shared/flowLayout';
 import {getProfileDesign} from '../shared/profileDesign';
 import ProfilePage from './components/ProfilePage';
 import {useWishlist} from './services/wishlist';
@@ -290,7 +291,7 @@ export default function App() {
   }, [productId, bouquets.length]);
 
   const navigateToProduct = (product: RibbonBouquet | string, size?: ProductSizeKey) => {
-    if(studioPreview)return;
+    if(studioPreview){window.parent.postMessage({type:'jb-studio-navigate',area:'product',productId:typeof product==='string'?product:product.id},location.origin);return;}
     const id = typeof product === 'string' ? product : product.id;
     if (!id) return;
     const path = '/products/' + encodeURIComponent(id) + (size ? '?size=' + size : '');
@@ -300,7 +301,7 @@ export default function App() {
     window.scrollTo(0, 0);
   };
   const navigateCatalogue=(category='ALL',preserveSearch=false)=>{
-    if(studioPreview)return;
+    if(studioPreview){window.parent.postMessage({type:'jb-studio-navigate',area:'catalog'},location.origin);return;}
     if(window.location.pathname!=='/all-products')window.history.pushState({},'','/all-products');
     setProfileOpen(false);setProductId(null);setAllProducts(true);setIsOwnerView(false);setSelectedCategory(category);
     if(!preserveSearch)setSearchQuery('');
@@ -308,7 +309,7 @@ export default function App() {
   };
   const navigateHome = (category?: string) => {navigateCatalogue(category||'ALL');};
   const goHome=()=>{
-    if(studioPreview)return;
+    if(studioPreview){window.parent.postMessage({type:'jb-studio-navigate',area:'home'},location.origin);return;}
     if(window.location.pathname!=='/')window.history.pushState({},'','/');
     setProfileOpen(false);setProductId(null);setAllProducts(false);setIsOwnerView(false);setSearchQuery('');
     window.scrollTo({top:0,behavior:'smooth'});
@@ -731,17 +732,40 @@ export default function App() {
       setPolicyOpen(area==='policy'?'delivery':null);setCustomMobileOpen(true);
       setCartItems(product&&(area==='cart'||area==='checkout')?[{bouquet:product,quantity:1}]:[]);
     };
+    let localPreviewClick:HTMLElement|null=null;
     const select=(event:Event)=>{
+      if(event.type==='click'&&localPreviewClick&&event.target===localPreviewClick)return;
       if(event.type==='keydown'){const keyEvent=event as KeyboardEvent;const k=keyEvent.key.toLowerCase();if((keyEvent.ctrlKey||keyEvent.metaKey)&&!keyEvent.altKey&&['c','v'].includes(k)){event.preventDefault();event.stopImmediatePropagation();window.parent.postMessage({type:'jb-studio-clipboard',action:k==='c'?'copy':'paste'},window.location.origin);return;}const action=historyShortcut(keyEvent);if(action){event.preventDefault();event.stopImmediatePropagation();window.parent.postMessage({type:'jb-studio-history',action},window.location.origin);return;}if(!['Enter',' ','Spacebar'].includes((event as KeyboardEvent).key))return;}
       const target=event.target instanceof Element?event.target:null;
-      if(event.type==='click'&&target?.closest('#mobile-menu-toggle'))return;
-      if(target?.closest('#cart-btn,[data-cart-close]')&&(event.type==='click'||event.type==='keydown')){
-        // Preview cart actions are read-only: route the action through the studio rather than changing real cart data.
-        event.preventDefault();event.stopImmediatePropagation();
-        window.parent.postMessage({type:'jb-studio-cart',action:target.closest('#cart-btn')?'open':'close'},window.location.origin);return;
-      }
+      if(!target)return;
+      if(target.closest('[data-studio-control]'))return;
       event.preventDefault();event.stopImmediatePropagation();
-      if(!target||target.closest('[data-studio-control]'))return;
+      if(event.type==='contextmenu'){
+        const action=target.closest<HTMLElement>('[data-studio-action],#sign-in-btn,#cart-btn,#nav-track-btn,#nav-shop-btn,#cart-checkout-btn,[data-cart-close],#mobile-menu-toggle,#search-toggle-btn');
+        const name=action?.dataset.studioAction||action?.id;
+        const areas:Record<string,string>={'sign-in-btn':'auth','cart-btn':'cart','nav-track-btn':'tracking','nav-shop-btn':'catalog','cart-checkout-btn':'checkout','home':'home','auth':'auth','tracking':'tracking','catalog':'catalog','close-auth':'home','close-checkout':'cart','close-tracking':'home','policy':'policy'};
+        const navigate=(area:string,productId?:string)=>window.parent.postMessage({type:'jb-studio-navigate',area,productId},location.origin);
+        if(action?.hasAttribute('data-cart-close')){window.parent.postMessage({type:'jb-studio-cart',action:'close'},location.origin);return;}
+        if(name&&areas[name]){navigate(areas[name]);return;}
+        if(action&&(name==='mobile-menu-toggle'||name==='search-toggle-btn'||name==='local')){
+          // Only explicitly allowlisted UI toggles may run; never replay arbitrary clicks.
+          localPreviewClick=action;try{action.click()}finally{localPreviewClick=null;}return;
+        }
+        const product=target.closest<HTMLElement>('[data-preview-product]');
+        if(product?.dataset.previewProduct){navigate('product',product.dataset.previewProduct);return;}
+        const link=target.closest<HTMLAnchorElement>('a[href]');
+        if(link){const url=new URL(link.href,location.origin);if(url.origin!==location.origin)return;
+          if(url.pathname.startsWith('/products/')){navigate('product',decodeURIComponent(url.pathname.slice(10)));return;}
+          if(url.pathname==='/all-products'||url.pathname==='/collections'){navigate('catalog');return;}
+          if(url.pathname==='/returnpolicy'){navigate('policy');return;}
+          if(url.pathname==='/'&&url.hash){document.getElementById(url.hash.slice(1))?.scrollIntoView({block:'start'});return;}
+          if(url.pathname==='/'){navigate('home');return;}
+        }
+        if(target.closest('#nav-story-btn'))document.getElementById('ribbon-story')?.scrollIntoView({block:'start'});
+        else if(target.closest('[data-editor-slot="hero.button"]'))document.getElementById('shop-section')?.scrollIntoView({block:'start'});
+        return;
+      }
+      if(!target)return;
       const selected=selection.select(target);
       const slot=target.closest('[data-editor-slot]')?.getAttribute('data-editor-slot');
       const customer=target.closest('[data-studio-copy]')?.getAttribute('data-studio-copy');
@@ -793,7 +817,7 @@ export default function App() {
     color: siteContent.appearance.text,
   } as CSSProperties;
 
-  const renderCatalogue=(featuredOnly:boolean)=>{const shown=featuredOnly?featuredProducts:catalogueProducts;return (<main key={featuredOnly?"shop":"catalog"} data-studio-section="shop" id="shop-section" className={`jb-shop-section relative isolate max-w-7xl mx-auto ${androidApp?"py-4 px-3 space-y-4":"py-16 px-4 sm:px-6 lg:px-8 space-y-10"}`}>
+  const renderCatalogue=(featuredOnly:boolean)=>{const shown=featuredOnly?featuredProducts:catalogueProducts;return (<main key={featuredOnly?"shop":"catalog"} data-studio-section="shop" data-flow-box="shop.section" id="shop-section" className={`jb-shop-section relative isolate max-w-7xl mx-auto ${androidApp?"py-4 px-3 space-y-4":"py-16 px-4 sm:px-6 lg:px-8 space-y-10"}`}>
             
             {/* Catalog Section Header */}
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
@@ -891,6 +915,7 @@ export default function App() {
   return (
     <div className={`${editorRoute?'jb-editor-shell':'site-shell'} flex flex-col selection:bg-rose-100 selection:text-rose-900 ${editorRoute ? 'min-h-0' : 'min-h-screen'} ${androidApp&&!isOwnerView?'pb-24':''}`} style={editorRoute?undefined:storefrontStyle} data-studio-preview={studioPreview?'true':undefined} data-store-design={!editorRoute && siteContent.storeDesign.enabled ? "on" : "off"} data-site-theme={siteContent.theme} data-hover-lift={siteContent.effects.hoverLift ? "on" : "off"} data-festive-decor={siteContent.effects.enabled && siteContent.effects.illustrationEnabled ? "on" : "off"} data-illustration-placement={siteContent.effects.illustrationPlacement} data-festive-motion={siteContent.effects.enabled && siteContent.effects.artworkMotion ? "on" : "off"}>
       
+      {!editorRoute&&<style>{flowStyles(siteContent.flowLayouts,siteContent.studioThemes.active||siteContent.theme)}</style>}
       <CanvasOffsetContext.Provider value={{theme:siteContent.studioThemes.active||siteContent.theme,offsets:siteContent.canvasOffsets,links:siteContent.textLinks}}><CustomerTextContext.Provider value={{text:siteContent.customerText || {},styles:siteContent.customerTextStyles || {},links:siteContent.textLinks}}>
       {/* Toast Notification */}
       {toastMessage && (
@@ -1030,8 +1055,8 @@ export default function App() {
           {/* Shared published homepage layout; the editor controls section order. */}
           {siteContent.sections.order.filter(id => siteContent.sections.visible[id] && (!androidApp || !['hero','collections','shop'].includes(id))).map(id => {
             if (id === 'hero') return (
-              <div key={id} data-studio-section="hero">
-                <div data-studio-section="banner"><ThemeBanner theme={siteContent.theme} config={siteContent.themeBanners[siteContent.theme]} editorPreview={studioPreview}/></div>
+              <div key={id} data-studio-section="hero" data-flow-box="hero.section">
+                <div data-studio-section="banner" data-flow-box="banner.wrapper"><ThemeBanner theme={siteContent.theme} config={siteContent.themeBanners[siteContent.theme]} editorPreview={studioPreview}/></div>
                 <Hero
                 content={siteContent.theme === 'valentines' ? siteContent.valentines.hero : siteContent.hero} headingScale={siteContent.appearance.headingScale} effects={siteContent.effects} theme={siteContent.theme}
                 photoUrl={siteContent.themeMedia[siteContent.theme]}
