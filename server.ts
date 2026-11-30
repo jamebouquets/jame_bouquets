@@ -966,19 +966,28 @@ async function startServer() {
   app.post('/api/admin/rewards',requireOwner,requireClientHeader,async(req,res)=>{
     try{
       const db=await getMongoDb();if(!db)return res.sendStatus(503);
-      const input=req.body?.tiers;if(!Array.isArray(input)||input.length<1||input.length>12)return res.status(400).json({error:'Configure 1–12 milestones.'});
-      const tiers=[];let last=0;
+      const input=req.body?.tiers;if(!Array.isArray(input)||input.length>12)return res.status(400).json({error:'Configure 0–12 milestones.'});
+      const doc=await db.collection('reward_program').findOne({key:'active'}),previous=doc?.versions?.at(-1),old=Array.isArray(previous?.tiers)?previous.tiers:[];
+      const tiers=[];let last=0;const used=new Set<string>();
+      const validImage=(v:unknown)=>typeof v==='string'&&v.length<=1500&&/^https:\/\/res\.cloudinary\.com\/[A-Za-z0-9_-]+\/image\/upload\/[^?#\s]+$/i.test(v);
       for(const row of input){
-        const orders=Number(row.orders),minimum=Number(row.minimum);
-        if(!Number.isInteger(orders)||orders<=last||orders>1000||!Number.isFinite(minimum)||minimum<1||minimum>1000000)return res.status(400).json({error:'Use increasing order milestones and valid minimum prices.'});
+        const orders=Number(row.orders),minimum=Number(row.minimum),worth=Number(row.worth??0);
+        if(!Number.isInteger(orders)||orders<=last||orders>1000||!Number.isFinite(minimum)||minimum<0||minimum>1000000||!Number.isFinite(worth)||worth<0||worth>1000000)return res.status(400).json({error:'Use increasing order milestones and valid prices.'});
+        if(row.title!==undefined&&(typeof row.title!=='string'||row.title.length>120||/[<>\x00-\x1f]/.test(row.title)))return res.status(400).json({error:'Invalid reward name.'});
+        if((row.imageUrl&&!validImage(row.imageUrl))||(row.bannerUrl&&!validImage(row.bannerUrl)))return res.status(400).json({error:'Upload reward images to Cloudinary.'});
         const product=await db.collection('products').findOne({id:String(row.productId||'')});
         if(!product||!Number.isSafeInteger(product.stockLeft)||product.stockLeft<0)return res.status(400).json({error:'Configure product stock in Stock Manager before selecting this gift.'});
         const needsSize=rewardHasSizes(product as any);const variant=needsSize?rewardSizeFor(product as any,row.size):null;
         if((needsSize&&!variant)||(!needsSize&&row.size))return res.status(400).json({error:'Choose an available gift size.'});
-        tiers.push({id:crypto.randomUUID(),orders,minimum,productId:product.id,title:product.title+(variant?' · '+(variant.name||rewardSizeLabels[variant.size]):''),imageUrl:variant?.images?.[0]||product.imageUrl||'',...(variant?{size:variant.size}:{})});last=orders;
+        const existing=old.find((t:any)=>t.id===row.id);
+        const id=existing?.id||crypto.randomUUID();if(used.has(id))return res.status(400).json({error:'Duplicate milestone.'});used.add(id);
+        tiers.push({id,orders,minimum,worth,active:row.active!==false,productId:product.id,title:row.title?.trim()||product.title+(variant?' · '+(variant.name||rewardSizeLabels[variant.size]):''),imageUrl:row.imageUrl||variant?.images?.[0]||product.imageUrl||'',bannerUrl:row.bannerUrl||'',...(variant?{size:variant.size}:{})});last=orders;
       }
-      const version={id:crypto.randomUUID(),publishedAt:new Date().toISOString(),tiers};
-      await db.collection('reward_program').updateOne({_id:'active' as any},{$push:{versions:version},$setOnInsert:{key:'active'} } as any,{upsert:true});
+      const version={id:crypto.randomUUID(),schema:2,publishedAt:new Date().toISOString(),tiers};
+      const filter=doc?{_id:doc._id,'versions.id':previous?.id,versions:doc.versions}:{_id:'active' as any};
+      const result=await db.collection('reward_program').updateOne(filter,{$push:{versions:version},$setOnInsert:{key:'active'}} as any,{upsert:!doc});
+      if(!result.matchedCount&&!result.upsertedCount)return res.status(409).json({error:'Programme changed. Reload before publishing.'});
+      await db.collection('admin_audit').insertOne({action:'reward_program_publish',targetId:version.id,actor:ADMIN_EMAIL,at:version.publishedAt,tiers:tiers.length});
       return res.json({version});
     }catch{return res.status(503).json({error:'Could not publish reward programme.'});}
   });
@@ -1009,20 +1018,29 @@ async function startServer() {
   });
   app.get('/api/admin/reward-restrictions',requireOwner,async(req,res)=>{
     try{const db=await getMongoDb();if(!db)return res.sendStatus(503);
-      const q=String(req.query.q||'').trim().slice(0,254),settings=await db.collection('reward_restriction_settings').findOne({key:'active'});
-      const filter=q?{$or:[{customerId:q},{email:q.toLowerCase()},{phone:q},{id:q}]}:{$or:[{rewardRestriction:{$exists:true}},{accountDeletion:{$exists:true}}]};
-      const customers=await db.collection('customers').find(filter,{projection:{_id:0,id:1,customerId:1,name:1,email:1,phone:1,accountDeletion:1,rewardRestriction:1}}).limit(100).toArray();
-      const registry=await db.collection('deleted_reward_identities').find(q?{previousCustomerId:q}:{},{projection:{_id:0,emailHash:0,phoneHash:0}}).sort({completedAt:-1}).limit(100).toArray();
-      return res.json({customers,registry,waitingDays:settings?.waitingDays||30});
+      const q=String(req.query.q||'').trim().slice(0,254),view=String(req.query.view||'summary'),settings=await db.collection('reward_restriction_settings').findOne({key:'active'});
+      const page=Math.max(1,Math.min(100000,Math.floor(Number(req.query.page)||1))),limit=50;
+      if(view==='summary')return res.json({enabled:settings?.enabled!==false,waitingDays:settings?.waitingDays||30,customers:[],registry:[],history:[],total:0});
+      const escaped=q.replace(/[.*+?^$\x7b\x7d()|[\]\\]/g,'\\$&');
+      const search=q?{$or:[{customerId:{$regex:escaped,$options:'i'}},{name:{$regex:escaped,$options:'i'}},{email:{$regex:escaped,$options:'i'}},{phone:{$regex:escaped}},{id:q}]}:{};
+      const state=String(req.query.filter||'all');
+      const status=view==='deletion'?{accountDeletion:{$exists:true}}:state==='restricted'?{$or:[{rewardRestriction:{$exists:true}},{accountDeletion:{$exists:true}}]}:state==='eligible'?{rewardRestriction:{$exists:false},accountDeletion:{$exists:false}}:{};
+      const filter={$and:[search,status]};
+      const total=await db.collection('customers').countDocuments(filter);
+      const customers=await db.collection('customers').find(filter,{projection:{_id:0,id:1,customerId:1,name:1,accountDeletion:1,rewardRestriction:1}}).sort({createdAt:-1}).skip((page-1)*limit).limit(limit).toArray();
+      const registry=view==='deletion'?await db.collection('deleted_reward_identities').find(q?{previousCustomerId:{$regex:escaped,$options:'i'}}:{},{projection:{_id:0,emailHash:0,phoneHash:0}}).sort({completedAt:-1}).skip((page-1)*limit).limit(limit).toArray():[];
+      const history=view==='deletion'?await db.collection('admin_audit').find({action:{$regex:'^(customer_deletion_|reward_restriction_settings|reward_restriction_finalize)'}},{projection:{_id:0,action:1,targetId:1,at:1}}).sort({at:-1}).limit(50).toArray():[];
+      res.set('Cache-Control','no-store');return res.json({customers,registry,history,waitingDays:settings?.waitingDays||30,enabled:settings?.enabled!==false,total,page});
     }catch{return res.sendStatus(503);}
   });
   app.post('/api/admin/reward-restrictions',requireOwner,requireClientHeader,async(req,res)=>{
-    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const {action,id,reason,waitingDays}=req.body||{};
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const {action,id,reason,waitingDays,enabled}=req.body||{};
       if(action==='settings'){if(!Number.isInteger(waitingDays)||waitingDays<7||waitingDays>90)return res.status(400).json({error:'Waiting period must be 7–90 days.'});await db.collection('reward_restriction_settings').updateOne({key:'active'},{$set:{waitingDays}},{upsert:true});}
+      else if(action==='global'){if(typeof enabled!=='boolean')return res.sendStatus(400);await db.collection('reward_restriction_settings').updateOne({key:'active'},{$set:{enabled}},{upsert:true});}
       else if(action==='finalize'){if(!await finalizeAccountDeletion(String(id),ADMIN_EMAIL))return res.status(409).json({error:'Waiting period or outstanding orders/refunds prevent deletion.'});}
-      else if(action==='restrict'||action==='restore'){const account=await db.collection('customers').findOne({id:String(id)});if(!account)return res.sendStatus(404);if(action==='restrict'&&(typeof reason!=='string'||!reason.trim()||reason.length>200))return res.status(400).json({error:'A reason is required.'});const patch=action==='restrict'?{$set:{rewardRestriction:{reason:reason.trim()}}}:{$unset:{rewardRestriction:''}};for(const name of ['customers','Customerinfo'])await db.collection(name).updateOne({id:account.id},patch as any);}
+      else if(action==='restrict'||action==='restore'){const account=await db.collection('customers').findOne({id:String(id)});if(!account)return res.sendStatus(404);if(action==='restrict'&&(typeof reason!=='string'||!reason.trim()||reason.length>200))return res.status(400).json({error:'A reason is required.'});const patch=action==='restrict'?{$set:{rewardRestriction:{reason:reason.trim(),restrictedAt:new Date().toISOString()}}}:{$unset:{rewardRestriction:''}};for(const name of ['customers','Customerinfo'])await db.collection(name).updateOne({id:account.id},patch as any);}
       else return res.sendStatus(400);
-      await db.collection('admin_audit').insertOne({action:'reward_restriction_'+action,targetId:String(id||''),actor:ADMIN_EMAIL,at:new Date().toISOString()});return res.json({success:true});
+      await db.collection('admin_audit').insertOne({action:'reward_restriction_'+action,targetId:String(id||''),actor:ADMIN_EMAIL,at:new Date().toISOString(),...(action==='global'?{enabled}:action==='settings'?{waitingDays}:action==='restrict'?{reason}: {})});return res.json({success:true});
     }catch{return res.status(503).json({error:'Could not update reward restrictions.'});}
   });
   app.patch('/api/customers/personal-details',requireClientHeader,async(req,res)=>{
