@@ -129,7 +129,7 @@ export default function Footer({
             <ul className="space-y-2 text-xs">
               <li>
                 <button
-                  onClick={onNavigateToShop}
+                  data-studio-action="catalog" onClick={onNavigateToShop}
                   className="hover:text-rose-400 transition-colors cursor-pointer"
                 >
                   <CustomerCopy id="footer.browse" fallback="Browse Products"/>
@@ -137,7 +137,7 @@ export default function Footer({
               </li>
               <li>
                 <button
-                  onClick={onOpenTracking}
+                  data-studio-action="tracking" onClick={onOpenTracking}
                   className="hover:text-rose-400 transition-colors cursor-pointer"
                 >
                   <CustomerCopy id="footer.track" fallback="Track Your Order"/>
@@ -163,7 +163,7 @@ export default function Footer({
                     <a key={policy} href="/returnpolicy" className="text-left underline-offset-4 hover:text-white hover:underline">
                       <CustomerCopy id="footer.returnsPolicy" fallback="Return policy"/>
                     </a>
-                  ) : <button key={policy} type="button" onClick={() => onOpenPolicy(policy)}
+                  ) : <button key={policy} type="button" data-studio-action="policy" data-preview-policy={policy} onClick={() => onOpenPolicy(policy)}
                     className="text-left underline-offset-4 hover:text-white hover:underline"><CustomerCopy id={'footer.'+({delivery:'deliveryPolicy',returns:'returnsPolicy',privacy:'privacyPolicy',terms:'termsPolicy'}[policy])} fallback={label}/></button>
                 ))}
               </div>
