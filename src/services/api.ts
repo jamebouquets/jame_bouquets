@@ -556,3 +556,7 @@ export async function apiPublishRewards(tiers:{orders:number;minimum:number;prod
 export async function apiGetVipBadge(){return parseResponse<import('../../shared/vipBadges').VipBadge>(await fetch(API_URL+'/api/customers/vip-badge',{credentials:'include',headers:jsonHeaders,cache:'no-store'}));}
 export async function apiGetVipBadgeRules(){return parseResponse<{rules:import('../../shared/vipBadges').VipBadgeRule[]}>(await fetch(API_URL+'/api/admin/vip-badges',{credentials:'include',headers:jsonHeaders,cache:'no-store'}));}
 export async function apiSaveVipBadgeRules(rules:import('../../shared/vipBadges').VipBadgeRule[]){return parseResponse<{rules:import('../../shared/vipBadges').VipBadgeRule[]}>(await fetch(API_URL+'/api/admin/vip-badges',{method:'POST',credentials:'include',headers:jsonHeaders,body:JSON.stringify({rules})}));}
+
+export type PersonalDetailsInput={firstName:string;lastName:string;alternativePhone:string;birthDate:string};
+export async function apiSavePersonalDetails(details:PersonalDetailsInput){return (await parseResponse<{user:UserAccount}>(await fetch(API_URL+'/api/customers/personal-details',{method:'PATCH',credentials:'include',headers:jsonHeaders,body:JSON.stringify(details)}))).user;}
+export async function apiSaveAddressBook(addresses:SavedDeliveryAddress[]){return (await parseResponse<{user:UserAccount}>(await fetch(API_URL+'/api/customers/address-book',{method:'PUT',credentials:'include',headers:jsonHeaders,body:JSON.stringify({addresses})}))).user;}
