@@ -1679,3 +1679,21 @@
 .site-shell[data-site-theme="winter"] .jb-vip-badge {
   background:#18384a; color:#fff7ef !important; border-color:#9bbbc8;
 }
+
+/* Editable member dashboard */
+.jb-profile-shell {width:100%;max-width:none;margin:0;padding:var(--jp-margin);background:var(--jp-bg);color:var(--jp-primary);}
+.jb-profile-grid {display:grid;align-items:stretch;grid-template-columns:minmax(0,1fr);gap:var(--jp-gap);}
+.jb-profile-shell[data-full-height="true"] .jb-profile-grid {min-height:calc(100dvh - 80px - 2 * var(--jp-margin));}
+.jb-profile-left,.jb-profile-right {padding:var(--jp-side-pad);background:var(--jp-side);border-radius:4px;}
+.jb-profile-center {padding:var(--jp-content-pad);background:var(--jp-surface);border-radius:4px;}
+.jb-profile-progress-card {background:var(--jp-surface);color:var(--jp-primary);}
+.jb-profile-thumb {width:var(--jp-thumb);height:var(--jp-thumb);}
+.jb-profile-recommendation {border:1px solid var(--jp-line);}
+.jb-profile-recommendation:hover {background:var(--jp-metric-a);}
+.jb-liquid-track {height:12px;position:relative;overflow:hidden;border-radius:999px;background:var(--jp-line);margin-top:8px;}
+.jb-liquid-fill {height:100%;position:relative;overflow:hidden;border-radius:999px;background:var(--jp-liquid);transition:width .65s ease;}
+.jb-liquid-fill span {position:absolute;top:-6px;left:-10px;width:calc(100% + 20px);height:13px;background:rgba(255,255,255,.33);border-radius:45%;animation:jb-liquid-wave 2.6s ease-in-out infinite alternate;}
+@keyframes jb-liquid-wave {from {transform:translate(-5px,-1px) rotate(-2deg);}to {transform:translate(5px,3px) rotate(2deg);}}
+@media(prefers-reduced-motion:reduce){.jb-liquid-fill,.jb-liquid-fill span {animation:none;transition:none;}}
+@media(min-width:768px){.jb-profile-grid{grid-template-columns:var(--jp-left) minmax(0,1fr)}.jb-profile-right{grid-column:2}.jb-profile-left{grid-row:span 2}}
+@media(min-width:1100px){.jb-profile-grid{grid-template-columns:var(--jp-left) minmax(0,1fr) var(--jp-right)}.jb-profile-left{grid-row:auto}.jb-profile-right{grid-column:3}}
