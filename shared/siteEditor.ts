@@ -618,8 +618,10 @@ export const DEFAULT_STORE_DESIGN: StoreDesign = {
 export interface PromotionConfig {
   enabled:boolean; title:string; message:string; buttonText:string; link:string; imageUrl:string;
   background:string; textColor:string; start:string; end:string; location:'home'|'product'|'all';
+  delaySeconds?:number;
 }
 export const DEFAULT_PROMOTION: PromotionConfig = {enabled:false,title:'A little something special',message:'Discover our handmade collection.',buttonText:'Explore collection',link:'#shop-section',imageUrl:'',background:'#FFF6F2',textColor:'#292524',start:'',end:'',location:'home'};
+export const DEFAULT_REWARD_POPUP: PromotionConfig = {enabled:false,title:'A gift awaits',message:'Every order brings you closer to a complimentary gift.',buttonText:'View rewards',link:'/profile#rewards',imageUrl:'',background:'#400719',textColor:'#FFF7EF',start:'',end:'',location:'home',delaySeconds:5};
 export function promotionActive(p: PromotionConfig, product: boolean, now = Date.now()): boolean {
   return p.enabled && (p.location === 'all' || p.location === (product ? 'product' : 'home')) &&
     (!p.start || Date.parse(p.start) <= now) && (!p.end || Date.parse(p.end) > now);
@@ -650,6 +652,7 @@ export interface SiteContent {
   cartIconUrl: string;
   storeDesign: StoreDesign;
   promotion: PromotionConfig;
+  rewardPopup?: PromotionConfig;
   customerText: Record<string, string>;
   customerTextStyles: Record<string, TextPresentation>;
 
@@ -800,6 +803,7 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
   cartIconUrl: '',
   storeDesign: DEFAULT_STORE_DESIGN,
   promotion: DEFAULT_PROMOTION,
+  rewardPopup: DEFAULT_REWARD_POPUP,
   customerText: {},
   customerTextStyles: {},
   policyCopy: { delivery: '', returns: '', privacy: '', terms: '' },
@@ -1134,6 +1138,7 @@ export function sanitizeSiteContent(value: unknown, includeLibrary = true): Site
   const fx = raw.effects || {};
   const sd = raw.storeDesign || {};
   const pd = raw.promotion || {};
+  const rp = raw.rewardPopup || {};
   const ds = DEFAULT_STORE_DESIGN;
   const dp = DEFAULT_PROMOTION;
   const ratio = (v: unknown, fallback: string) => typeof v === 'string' && ['1/1','4/5','3/4','4/3','16/9'].includes(v) ? v : fallback;
@@ -1165,6 +1170,12 @@ export function sanitizeSiteContent(value: unknown, includeLibrary = true): Site
       buttonText:fieldText(pd,'buttonText',dp.buttonText,60),link:safeEditorLink(pd.link),imageUrl:safeEditorImage(pd.imageUrl),
       background:hex(pd.background,dp.background),textColor:hex(pd.textColor,dp.textColor),
       start:date(pd.start),end:date(pd.end),location:pd.location === 'all' || pd.location === 'product' ? pd.location : 'home',
+    },
+    rewardPopup: {
+      enabled:rp.enabled===true,title:fieldText(rp,'title',DEFAULT_REWARD_POPUP.title,100),message:fieldText(rp,'message',DEFAULT_REWARD_POPUP.message,350),
+      buttonText:fieldText(rp,'buttonText',DEFAULT_REWARD_POPUP.buttonText,60),link:rp.link==='/profile#rewards'||rp.link===undefined?'/profile#rewards':safeEditorLink(rp.link),imageUrl:safeEditorImage(rp.imageUrl),
+      background:hex(rp.background,DEFAULT_REWARD_POPUP.background),textColor:hex(rp.textColor,DEFAULT_REWARD_POPUP.textColor),
+      start:date(rp.start),end:date(rp.end),location:'home',delaySeconds:Math.round(numberRange(rp.delaySeconds,5,2,60)),
     },
     customerTextStyles: Object.fromEntries(Object.entries(raw.customerTextStyles && typeof raw.customerTextStyles === 'object' ? raw.customerTextStyles : {}).filter(([key,value]) => CUSTOMER_TEXT_FIELDS.some(field => field.id === key) && value && typeof value === 'object').map(([key,value]) => [key, {font: FONT_LABELS[(value as any).font as FontId] ? (value as any).font : 'inherit', size: numberRange((value as any).size,0,0,MAX_EDITOR_FONT_SIZE),responsiveSizes:sanitizeResponsiveSizes((value as any).responsiveSizes), align: ['left','center','right'].includes((value as any).align) ? (value as any).align : 'left',bold:(value as any).bold===true,italic:(value as any).italic===true,underline:(value as any).underline===true,strike:(value as any).strike===true,color:(value as any).color ? hex((value as any).color,'#292524') : '',lineHeight:numberRange((value as any).lineHeight,0,0,3),letterSpacing:numberRange((value as any).letterSpacing,0,-3,12),transform:['none','uppercase','lowercase','capitalize'].includes((value as any).transform) ? (value as any).transform : 'none'}])),
     customerText: Object.fromEntries(Object.entries(raw.customerText && typeof raw.customerText === 'object' ? raw.customerText : {}).filter(([key,value]) => CUSTOMER_TEXT_FIELDS.some(field => field.id === key) && typeof value === 'string').map(([key,value]) => [key, key==='navButton.0'&&value==='Shop Products'?'All Products':String(value).slice(0, 500)])),
