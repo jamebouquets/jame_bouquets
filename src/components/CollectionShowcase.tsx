@@ -19,7 +19,7 @@ export default function CollectionShowcase({ content, products, onCategoryClick,
   if (!cards.length) return null;
   const sizes = compact ? 'min-h-36 sm:min-h-44' : 'min-h-[190px] sm:min-h-[250px] lg:min-h-[290px]';
   return (
-    <section id="home-collections" className="jb-atelier-section relative isolate overflow-hidden border-y border-black/10"
+    <section data-flow-box="collections.section" id="home-collections" className="jb-atelier-section relative isolate overflow-hidden border-y border-black/10"
       style={{ backgroundColor: content.background, color: content.text }}>
       <div className={`jb-atelier-content relative z-10 mx-auto max-w-7xl px-4 sm:px-8 lg:px-12 ${compact ? 'py-8' : 'py-14 sm:py-20'}`}>
         <div className="jb-atelier-heading mb-8 flex items-end justify-between gap-5">
@@ -29,13 +29,13 @@ export default function CollectionShowcase({ content, products, onCategoryClick,
           </div>
           <p className="hidden pb-2 text-xs opacity-70 sm:block"><RichText value={content.sideLabel} presentation={textPresentations?.['collections.sideLabel']} editorSlot="collections.sideLabel"/></p>
         </div>
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
+        <div data-flow-box="collections.grid" className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
           {cards.map((card, index) => {
             const count = products.filter(product => product.category === card.categoryKey).length;
             const catalogueImage = products.find(product => product.category === card.categoryKey && product.imageUrl)?.imageUrl;
             const imageUrl = card.imageUrl || catalogueImage || '';
             return (
-              <button key={card.categoryKey} type="button" data-editor-category={editorPreview ? card.categoryKey : undefined} onClick={() => onCategoryClick(card.categoryKey)}
+              <button key={card.categoryKey} type="button" data-flow-box="collections.card" data-studio-action="catalog" data-editor-category={editorPreview ? card.categoryKey : undefined} onClick={() => onCategoryClick(card.categoryKey)}
                 className={`jb-collection-card group relative isolate overflow-hidden border border-white/20 text-left transition-transform duration-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white hover:-translate-y-1 ${sizes}`}
                 style={{ background: 'var(--jb-card-dark, #201C17)', color: content.text }}
                 aria-label={`View ${card.title} collection`}>
