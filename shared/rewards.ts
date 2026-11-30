@@ -79,3 +79,29 @@ export function dynamicRewardProgress(versions:RewardVersion[],orders:any[],cust
  }
  return [...result.values()].sort((a,b)=>a.orders-b.orders);
 }
+
+/** Historical milestone snapshots are retained for already earned gifts, but only
+ * the current programme can offer new milestones. Stable tier IDs prevent repeat claims. */
+export function managedRewardProgress(versions:RewardVersion[],orders:any[],lockedId?:string,earned:string[]=[]):RewardProgress[]{
+ const first=versions.findIndex(v=>v.schema===2);
+ if(first<0){const v=rewardProgram(versions,orders,lockedId);return rewardProgress(v,orders,lockedId===v?.id?earned:[]).map(t=>({...t,versionId:v?.id}));}
+ const results=new Map<string,RewardProgress>();
+ const claimed=(id:string)=>orders.some(o=>o.status!=='Cancelled'&&o.rewardGift?.tierId===id);
+ const legacy=rewardProgram(versions.slice(0,first),orders,lockedId);
+ if(legacy)for(const t of legacy.tiers){
+  const completed=qualifyingOrders(orders,t.minimum).length;
+  if(claimed(t.id)||(lockedId===legacy.id&&earned.includes(t.id))||qualifyingOrders(orders,t.minimum,versions[first].publishedAt).length>=t.orders)results.set(t.id,{...t,completed,unlocked:true,redeemed:claimed(t.id),versionId:legacy.id});
+ }
+ for(let i=first;i<versions.length;i++){
+  const v=versions[i],end=versions[i+1]?.publishedAt;
+  for(const t of v.tiers){
+   if(t.active===false||results.has(t.id))continue;
+   const completed=qualifyingOrders(orders,t.minimum).length;
+   const baseline=qualifyingOrders(orders,t.minimum,v.publishedAt).length;
+   const reached=end?qualifyingOrders(orders,t.minimum,end).length:completed;
+   if(claimed(t.id)||(baseline<t.orders&&reached>=t.orders&&completed>=t.orders))results.set(t.id,{...t,completed,unlocked:true,redeemed:claimed(t.id),versionId:v.id});
+   else if(!end&&baseline<t.orders)results.set(t.id,{...t,completed,unlocked:false,redeemed:false,versionId:v.id});
+  }
+ }
+ return [...results.values()].sort((a,b)=>a.orders-b.orders);
+}
