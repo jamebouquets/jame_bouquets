@@ -2,7 +2,7 @@ import {useEffect} from 'react';import {Gift} from 'lucide-react';import {apiGet
 import {useState} from 'react';import type {ReactNode} from 'react';
 import type {Order,RibbonBouquet,UserAccount} from '../types';import {apiAvatar} from '../services/api';import {readCustomerImage} from '../services/customerImage';import ProductReviews from './ProductReviews';import PasswordRecovery from './PasswordRecovery';import {UserRound,Heart,Package,MapPin,Lock} from 'lucide-react';
 export default function ProfilePage({user,orders,products,wishlist,onRemove,onTrack,onAvatar,onSignIn,onReview,details}:{user:UserAccount;orders:Order[];products:RibbonBouquet[];wishlist:string[];onRemove:(id:string)=>void;onTrack:(id:string)=>void;onAvatar:(url:string)=>void;onSignIn:()=>void;onReview:()=>void;details:ReactNode}){
- const [tab,setTab]=useState('Personal details'),[review,setReview]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
+ const [tab,setTab]=useState(()=>typeof window!=='undefined'&&window.location.hash==='#rewards'?'My rewards':'Personal details'),[review,setReview]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
  const [tiers,setTiers]=useState<RewardProgress[]>([]),[rewardError,setRewardError]=useState('');
  useEffect(()=>{apiGetRewards().then(r=>{setTiers(r.tiers);setRewardError('');}).catch(e=>setRewardError(e.message));},[user.id,orders,tab]);
  const tabs=[{name:'Personal details',icon:UserRound},{name:'Saved addresses',icon:MapPin},{name:'My orders',icon:Package},{name:'Wishlist',icon:Heart},{name:'My rewards',icon:Gift},{name:'Account security',icon:Lock}];
