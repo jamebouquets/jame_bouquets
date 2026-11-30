@@ -1860,7 +1860,7 @@ async function startServer() {
       const items = Array.isArray(req.body?.items) ? req.body.items : [];
       if (!code || !email) return res.status(400).json({ success: false, error: 'Coupon code and email are required.' });
       const coupon = await mongoFindCoupon(code);
-      if(coupon&&(coupon.rewardTierId||coupon.rewardCustomerId||coupon.vipReward===true)){const account=await mongoFindCustomerByEmail(email);if(!account||account.accountDeletion||account.rewardRestriction||coupon.rewardCustomerId!==account.customerId)return res.status(403).json({error:'Reward voucher unavailable.'});}
+      if(coupon&&(coupon.rewardTierId||coupon.rewardCustomerId||coupon.vipReward===true)){const account=await mongoFindCustomerByEmail(email);if(!account||account.accountDeletion||account.rewardRestriction||coupon.rewardCustomerId!==account.customerId||(await (await getMongoDb())?.collection('reward_restriction_settings').findOne({key:'active'}))?.enabled===false)return res.status(403).json({error:'Reward voucher unavailable.'});}
       if (!coupon || coupon.active === false) return res.status(404).json({ success: false, error: 'Invalid or inactive coupon.' });
       if(uniqueCouponUnavailable({singleUse:coupon.singleUse===true,redeemedAt:typeof coupon.redeemedAt==='string'?coupon.redeemedAt:undefined}))return res.status(409).json({success:false,error:'This single-use coupon has already been redeemed.'});
       if (String(coupon.expiresAt) < indiaTodayPlusDays(0)) return res.status(400).json({ success: false, error: 'This coupon has expired.' });
@@ -2070,7 +2070,7 @@ async function startServer() {
         const auth = await getCustomerAuth(req);
         if (auth?.role !== 'customer' || !auth.email || !(await mongoFindCustomerByEmail(auth.email))?.isVerified || auth.email !== String(c.email).trim().toLowerCase()) return res.status(401).json({ success: false, error: 'Sign in with a verified account and use its email to apply coupons.' });
         couponDoc = await mongoFindCoupon(couponCode);
-        if(couponDoc&&(couponDoc.rewardTierId||couponDoc.rewardCustomerId||couponDoc.vipReward===true)){const account=await mongoFindCustomerByEmail(auth.email);if(!account||account.accountDeletion||account.rewardRestriction||couponDoc.rewardCustomerId!==account.customerId)return res.status(403).json({error:'Reward voucher unavailable.'});}
+        if(couponDoc&&(couponDoc.rewardTierId||couponDoc.rewardCustomerId||couponDoc.vipReward===true)){const account=await mongoFindCustomerByEmail(auth.email);if(!account||account.accountDeletion||account.rewardRestriction||couponDoc.rewardCustomerId!==account.customerId||(await (await getMongoDb())?.collection('reward_restriction_settings').findOne({key:'active'}))?.enabled===false)return res.status(403).json({error:'Reward voucher unavailable.'});}
         if (!couponDoc || couponDoc.active === false || String(couponDoc.expiresAt) < indiaTodayPlusDays(0)) return res.status(400).json({ success: false, error: 'Coupon is invalid or expired.' });
         if(uniqueCouponUnavailable(couponDoc))return res.status(409).json({success:false,error:'This single-use coupon has already been redeemed.'});
         if (couponDoc.firstOrderOnly && await mongoHasCustomerOrder(String(c.email))) return res.status(400).json({ success: false, error: 'This coupon is only valid on your first order.' });
