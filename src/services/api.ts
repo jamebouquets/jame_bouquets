@@ -566,3 +566,6 @@ export async function apiConfirmDeletion(action:'request'|'withdraw',otp:string,
 export interface RewardRestrictionAdminData {customers:Pick<UserAccount,'id'|'customerId'|'name'|'email'|'phone'|'accountDeletion'|'rewardRestriction'>[];registry:{previousCustomerId:string;requestedAt:string;completedAt:string;reason:string;active:boolean}[];waitingDays:number}
 export async function apiRewardRestrictions(q=''){return parseResponse<RewardRestrictionAdminData>(await fetch(API_URL+'/api/admin/reward-restrictions?q='+encodeURIComponent(q),{credentials:'include',headers:jsonHeaders,cache:'no-store'}));}
 export async function apiManageRewardRestrictions(payload:{action:'settings'|'restrict'|'restore'|'finalize';id?:string;reason?:string;waitingDays?:number}){return parseResponse<{success:boolean}>(await fetch(API_URL+'/api/admin/reward-restrictions',{method:'POST',credentials:'include',headers:jsonHeaders,body:JSON.stringify(payload)}));}
+
+export type ProductOffer=Pick<Coupon,'code'|'discountType'|'discountValue'|'applicableProductIds'>;
+export async function apiProductOffers(){return parseResponse<{offers:ProductOffer[]}>(await fetch(API_URL+'/api/customers/product-offers',{headers:jsonHeaders,credentials:'include',cache:'no-store'}));}
