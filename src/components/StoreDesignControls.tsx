@@ -1,6 +1,6 @@
 import OptimizedProductImage from './OptimizedProductImage';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { DEFAULT_STORE_DESIGN, DEFAULT_PROMOTION, promotionActive, safeEditorLink } from '../../shared/siteEditor';
+import { DEFAULT_STORE_DESIGN, DEFAULT_PROMOTION, DEFAULT_REWARD_POPUP, promotionActive, safeEditorLink } from '../../shared/siteEditor';
 import type { StoreDesign, PromotionConfig } from '../../shared/siteEditor';
 import { uploadImageToCloudinary } from '../services/cloudinary';
 export function storeDesignStyle(s: StoreDesign): CSSProperties {
@@ -23,30 +23,30 @@ export function DesignControls({value,onChange,mode}:{value:StoreDesign;onChange
     <p className="text-xs text-stone-500">Prices, stock, delivery and checkout continue to use live business data.</p>
   </div>;
 }
-export function PromotionControls({value,onChange}:{value:PromotionConfig;onChange:(v:Partial<PromotionConfig>)=>void}){
+export function PromotionControls({value,onChange,reward=false}:{value:PromotionConfig;onChange:(v:Partial<PromotionConfig>)=>void;reward?:boolean}){
   const [uploading,setUploading]=useState(false),[error,setError]=useState('');
   const dateValue=(v:string)=>v?new Date(Date.parse(v)-new Date(v).getTimezoneOffset()*60000).toISOString().slice(0,16):'';
-  return <div className="space-y-4"><h2 className="font-serif text-2xl">Promotional popup</h2>
+  return <div className="space-y-4"><h2 className="font-serif text-2xl">{reward?'Reward popup':'Promotional popup'}</h2>
     <label className="flex gap-2 text-xs"><input type="checkbox" checked={value.enabled} onChange={e=>onChange({enabled:e.target.checked})}/>Enable after publishing</label>
     {(['title','message','buttonText','link'] as const).map(k=><label key={k} className="block text-xs">{k}<input className="mt-1 w-full border p-2" value={value[k]} maxLength={k==='message'?350:k==='link'?400:100} onChange={e=>onChange({[k]:e.target.value})}/></label>)}
     {(['background','textColor'] as const).map(k=><label key={k} className="flex justify-between text-xs">{k}<input type="color" value={value[k]} onChange={e=>onChange({[k]:e.target.value})}/></label>)}
     {(['start','end'] as const).map(k=><label key={k} className="block text-xs">{k} (local time; optional)<input className="w-full border p-2" type="datetime-local" value={dateValue(value[k])} onChange={e=>onChange({[k]:e.target.value?new Date(e.target.value).toISOString():''})}/></label>)}
-    <label className="block text-xs">Display on<select className="w-full border p-2" value={value.location} onChange={e=>onChange({location:e.target.value as PromotionConfig['location']})}><option value="home">Home</option><option value="product">Product details</option><option value="all">Both</option></select></label>
+    {reward?<label className="block text-xs">Delay after visiting homepage (seconds)<input className="w-full border p-2" type="number" min={2} max={60} step={1} value={value.delaySeconds??5} onChange={e=>onChange({delaySeconds:Number(e.target.value)})}/></label>:<label className="block text-xs">Display on<select className="w-full border p-2" value={value.location} onChange={e=>onChange({location:e.target.value as PromotionConfig['location']})}><option value="home">Home</option><option value="product">Product details</option><option value="all">Both</option></select></label>}
     {value.imageUrl&&<img src={value.imageUrl} alt="Popup preview" className="max-h-40 w-full object-contain"/>}
     <label className="block text-xs">{uploading?'Uploading…':'Upload popup photo'}<input type="file" disabled={uploading} accept="image/png,image/jpeg,image/webp" onChange={async e=>{const f=e.target.files?.[0];if(!f)return;if(!['image/png','image/jpeg','image/webp'].includes(f.type)||f.size>5*1024*1024){setError('Choose JPG, PNG or WebP under 5 MB');return;}setUploading(true);setError('');try{const result=await uploadImageToCloudinary(f,'jame_bouquets_collections');onChange({imageUrl:result.url});}catch{setError('Upload failed. Try again.');}finally{setUploading(false);}}}/></label>
     {error&&<p role="alert" className="text-red-700 text-xs">{error}</p>}
     <button type="button" className="border p-2 text-xs" onClick={()=>onChange({imageUrl:''})}>Remove photo</button>
-    <button type="button" className="border p-2 text-xs" onClick={()=>onChange(DEFAULT_PROMOTION)}>Reset popup</button>
-    <p className="text-xs text-stone-500">Shows once per browser session for each published promotion. Customers may dismiss it immediately.</p>
+    <button type="button" className="border p-2 text-xs" onClick={()=>onChange(reward?DEFAULT_REWARD_POPUP:DEFAULT_PROMOTION)}>Reset popup</button>
+    <p className="text-xs text-stone-500">{reward?'Homepage only. Default link /profile#rewards opens My rewards. Shows once per browser session and takes priority over other promotions on the homepage.':'Shows once per browser session for each published promotion. Customers may dismiss it immediately.'}</p>
     <PromotionPreview config={value}/>
   </div>;
 }
 function PromotionPreview({config:c}:{config:PromotionConfig}){return <div className="rounded border p-4 text-center" style={{background:c.background,color:c.textColor}}>{c.imageUrl&&<img src={c.imageUrl} alt="" className="max-h-56 w-full object-contain"/>}<h3 className="font-serif text-xl">{c.title}</h3><p className="mt-2 whitespace-pre-wrap text-sm">{c.message}</p>{c.buttonText&&<span className="mt-3 inline-block rounded border px-3 py-2 text-xs">{c.buttonText}</span>}</div>}
-export function PromotionPopup({config:c,product}:{config:PromotionConfig;product:boolean}){
+export function PromotionPopup({config:c,product,reward=false}:{config:PromotionConfig;product:boolean;reward?:boolean}){
   const ref=useRef<HTMLDialogElement>(null);
   const [open,setOpen]=useState(false);
-  const key='jb-promo:'+JSON.stringify(c);
-  useEffect(()=>{if(!promotionActive(c,product))return;try{if(sessionStorage.getItem(key))return;}catch{}const t=window.setTimeout(()=>setOpen(true),1500);return()=>window.clearTimeout(t);},[key,product]);
+  const key=(reward?'jb-reward-popup:':'jb-promo:')+JSON.stringify(c);
+  useEffect(()=>{if(!promotionActive(c,product))return;try{if(sessionStorage.getItem(key))return;}catch{}const t=window.setTimeout(()=>setOpen(true),reward?Math.min(60,Math.max(2,c.delaySeconds??5))*1000:1500);return()=>window.clearTimeout(t);},[key,product]);
   useEffect(()=>{if(open&&ref.current&&!ref.current.open){ref.current.showModal();try{sessionStorage.setItem(key,'1');}catch{}}},[open,key]);
   const close=()=>{ref.current?.close();setOpen(false);};
   if(!open||!promotionActive(c,product))return null;
@@ -54,6 +54,6 @@ export function PromotionPopup({config:c,product}:{config:PromotionConfig;produc
     <button type="button" autoFocus aria-label="Close promotion" onClick={close} className="absolute right-2 top-2 rounded bg-white px-3 py-2 text-stone-900">×</button>
     <div style={{background:c.background,color:c.textColor}} className="p-6 text-center">
       {c.imageUrl&&<OptimizedProductImage src={c.imageUrl} widthHint={640} decoding="async" alt="" className="mb-3 max-h-64 w-full object-contain"/>}<h2 className="font-serif text-2xl">{c.title}</h2><p className="mt-3 whitespace-pre-wrap text-sm">{c.message}</p>
-      {c.buttonText&&<a href={safeEditorLink(c.link)} onClick={close} className="mt-4 inline-block rounded border border-current px-4 py-2 text-sm">{c.buttonText}</a>}
+      {c.buttonText&&<a href={reward&&c.link==='/profile#rewards'?c.link:safeEditorLink(c.link)} onClick={close} className="mt-4 inline-block rounded border border-current px-4 py-2 text-sm">{c.buttonText}</a>}
     </div></dialog>;
 }
