@@ -111,6 +111,7 @@ export interface UserAccount {
 }
 
 export interface Coupon {
+  publicOffer?:boolean;
   singleUse?:boolean;
   batchId?:string;
   redeemedAt?:string;
