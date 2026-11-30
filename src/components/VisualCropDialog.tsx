@@ -33,7 +33,7 @@ export default function VisualCropDialog({task,onClose}: {task:CropTask;onClose:
     if (!element) return;
     const resize=()=>{
       const box=element.getBoundingClientRect();
-      if(box.width > 0 && box.height > 0) setView({width:box.width,height:box.height});
+      if(box.width > 0 && box.height > 0){const width=Math.round(box.width),height=Math.round(box.height);setView(old=>old.width===width&&old.height===height?old:{width,height});}
     };
     resize();
     const observer=new ResizeObserver(resize);
@@ -87,6 +87,8 @@ export default function VisualCropDialog({task,onClose}: {task:CropTask;onClose:
   const save=()=>{
     if(!original||!natural.width||!natural.height||loadError)return;
     const crop=computeVisualCrop(natural.width,natural.height,view.width,view.height,zoom,clamped.x,clamped.y);
+    // Avoid restoring focus to an off-screen upload input after closing the portal.
+    if(document.activeElement instanceof HTMLElement)document.activeElement.blur();
     task.onSave(cloudinaryCropUrl(original,crop),original);
     onClose();
   };
