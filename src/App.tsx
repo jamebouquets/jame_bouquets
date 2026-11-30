@@ -160,10 +160,18 @@ export default function App() {
     const body = document.body;
     const oldHtmlOverflow = html.style.overflow;
     const oldBodyOverflow = body.style.overflow;
-    html.style.overflow = 'hidden';
-    body.style.overflow = 'hidden';
-    window.scrollTo(0, 0);
+    html.classList.add('jb-studio-document');
+    // Clip rather than hide: hidden overflow still permits focus-driven document scrolling.
+    html.style.overflow = 'clip';
+    body.style.overflow = 'clip';
+    const restore=()=>{if(window.scrollX||window.scrollY)window.scrollTo({left:0,top:0,behavior:'instant'});};
+    restore();
+    window.addEventListener('scroll',restore,{passive:true});
+    window.addEventListener('resize',restore,{passive:true});
     return () => {
+      window.removeEventListener('scroll',restore);
+      window.removeEventListener('resize',restore);
+      html.classList.remove('jb-studio-document');
       html.style.overflow = oldHtmlOverflow;
       body.style.overflow = oldBodyOverflow;
     };
@@ -747,7 +755,7 @@ export default function App() {
     window.parent.postMessage({type:'jb-studio-ready'},window.location.origin);
     return()=>{selection.dispose();window.removeEventListener('message',receive);events.forEach(type=>document.removeEventListener(type,select,true));};
   },[studioPreview,ownerChecked,isOwner,bouquets]);
-  useEffect(()=>{if(studioPreview||!window.location.hash)return;const id=window.location.hash.slice(1);const timer=window.setTimeout(()=>document.getElementById(id)?.scrollIntoView({behavior:'smooth'}),250);return()=>window.clearTimeout(timer);},[studioPreview,allProducts,productId,siteContent,catalogStatus]);
+  useEffect(()=>{if(studioPreview||editorRoute||!window.location.hash)return;const id=window.location.hash.slice(1);const timer=window.setTimeout(()=>document.getElementById(id)?.scrollIntoView({behavior:'smooth'}),250);return()=>window.clearTimeout(timer);},[studioPreview,editorRoute,allProducts,productId,siteContent,catalogStatus]);
   const storefrontStyle = {
     ...storeDesignStyle(siteContent.storeDesign),
     '--font-serif': FONT_STACKS[siteContent.appearance.headingFont],
@@ -881,7 +889,7 @@ export default function App() {
   if (!publishedReady && !studioPreview && !editorRoute) return <div className="min-h-screen bg-[#FAF8F5]" role="status" aria-label="Loading Jame Bouquets"/>;
   if(studioPreview&&(!ownerChecked||!isOwner||!previewReady))return <div className="p-8 text-sm">{ownerChecked&&!isOwner?'Owner session required for preview.':'Preparing secure storefront preview…'}</div>;
   return (
-    <div className={`site-shell flex flex-col selection:bg-rose-100 selection:text-rose-900 ${editorRoute ? 'min-h-0 md:fixed md:inset-0 md:h-dvh md:w-screen md:overflow-hidden' : 'min-h-screen'} ${androidApp&&!isOwnerView?'pb-24':''}`} style={storefrontStyle} data-store-design={!editorRoute && siteContent.storeDesign.enabled ? "on" : "off"} data-site-theme={siteContent.theme} data-hover-lift={siteContent.effects.hoverLift ? "on" : "off"} data-festive-decor={siteContent.effects.enabled && siteContent.effects.illustrationEnabled ? "on" : "off"} data-illustration-placement={siteContent.effects.illustrationPlacement} data-festive-motion={siteContent.effects.enabled && siteContent.effects.artworkMotion ? "on" : "off"}>
+    <div className={`${editorRoute?'jb-editor-shell':'site-shell'} flex flex-col selection:bg-rose-100 selection:text-rose-900 ${editorRoute ? 'min-h-0' : 'min-h-screen'} ${androidApp&&!isOwnerView?'pb-24':''}`} style={editorRoute?undefined:storefrontStyle} data-studio-preview={studioPreview?'true':undefined} data-store-design={!editorRoute && siteContent.storeDesign.enabled ? "on" : "off"} data-site-theme={siteContent.theme} data-hover-lift={siteContent.effects.hoverLift ? "on" : "off"} data-festive-decor={siteContent.effects.enabled && siteContent.effects.illustrationEnabled ? "on" : "off"} data-illustration-placement={siteContent.effects.illustrationPlacement} data-festive-motion={siteContent.effects.enabled && siteContent.effects.artworkMotion ? "on" : "off"}>
       
       <CanvasOffsetContext.Provider value={{theme:siteContent.studioThemes.active||siteContent.theme,offsets:siteContent.canvasOffsets,links:siteContent.textLinks}}><CustomerTextContext.Provider value={{text:siteContent.customerText || {},styles:siteContent.customerTextStyles || {},links:siteContent.textLinks}}>
       {/* Toast Notification */}
