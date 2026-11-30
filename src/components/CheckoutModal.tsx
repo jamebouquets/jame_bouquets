@@ -177,13 +177,13 @@ export default function CheckoutModal({ isOpen, initialDeliveryMode='standard', 
   );
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/70 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Place order">
-      <div className="jb-customer-panel relative flex w-full max-w-xl max-h-[94vh] flex-col overflow-hidden bg-[#FCFAF7] shadow-2xl">
+      <div data-flow-box="checkout.panel" className="jb-customer-panel relative flex w-full max-w-xl max-h-[94vh] flex-col overflow-hidden bg-[#FCFAF7] shadow-2xl">
         <div className="flex items-center justify-between border-b border-stone-200 px-7 py-6">
           <div>
             <p className="text-[10px] tracking-[0.25em] uppercase text-stone-500">Jame Bouquets</p>
             <h2 className="mt-2 font-serif text-3xl font-normal text-stone-900">{step === 'details' ? 'Your details' : 'Order placed!'}</h2>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close" className="p-2 text-stone-500 hover:text-stone-900"><X size={20}/></button>
+          <button type="button" data-studio-action="close-checkout" onClick={onClose} aria-label="Close" className="p-2 text-stone-500 hover:text-stone-900"><X size={20}/></button>
         </div>
         {step === 'confirmed' ? (
           <div className="px-8 py-14 text-center">
@@ -197,7 +197,7 @@ export default function CheckoutModal({ isOpen, initialDeliveryMode='standard', 
             <button type="button" onClick={onClose} className="mt-9 bg-stone-900 px-9 py-3 text-xs uppercase tracking-widest text-white hover:bg-stone-700"><CustomerCopy id={"checkout.1"} fallback={"Continue shopping"}/></button>
           </div>
         ) : (
-          <form onSubmit={submit} className="overflow-y-auto px-7 py-7 sm:px-9">
+          <form data-flow-box="checkout.form" onSubmit={submit} className="overflow-y-auto px-7 py-7 sm:px-9">
             <p className="mb-7 text-sm leading-relaxed text-stone-600">Enter your delivery details. Our team contacts you for prepaid payment arrangements only. We never ask for OTPs.</p>
             {activeUser && (savedAddresses.length>0 || legacyAddresses.length>0) && <label className="mb-5 block text-sm font-medium">Use a saved address
               <select className="mt-2 w-full rounded border border-stone-300 bg-white p-3 text-sm" value={addressSelection} onChange={e=>chooseAddress(e.target.value)}>
