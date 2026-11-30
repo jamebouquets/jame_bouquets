@@ -227,10 +227,10 @@ export default function AuthModal({
           <div>
             <span className="text-[10px] font-bold uppercase tracking-wider text-rose-700">Jame Bouquets</span>
             <h2 className="font-serif text-2xl font-bold text-stone-900 mt-0.5">
-              {mode === 'login' && 'Sign In to Your Account'}
-              {mode === 'register' && 'Create Customer Account'}
-              {mode === 'otp_verify' && 'Verify Email with OTP'}
-              {mode === 'recover' && 'Recover your account'}
+              {mode === 'login' && <CustomerCopy id="auth.heading.login" fallback="Sign In to Your Account"/>}
+              {mode === 'register' && <CustomerCopy id="auth.heading.register" fallback="Create Customer Account"/>}
+              {mode === 'otp_verify' && <CustomerCopy id="auth.heading.otp" fallback="Verify Email with OTP"/>}
+              {mode === 'recover' && <CustomerCopy id="auth.heading.recover" fallback="Recover your account"/>}
             </h2>
           </div>
           <button
@@ -254,7 +254,7 @@ export default function AuthModal({
                   : 'border-transparent text-stone-500 hover:text-stone-800'
               }`}
             >
-              Sign In with Password
+              <CustomerCopy id="auth.tab.login" fallback="Sign In with Password"/>
             </button>
             <button
               data-flow-box="auth.register-tab" data-studio-action="local" type="button" onClick={() => {setMode('register');
@@ -266,7 +266,7 @@ export default function AuthModal({
                   : 'border-transparent text-stone-500 hover:text-stone-800'
               }`}
             >
-              Sign Up (OTP Verification)
+              <CustomerCopy id="auth.tab.register" fallback="Sign Up (OTP Verification)"/>
             </button>
           </div>
         )}
@@ -293,7 +293,7 @@ export default function AuthModal({
             <form data-flow-box="auth.login-form" onSubmit={handleLoginSubmit} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold text-stone-700 mb-1">
-                  Email Address *
+                  <CustomerCopy id="auth.label.email" fallback="Email Address *"/>
                 </label>
                 <div className="relative">
                   <Mail className="w-4 h-4 text-stone-400 absolute left-3 top-3" />
@@ -310,7 +310,7 @@ export default function AuthModal({
 
               <div>
                 <label className="block text-xs font-bold text-stone-700 mb-1">
-                  Password *
+                  <CustomerCopy id="auth.label.password" fallback="Password *"/>
                 </label>
                 <div className="relative">
                   <Lock className="w-4 h-4 text-stone-400 absolute left-3 top-3" />
@@ -332,7 +332,7 @@ export default function AuthModal({
                 </div>
               </div>
 
-              <button type="button" onClick={()=>{setError('');setSuccessNotice(null);setMode('recover');}} className="text-xs text-rose-700 underline">Forgot password?</button>
+              <button type="button" onClick={()=>{setError('');setSuccessNotice(null);setMode('recover');}} className="text-xs text-rose-700 underline"><CustomerCopy id="auth.forgot" fallback="Forgot password?"/></button>
               <div className="pt-1">
                 <button type="button" onClick={() => setShowOwnerCode(value => !value)}
                   aria-expanded={showOwnerCode}
@@ -403,7 +403,7 @@ export default function AuthModal({
 
               <div>
                 <label className="block text-xs font-bold text-stone-700 mb-1">
-                  Email Address (for OTP verification) *
+                  <CustomerCopy id="auth.label.registerEmail" fallback="Email Address (for OTP verification) *"/>
                 </label>
                 <div className="relative">
                   <Mail className="w-4 h-4 text-stone-400 absolute left-3 top-3" />
@@ -420,7 +420,7 @@ export default function AuthModal({
 
               <div>
                 <label className="block text-xs font-bold text-stone-700 mb-1">
-                  Mobile Number *
+                  <CustomerCopy id="auth.label.phone" fallback="Mobile Number *"/>
                 </label>
                 <div className="relative">
                   <Phone className="w-4 h-4 text-stone-400 absolute left-3 top-3" />
@@ -437,7 +437,7 @@ export default function AuthModal({
 
               <div>
                 <label className="block text-xs font-bold text-stone-700 mb-1">
-                  Choose a Password *
+                  <CustomerCopy id="auth.label.newPassword" fallback="Choose a Password *"/>
                 </label>
                 <div className="relative">
                   <Lock className="w-4 h-4 text-stone-400 absolute left-3 top-3" />
