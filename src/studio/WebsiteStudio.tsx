@@ -106,7 +106,7 @@ export default function WebsiteStudio({products,onPublished,onExit}:{products:Ri
   useEffect(()=>{const receive=(e:MessageEvent)=>{
     if(e.origin!==location.origin||e.source!==frame.current?.contentWindow)return;
     if(e.data?.type==='jb-studio-ready'){setReady(true);send();frame.current?.contentWindow?.postMessage({type:'jb-studio-snap',enabled:snapEnabled},location.origin);return;}
-    if(e.data?.type==='jb-studio-navigate'&&pageOptions.some(p=>p.id===e.data.area)){setSelection(null);setMode('pages');setPage(e.data.area);if(typeof e.data.productId==='string')setProductId(e.data.productId);setInspector('text');return;}
+    if(e.data?.type==='jb-studio-navigate'&&pageOptions.some(p=>p.id===e.data.area)){setSelection(null);setMode('pages');setPage(e.data.area);if(typeof e.data.productId==='string')setProductId(e.data.productId);else if(e.data.area==='policy')setProductId('delivery');setInspector('text');return;}
     if(e.data?.type==='jb-studio-flow-resize'&&typeof e.data.flowKey==='string'){patchFlow(e.data.flowKey,e.data.patch);return;}
     if(e.data?.type==='jb-studio-cart'){setSelection(null);setMode('pages');if(e.data.action==='open'){if(page!=='cart')returnFromCart.current=page;setPage('cart');setInspector('text');}else if(e.data.action==='close'){setPage(returnFromCart.current);setInspector('layout');}return;}
     if(e.data?.type==='jb-studio-clipboard'&&['copy','paste'].includes(e.data.action)){clipboardAction.current(e.data.action);return;}
