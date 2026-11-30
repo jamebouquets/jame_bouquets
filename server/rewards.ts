@@ -1,6 +1,7 @@
 import type {Db,ClientSession} from 'mongodb';
 import {rewardProgram,rewardProgress,type RewardVersion} from '../shared/rewards';
 export async function customerRewards(db:Db,account:any,session?:ClientSession){
+ if(account.accountDeletion||account.rewardRestriction)return {versionId:'',tiers:[],restriction:account.accountDeletion?'deletion_pending':String(account.rewardRestriction.reason||'restricted')};
  const opts=session?{session}:{};
  const config=await db.collection('reward_program').findOne({key:'active'},opts);
  const versions=(Array.isArray(config?.versions)?config.versions:[]) as RewardVersion[];
