@@ -814,7 +814,7 @@ export async function mongoHasCustomerOrder(email: string) {
   return (await database.collection('orders').countDocuments({ customerEmail: String(email).trim().toLowerCase(), status: { $ne: 'Cancelled' } }, { limit: 1 })) > 0;
 }
 
-export async function mongoUpdateCustomerProfile(email: string, changes: { name?: string; address?: string; addresses?: string[]; savedDeliveryAddresses?: import('../shared/deliveryAddress.js').SavedDeliveryAddress[] }, append?: import('../shared/deliveryAddress.js').SavedDeliveryAddress) {
+export async function mongoUpdateCustomerProfile(email: string, changes: { name?: string; firstName?:string;lastName?:string;alternativePhone?:string;birthDate?:string;address?: string; addresses?: string[]; savedDeliveryAddresses?: import('../shared/deliveryAddress.js').SavedDeliveryAddress[] }, append?: import('../shared/deliveryAddress.js').SavedDeliveryAddress) {
   const database = await getMongoDb();
   if (!database || !client) return null;
   let updated: any = null;
