@@ -1,3 +1,4 @@
+import {SIGNUP_CONSENT_VERSION} from '../../shared/signupConsent';
 import PasswordRecovery from './PasswordRecovery';
 import CustomerCopy from './CustomerCopy';
 import { useState, useEffect, type FormEvent } from 'react';
@@ -58,7 +59,7 @@ export default function AuthModal({
   const [termsAccepted,setTermsAccepted]=useState(false);
   const [privacyAccepted,setPrivacyAccepted]=useState(false);
   useEffect(()=>{if(!isOpen){setAdult(false);setTermsAccepted(false);setPrivacyAccepted(false);setMode('login');}},[isOpen]);
-  const consent={adult,termsAccepted,privacyAccepted,version:'2026-12-01-v1'};
+  const consent={adult,termsAccepted,privacyAccepted,version:SIGNUP_CONSENT_VERSION};
   // Register fields
   const [regName, setRegName] = useState('');
   const [regEmail, setRegEmail] = useState('');
