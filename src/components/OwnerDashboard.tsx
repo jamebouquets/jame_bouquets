@@ -90,7 +90,7 @@ export default function OwnerDashboard({
   onOpenSiteEditor,
 }: OwnerDashboardProps) {
   const [rewardCustomerFilter,setRewardCustomerFilter]=useState<'all'|'restricted'>('all');
-  const [activeTab, setActiveTab] = useState<'orders' | 'catalog' | 'stock' | 'customers' | 'coupons' | 'rewards' | 'rewardCustomers' | 'accountDeletion' | 'reviews' | 'blog' | 'about' | 'seoCollections' | 'settings'>('orders');
+  const [activeTab, setActiveTab] = useState<'orders' | 'catalog' | 'stock' | 'customers' | 'coupons' | 'rewards' | 'rewardCustomers' | 'accountDeletion' | 'reviews' | 'blog' | 'about' | 'seoCollections' | 'customPricing' | 'settings'>('orders');
   const [statusFilter, setStatusFilter] = useState<'ALL' | OrderStatus>('ALL');
   const [orderSearch, setOrderSearch] = useState('');
   const [orderFrom, setOrderFrom] = useState('');
@@ -196,6 +196,16 @@ export default function OwnerDashboard({
       return;
     }
     const ok = await onUpdateSettings(settingsForm);
+    if (ok) {
+      setSettingsSavedMessage(true);
+      setTimeout(() => setSettingsSavedMessage(false), 3000);
+    }
+  };
+
+  const handleSaveCustomPricing = async (e: FormEvent) => {
+    e.preventDefault();
+    setSettingsSavedMessage(false);
+    const ok = await onUpdateSettings({ ...settingsForm, customPricing: settingsForm.customPricing || DEFAULT_CUSTOM_PRICING });
     if (ok) {
       setSettingsSavedMessage(true);
       setTimeout(() => setSettingsSavedMessage(false), 3000);
@@ -351,6 +361,7 @@ export default function OwnerDashboard({
             ['blog', 'Blog', null],
             ['about', 'About Us', null],
             ['seoCollections', 'SEO Pages', null],
+            ['customPricing', 'Custom Order Pricing', null],
             ['settings', 'Settings', null],
           ] as const).map(([tab, label, count]) => (
             <button key={tab} type="button" onClick={() => setActiveTab(tab)}
@@ -713,6 +724,19 @@ export default function OwnerDashboard({
         {activeTab === 'blog' && <BlogEditor/>}
         {activeTab === 'about' && <AboutEditor/>}
         {activeTab === 'seoCollections' && <SeoCollectionEditor products={bouquets}/>}
+        {activeTab === 'customPricing' && (
+          <section className="mx-auto max-w-5xl space-y-5">
+            <div>
+              <h2 className="font-serif text-2xl text-stone-900">Custom Order Pricing</h2>
+              <p className="mt-1 max-w-3xl text-sm text-stone-500">Set per-flower prices, delivery charge, estimate markup and flower-count ranges for wrappers and decorations. These prices power the live estimate on the custom-order page.</p>
+            </div>
+            <form onSubmit={handleSaveCustomPricing} className="space-y-5">
+              <CustomPricingEditor value={settingsForm.customPricing||DEFAULT_CUSTOM_PRICING} onChange={customPricing=>setSettingsForm(current=>({...current,customPricing}))}/>
+              {settingsSavedMessage&&<p className="text-sm font-medium text-emerald-700" role="status">Custom order pricing saved.</p>}
+              <button type="submit" className="inline-flex items-center gap-2 rounded-xl bg-stone-900 px-6 py-3 text-xs font-bold uppercase tracking-wider text-white hover:bg-rose-700"><Save className="h-4 w-4"/>Save Custom Order Pricing</button>
+            </form>
+          </section>
+        )}
         {activeTab === 'settings' && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             
@@ -888,7 +912,6 @@ export default function OwnerDashboard({
                   <p className="text-xs text-stone-500">These are initial defaults. Review and save your actual size chart before accepting enquiries.</p>
                 </section>
 
-                <CustomPricingEditor value={settingsForm.customPricing||DEFAULT_CUSTOM_PRICING} onChange={customPricing=>setSettingsForm(current=>({...current,customPricing}))}/>
                 <div className="pt-2">
                   <button
                     type="submit"
