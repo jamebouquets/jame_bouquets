@@ -15,3 +15,5 @@ Sitemap: https://jamebouquets.in/blog-sitemap.xml
 Sitemap: https://jamebouquets.in/product-sitemap.xml
 
 Sitemap: https://jamebouquets.in/collections-sitemap.xml
+
+Sitemap: https://jamebouquets.in/pages-sitemap.xml
