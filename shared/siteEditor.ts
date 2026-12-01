@@ -1,3 +1,4 @@
+import {sanitizeStudioPro,type StudioPro} from './studioPro';
 import {sanitizeFlowLayouts,type FlowLayouts} from './flowLayout';
 import {sanitizeProfileDesign,type ProfileDesign} from './profileDesign';
 export type SectionId = 'hero' | 'collections' | 'shop' | 'reviews' | 'custom' | 'story';
@@ -682,6 +683,7 @@ export interface SiteContent {
   studioThemes: StudioThemeLibrary;
   canvasOffsets: CanvasOffsets;
   flowLayouts?: FlowLayouts;
+  studioPro?: StudioPro;
   cartIconUrl: string;
   storeDesign: StoreDesign;
   promotion: PromotionConfig;
@@ -835,6 +837,7 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
   studioThemes: {active:'',custom:[],archived:[],originals:{}},
   canvasOffsets: {},
   flowLayouts: {},
+  studioPro: sanitizeStudioPro(null),
   cartIconUrl: '',
   storeDesign: DEFAULT_STORE_DESIGN,
   promotion: DEFAULT_PROMOTION,
@@ -1185,6 +1188,7 @@ export function sanitizeSiteContent(value: unknown, includeLibrary = true): Site
     studioThemes: {active:'',custom:[],archived:[],originals:{}},
     canvasOffsets: sanitizeCanvasOffsets(raw.canvasOffsets),
     flowLayouts: sanitizeFlowLayouts(raw.flowLayouts),
+    studioPro: sanitizeStudioPro(raw.studioPro),
     cartIconUrl: safeEditorImage(raw.cartIconUrl),
     storeDesign: {
       enabled: sd.enabled === true,
