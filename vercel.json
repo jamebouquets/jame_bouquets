@@ -1,6 +1,14 @@
 {
   "rewrites": [
     {
+      "source": "/pages/:slug",
+      "destination": "https://jame-bouquets.onrender.com/pages/:slug"
+    },
+    {
+      "source": "/pages-sitemap.xml",
+      "destination": "https://jame-bouquets.onrender.com/pages-sitemap.xml"
+    },
+    {
       "source": "/vipmembersfaq",
       "destination": "/app-shell.html"
     },
