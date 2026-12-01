@@ -38,7 +38,7 @@ export function responsiveFlowBox(devices:Partial<Record<FlowDevice,FlowBox>>|un
  return {...scaled,...devices?.[device]};
 }
 export function flowDeclarations(b:FlowBox,key:string){
- const a:string[]=[];if(b.hidden)a.push('display:none!important');
+ const a:string[]=[];
  if(b.linked)a.push('border-radius:var(--studio-radius)!important','box-shadow:var(--studio-shadow)');
  if(b.layout&&key.startsWith('box:')){a.push('display:'+(b.layout==='grid'?'grid':'flex')+'!important');if(b.layout==='grid')a.push('grid-template-columns:repeat('+(b.columns||2)+',minmax(0,1fr))!important');else a.push('flex-direction:'+b.layout+'!important','flex-wrap:'+(b.wrap===false?'nowrap':'wrap'));}
  if(b.opacity!==undefined)a.push('opacity:'+b.opacity/100);
@@ -57,6 +57,7 @@ export function flowDeclarations(b:FlowBox,key:string){
  if(b.borderWidth!==undefined)a.push('border-width:'+b.borderWidth+'px!important','border-style:solid');
  for(const side of ['Top','Right','Bottom','Left'] as const){for(const prop of ['padding','margin'] as const){const v=b[(prop+side) as keyof FlowBox];if(typeof v==='number')a.push(prop+'-'+side.toLowerCase()+':'+v+'px!important');}}
  if(b.align)a.push('align-self:'+b.align);
+ if(b.hidden)a.push('display:none!important');
  return a.join(';');
 }
 export function flowStyles(layouts:FlowLayouts|undefined,theme:string){
