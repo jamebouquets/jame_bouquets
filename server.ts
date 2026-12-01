@@ -1118,12 +1118,28 @@ async function startServer() {
   });
 
 
+  // Promote only an explicitly scheduled immutable snapshot. Compare revision to avoid
+  // overwriting a concurrent save/publish. Public reads also promote due schedules.
+  const promoteScheduledSite = async (db:any) => {
+    const collection=db.collection('site_content');
+    for(let i=0;i<3;i++){
+      const doc=await collection.findOne({key:'homepage'});
+      const scheduled=doc?.scheduled;
+      if(!scheduled?.at||scheduled.at>new Date().toISOString())return doc;
+      const revision=Number(doc.revision||0);
+      const content=sanitizeSiteContent(scheduled.content);
+      const entry={revision:Number(doc.publishedRevision||0),publishedAt:doc.publishedAt||null,content:sanitizeSiteContent(doc.published||DEFAULT_SITE_CONTENT)};
+      const result=await collection.updateOne({key:'homepage',revision,'scheduled.at':scheduled.at},{$set:{published:content,publishedAt:new Date().toISOString(),publishedRevision:revision+1},$unset:{scheduled:''},$inc:{revision:1},$push:{history:{$each:[entry],$slice:-8}}});
+      if(result.matchedCount)return collection.findOne({key:'homepage'});
+    }
+    return collection.findOne({key:'homepage'});
+  };
   // Public home content is always the last published version, never an owner's draft.
   app.get('/api/site-content', async (_req, res) => {
     try {
       const database = await getMongoDb();
       if (!database) return res.status(503).json({ success: false, error: 'Homepage settings are temporarily unavailable.' });
-      const doc = await database.collection('site_content').findOne({ key: 'homepage' });
+      const doc = await promoteScheduledSite(database);
       res.set('Cache-Control', 'no-store');
       return res.json({ success: true, content: sanitizeSiteContent(doc?.published || DEFAULT_SITE_CONTENT) });
     } catch (error) {
@@ -1140,7 +1156,7 @@ async function startServer() {
         revision: 0, publishedRevision: 0, history: [], publishedAt: null,
       } }, { upsert: true }
     );
-    return database.collection('site_content').findOne({ key: 'homepage' });
+    return promoteScheduledSite(database);
   };
 
   // All authoring endpoints are strictly owner-authenticated and CSRF-header protected.
@@ -1157,6 +1173,7 @@ async function startServer() {
         revision: Number(doc?.revision || 0),
         publishedRevision: Number(doc?.publishedRevision || 0),
         publishedAt: doc?.publishedAt || null,
+        scheduledPublishAt: doc?.scheduled?.at || null,
         history: Array.isArray(doc?.history) ? doc.history.slice(-8).reverse().map((entry: any) => ({
           revision: entry.revision, publishedAt: entry.publishedAt,
           content: sanitizeSiteContent(entry.content),
@@ -1201,6 +1218,13 @@ async function startServer() {
         return res.status(409).json({ success: false, error: 'This version is outdated. Reload the latest draft before publishing.' });
       }
       const content = sanitizeSiteContent(doc?.draft || DEFAULT_SITE_CONTENT);
+      if(req.body?.publishAt!==undefined){
+        const time=Date.parse(String(req.body.publishAt));if(!Number.isFinite(time)||time<=Date.now()+10000||time>Date.now()+366*86400000)return res.status(400).json({success:false,error:'Choose a publish time within the next year, at least 10 seconds from now.'});
+        const at=new Date(time).toISOString();
+        const result=await database.collection('site_content').updateOne({key:'homepage',revision},{$set:{scheduled:{at,content}},$inc:{revision:1}});
+        if(!result.matchedCount)return res.status(409).json({success:false,error:'The draft changed. Reload and retry.'});
+        return res.json({success:true,revision:revision+1,scheduledPublishAt:at});
+      }
       const publishedAt = new Date().toISOString();
       const entry = { revision: Number(doc?.publishedRevision || 0), publishedAt: doc?.publishedAt || null,
         content: sanitizeSiteContent(doc?.published || DEFAULT_SITE_CONTENT) };
@@ -1208,6 +1232,7 @@ async function startServer() {
         { key: 'homepage', revision },
         {
           $set: { published: content, publishedAt, publishedRevision: revision + 1 },
+          $unset: { scheduled: '' },
           $inc: { revision: 1 },
           $push: { history: { $each: [entry], $slice: -8 } },
         } as any
@@ -1220,6 +1245,20 @@ async function startServer() {
     }
   });
 
+  app.post('/api/admin/site-content/cancel-schedule',requireOwner,requireClientHeader,async(req,res)=>{
+    try{const database=await getMongoDb();if(!database)return res.status(503).json({success:false,error:'Database unavailable'});
+      const revision=Number(req.body?.revision);if(!Number.isInteger(revision)||revision<0)return res.status(400).json({success:false,error:'Invalid revision'});
+      const result=await database.collection('site_content').updateOne({key:'homepage',revision},{$unset:{scheduled:''},$inc:{revision:1}});
+      return result.matchedCount?res.json({success:true,revision:revision+1}):res.status(409).json({success:false,error:'Reload the latest draft'});
+    }catch{return res.status(500).json({success:false,error:'Unable to cancel schedule'});}
+  });
+  app.get('/pages-sitemap.xml',async(_req,res)=>{
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const doc=await promoteScheduledSite(db);
+      const pages=sanitizeSiteContent(doc?.published||DEFAULT_SITE_CONTENT).studioPro?.pages||[];
+      const urls=pages.filter(p=>p.enabled&&p.index).map(p=>'<url><loc>https://jamebouquets.in/pages/'+p.slug+'</loc></url>');
+      return res.set('Cache-Control','no-store').type('application/xml').send('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+urls.join('')+'</urlset>');
+    }catch{return res.sendStatus(503);}
+  });
   // Public catalogue read; writes require owner auth.
   // Delhivery read-only serviceability. No shipment is created or charged.
   const localShipping = (pin: string) => {
@@ -2344,6 +2383,13 @@ async function startServer() {
     app.get('/all-products', (_req, res) => res.sendFile(path.join(distPath, 'catalogue.html')));
     app.get('/returnpolicy', (_req, res) => res.sendFile(path.join(distPath, 'return-policy.html')));
     app.get(['/admin/editor', '/owner-login', '/vipmembersfaq'], (_req, res) => res.sendFile(path.join(distPath, 'app-shell.html')));
+    app.get('/pages/:slug',async(req,res)=>{
+      try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const doc=await promoteScheduledSite(db);const p=sanitizeSiteContent(doc?.published||DEFAULT_SITE_CONTENT).studioPro?.pages.find(p=>p.enabled&&p.slug===req.params.slug);
+        if(!p)return res.status(404).sendFile(path.join(distPath,'404.html'));
+        if(!p.index)res.set('X-Robots-Tag','noindex');
+        return res.set('Cache-Control','no-store').sendFile(path.join(distPath,'app-shell.html'));
+      }catch{return res.sendStatus(503);}
+    });
     app.get('/products/:productId', async (req, res) => {
       try {
         const db = await getMongoDb();
@@ -2356,6 +2402,7 @@ async function startServer() {
     app.get('*', (_req, res) => res.status(404).sendFile(path.join(distPath, '404.html')));
   }
 
+  setInterval(()=>void getMongoDb().then(db=>db&&promoteScheduledSite(db)).catch(()=>{}),30000).unref();
   startShadowfaxReconciliation(trackingOrders);
   void processDueAccountDeletions().catch(()=>{});
   setInterval(()=>void processDueAccountDeletions().catch(()=>{}),15*60*1000).unref();
