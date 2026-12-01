@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/download_app",
+      "destination": "/download-app.html"
+    },
+    {
       "source": "/pages/:slug",
       "destination": "https://jame-bouquets.onrender.com/pages/:slug"
     },
