@@ -171,7 +171,7 @@ export async function apiGetCustomers(): Promise<{ connected: boolean; customers
 }
 
 export async function apiRegisterCustomer(customer: {
-  name: string; email: string; phone?: string; address?: string; password?: string; verificationToken: string;
+  name: string; email: string; phone?: string; address?: string; password?: string; verificationToken: string; consent: {adult:boolean;termsAccepted:boolean;privacyAccepted:boolean;version:string};
 }): Promise<{ success: boolean; connected: boolean; user?: UserAccount; error?: string }> {
   try {
     const res = await fetch(`${API_URL}/api/customers/register`, { method: 'POST', headers: jsonHeaders, credentials: 'include', body: JSON.stringify(customer) });
