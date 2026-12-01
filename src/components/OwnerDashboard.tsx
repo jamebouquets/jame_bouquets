@@ -1,3 +1,4 @@
+import AppDownloadsCard from './AppDownloadsCard';
 import {AccountDeletionManager,RewardCustomerList} from './RewardRestrictions';
 import RewardManager from './RewardManager';
 import {apiDeleteOrder} from '../services/api';
@@ -332,6 +333,7 @@ export default function OwnerDashboard({
 
         </section>
 
+        <AppDownloadsCard/>
         <nav aria-label="Owner dashboard sections" className="flex flex-wrap gap-1.5 border-b border-stone-200 pb-3">
           {([
             ['orders', 'Orders', orders.length],
