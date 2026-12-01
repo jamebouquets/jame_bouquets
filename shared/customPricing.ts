@@ -64,6 +64,10 @@ export function estimateCustomOrder(input: CustomEstimateInput, rawPricing: Cust
 
 // Kept for the retired home-page builder while stored site content can still reference it.
 export type WrapperType = 'paper' | 'net';
+export interface CustomQuoteInput {
+  flowers: number; wrappers: number; wrapperType: WrapperType;
+  gypsy: boolean; glitter: boolean; deliveryDate: string;
+}
 export function minimumWrappers(flowers: number): number {
   return Math.ceil(flowers / 10) * 2;
 }
