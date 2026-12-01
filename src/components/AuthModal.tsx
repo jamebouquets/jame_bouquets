@@ -264,7 +264,7 @@ export default function AuthModal({
                   : 'border-transparent text-stone-500 hover:text-stone-800'
               }`}
             >
-              <CustomerCopy id="auth.tab.login" fallback="Sign In with Password"/>
+              <CustomerCopy id="auth.tab.login" fallback="Log In"/>
             </button>
             <button
               data-flow-box="auth.register-tab" data-studio-action="local" type="button" onClick={() => {setMode('register');
@@ -276,7 +276,7 @@ export default function AuthModal({
                   : 'border-transparent text-stone-500 hover:text-stone-800'
               }`}
             >
-              <CustomerCopy id="auth.tab.register" fallback="Sign Up (OTP Verification)"/>
+              <CustomerCopy id="auth.tab.register" fallback="Create new account"/>
             </button>
           </div>
         )}
