@@ -34,6 +34,7 @@ interface AuthModalProps {
   onLoginSuccess: (user: UserAccount) => void;
   onAdminLoginSuccess: () => void;
   onRegisterSuccess: (user: UserAccount) => void;
+  onOpenPolicy?: (policy: 'terms'|'privacy') => void;
 }
 
 export default function AuthModal({
@@ -42,6 +43,7 @@ export default function AuthModal({
   onLoginSuccess,
   onAdminLoginSuccess,
   onRegisterSuccess,
+  onOpenPolicy,
 }: AuthModalProps) {
   const [mode, setMode] = useState<'login' | 'register' | 'otp_verify' | 'recover'>('login');
   
@@ -52,6 +54,11 @@ export default function AuthModal({
   const [showOwnerCode, setShowOwnerCode] = useState(false);
   const [showLoginPassword, setShowLoginPassword] = useState(false);
 
+  const [adult,setAdult]=useState(false);
+  const [termsAccepted,setTermsAccepted]=useState(false);
+  const [privacyAccepted,setPrivacyAccepted]=useState(false);
+  useEffect(()=>{if(!isOpen){setAdult(false);setTermsAccepted(false);setPrivacyAccepted(false);setMode('login');}},[isOpen]);
+  const consent={adult,termsAccepted,privacyAccepted,version:'2026-12-01-v1'};
   // Register fields
   const [regName, setRegName] = useState('');
   const [regEmail, setRegEmail] = useState('');
@@ -88,12 +95,13 @@ export default function AuthModal({
   // Send real OTP to user's email via the backend email API
   const handleSendOtp = async (targetEmail: string, targetName: string) => {
     setError('');
+    if(!adult||!termsAccepted||!privacyAccepted){setError('Please confirm your age and accept the terms and privacy notice.');return;}
     setIsSendingOtp(true);
     try {
       const response = await fetch(`${API_URL}/api/send-otp`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: targetEmail, name: targetName }),
+        body: JSON.stringify({ email: targetEmail, name: targetName, consent }),
       });
       const data = await response.json();
 
@@ -163,6 +171,7 @@ export default function AuthModal({
         address: regAddress.trim(),
         password: regPassword,
         verificationToken: data.verificationToken,
+        consent,
       });
       if (!registration.success || !registration.user) {
         throw new Error(registration.error || 'Could not create your account. Please try again.');
@@ -476,9 +485,15 @@ export default function AuthModal({
                 </div>
               </div>
 
+              <div data-flow-box="auth.signup-consent" className="space-y-3 rounded-lg border border-stone-200 p-3 text-xs font-normal text-stone-700">
+                <label className="flex items-start gap-2"><input type="checkbox" required checked={adult} onChange={e=>setAdult(e.target.checked)} className="mt-0.5 accent-rose-800"/><span>I confirm that I am 18 years of age or older.</span></label>
+                <div className="flex items-start gap-2"><input id="signup-terms" type="checkbox" required checked={termsAccepted} onChange={e=>setTermsAccepted(e.target.checked)} className="mt-0.5 accent-rose-800"/><span><label htmlFor="signup-terms">I have read and agree to the </label><button type="button" className="underline underline-offset-2" onClick={()=>onOpenPolicy?.('terms')}>Terms &amp; Conditions</button>.</span></div>
+                <div className="flex items-start gap-2"><input id="signup-privacy" type="checkbox" required checked={privacyAccepted} onChange={e=>setPrivacyAccepted(e.target.checked)} className="mt-0.5 accent-rose-800"/><span><label htmlFor="signup-privacy">I have read the </label><button type="button" className="underline underline-offset-2" onClick={()=>onOpenPolicy?.('privacy')}>Privacy Notice</button><label htmlFor="signup-privacy"> and agree to the processing of my details to manage my account and orders.</label></span></div>
+                <p className="text-[11px]">If you are under 18, please ask a parent or guardian to use their own account.</p>
+              </div>
               <button
                 type="submit"
-                disabled={isSendingOtp}
+                disabled={isSendingOtp||!adult||!termsAccepted||!privacyAccepted}
                 className="w-full py-3.5 rounded-xl bg-stone-900 hover:bg-rose-700 disabled:opacity-60 text-white font-semibold text-xs tracking-wider uppercase transition-colors shadow-md flex items-center justify-center gap-2 cursor-pointer mt-2"
               >
                 {isSendingOtp ? (
