@@ -579,3 +579,5 @@ export async function apiManageRewardRestrictions(payload:{action:'settings'|'re
 
 export type ProductOffer=Pick<Coupon,'code'|'discountType'|'discountValue'|'applicableProductIds'>;
 export async function apiProductOffers(){return parseResponse<{offers:ProductOffer[]}>(await fetch(API_URL+'/api/customers/product-offers',{headers:jsonHeaders,credentials:'include',cache:'no-store'}));}
+
+export async function apiGetAppDownloads(){const res=await fetch(API_URL+'/api/admin/app-downloads',{credentials:'include',cache:'no-store'});return parseResponse<{total:number;recent:{id:string;version:string;at:string;customer:string}[]}>(res);}
