@@ -1,3 +1,4 @@
+import {validSignupConsent,recordSignupConsent} from './shared/signupConsent';
 import {setAccountDeletion,processDueAccountDeletions,finalizeAccountDeletion,accountOrderFilter} from './server/mongodb';
 import {VIP_RANKS,DEFAULT_VIP_BADGES,resolveVipBadge,type VipBadgeVersion,type VipBadgeRule} from './shared/vipBadges';
 import {customerRewards} from './server/rewards';
@@ -669,6 +670,7 @@ async function startServer() {
   // 1. Send OTP to customer's email address
   app.post('/api/send-otp', async (req, res) => {
     try {
+      if(!validSignupConsent(req.body?.consent))return res.status(400).json({success:false,error:'Confirm your age and accept the current terms and privacy notice before requesting a signup code.'});
       if (!AGENTMAIL_API_KEY || !AGENTMAIL_INBOX_ID) {
         return res.status(500).json({
           success: false,
@@ -860,6 +862,8 @@ async function startServer() {
   app.post('/api/customers/register', requireClientHeader, async (req, res) => {
     try {
       const { name, email, phone, address, password, verificationToken } = req.body || {};
+      const signupConsent=recordSignupConsent(req.body?.consent);
+      if(!signupConsent)return res.status(400).json({success:false,error:'Confirm that you are 18 or older and accept the current terms and privacy notice before registering.'});
       if (!name || !email || !phone || !password || typeof verificationToken !== 'string') return res.status(400).json({ success: false, error: 'Name, email, phone, password and email verification are required.' });
       const otpAuth = verifyToken(verificationToken);
       const normalizedEmail = String(email).trim().toLowerCase();
@@ -867,7 +871,7 @@ async function startServer() {
       if (typeof name !== 'string' || name.trim().length < 2 || name.length > 120 || /[<>\x00-\x1f]/.test(name) || typeof email !== 'string' || email.length > 254 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(normalizedEmail) || typeof phone !== 'string' || !/^\+?[0-9]{10,15}$/.test(phone.trim()) || (address != null && (typeof address !== 'string' || address.length > 500 || /[<>\x00-\x1f]/.test(address))) || typeof password !== 'string' || password.length > 128) return res.status(400).json({ success: false, error: 'Invalid registration details.' });
       if (await mongoFindCustomerByEmail(normalizedEmail)) return res.status(409).json({ success: false, error: 'Unable to register. Please sign in or contact support.' });
       if (String(password).length < 6) return res.status(400).json({ success: false, error: 'Password must be at least 6 characters.' });
-      const saved = await mongoSaveCustomer({ name: String(name).trim(), email: normalizedEmail, phone: String(phone).trim(), address: String(address || '').trim(), password, isVerified: true });
+      const saved = await mongoSaveCustomer({ name: String(name).trim(), email: normalizedEmail, phone: String(phone).trim(), address: String(address || '').trim(), password, isVerified: true, signupConsent });
       if (!saved) return res.status(503).json({ success: false, connected: false, error: 'Database is unavailable. Please try again.' });
       const token = signToken({ role: 'customer', email: normalizedEmail,sessionVersion:saved.sessionVersion||'' }, 60 * 60 * 24 * 30);
       setAuthCookie(res, CUSTOMER_COOKIE, token, 60 * 60 * 24 * 30);
