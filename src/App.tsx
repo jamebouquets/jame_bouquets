@@ -1220,6 +1220,7 @@ renderCatalogue(true)
       {/* Customer Sign In / Register Modal with OTP & Password */}
       {authModalOpen && (
         <AuthModal
+          onOpenPolicy={setPolicyOpen}
           isOpen={authModalOpen}
           onClose={() => setAuthModalOpen(false)}
           onAdminLoginSuccess={handleOwnerLoginSuccess}
