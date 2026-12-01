@@ -43,6 +43,7 @@ export interface SiteEditorPayload {
   revision: number;
   publishedRevision: number;
   publishedAt: string | null;
+  scheduledPublishAt?:string|null;
   history: SiteEditorVersion[];
 }
 
@@ -60,6 +61,7 @@ export async function apiGetSiteEditor(): Promise<SiteEditorPayload> {
     revision: data.revision,
     publishedRevision: data.publishedRevision,
     publishedAt: data.publishedAt,
+    scheduledPublishAt: data.scheduledPublishAt||null,
     history: Array.isArray(data.history) ? data.history : [],
   };
 }
@@ -78,6 +80,14 @@ export async function apiPublishSiteEditor(revision: number) {
   return parseResponse<{ success: boolean; revision: number; published: SiteContent; publishedAt: string }>(res);
 }
 
+export async function apiScheduleSiteEditor(revision:number,publishAt:string){
+  const res=await fetch(API_URL+'/api/admin/site-content/publish',{method:'POST',headers:jsonHeaders,credentials:'include',body:JSON.stringify({revision,publishAt})});
+  return parseResponse<{success:boolean;revision:number;scheduledPublishAt:string}>(res);
+}
+export async function apiCancelSiteSchedule(revision:number){
+  const res=await fetch(API_URL+'/api/admin/site-content/cancel-schedule',{method:'POST',headers:jsonHeaders,credentials:'include',body:JSON.stringify({revision})});
+  return parseResponse<{success:boolean;revision:number}>(res);
+}
 /** Removes a previously replaced managed photo only when it is not used by the
  * published storefront, draft, or rollback history. No-op for shared photos. */
 export async function apiCleanupUnusedImage(url: string): Promise<'deleted' | 'skipped'> {
