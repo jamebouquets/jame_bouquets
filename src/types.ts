@@ -39,6 +39,7 @@ export interface CustomerDetails {
   fullName: string;
   email: string;
   phone: string;
+  alternativePhone?: string;
   deliveryAddress: string;
   city: string;
   pincode: string;
@@ -156,6 +157,7 @@ export interface StoreSettings {
   city: string;
   address: string;
   deliveryFee: number;
+  codHandlingCharge?: number;
   freeDeliveryThreshold: number;
   preparationDays?: number;
   standardDeliveryEnabled?: boolean;

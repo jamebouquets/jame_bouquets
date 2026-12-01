@@ -401,6 +401,7 @@ export async function apiGetSettings(): Promise<{ connected: boolean; settings: 
       address: safeString(s.address, 'Berhampore, Murshidabad, West Bengal'),
       logoUrl: safeString(s.logoUrl, ''),
       deliveryFee: Number.isFinite(Number(s.deliveryFee)) ? Number(s.deliveryFee) : 0,
+      codHandlingCharge: Number.isInteger(Number(s.codHandlingCharge)) && Number(s.codHandlingCharge) >= 0 ? Number(s.codHandlingCharge) : 0,
       freeDeliveryThreshold: Number.isFinite(Number(s.freeDeliveryThreshold)) ? Number(s.freeDeliveryThreshold) : 0,
       preparationDays: Number.isInteger(s.preparationDays)&&s.preparationDays>=0&&s.preparationDays<=30?s.preparationDays:3,
       standardDeliveryEnabled:s.standardDeliveryEnabled!==false,

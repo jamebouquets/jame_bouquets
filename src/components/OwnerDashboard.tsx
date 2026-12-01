@@ -834,6 +834,17 @@ export default function OwnerDashboard({
                   </label>
                   <p className="mt-2 text-xs text-stone-500">Set 0 to disable. Eligible standard/local orders get free delivery, while courier charges are paid by the store. Express delivery is charged separately. Eligibility is based on product subtotal before coupons.</p>
                 </section>
+                <section className="border border-stone-200 bg-[#FCFAF7] p-5 sm:p-6">
+                  <h4 className="font-serif text-xl text-stone-900">Cash on Delivery handling</h4>
+                  <label className="mt-4 block text-xs font-medium text-stone-700">
+                    COD handling charge (₹)
+                    <input type="number" min="0" max="10000" step="1" required
+                      value={settingsForm.codHandlingCharge ?? 0}
+                      onChange={event => setSettingsForm(current => ({ ...current, codHandlingCharge: Number(event.target.value) }))}
+                      className="mt-2 w-full border border-stone-300 bg-white px-4 py-3 text-sm text-stone-900"/>
+                  </label>
+                  <p className="mt-2 text-xs text-stone-500">This fee is added only to Cash on Delivery orders. Set 0 to disable it. The customer sees it in the checkout total.</p>
+                </section>
                 <section className="border border-stone-200 bg-[#FCFAF7] p-5 sm:p-6 space-y-3">
                   <h4 className="font-serif text-xl text-stone-900">Delivery methods & preparation</h4>
                   <label className="block text-xs font-medium">Preparation and packaging days (before courier pickup)<input type="number" min="0" max="30" step="1" required value={settingsForm.preparationDays??3} onChange={e=>setSettingsForm(current=>({...current,preparationDays:Number(e.target.value)}))} className="mt-2 w-full rounded border p-3"/></label>

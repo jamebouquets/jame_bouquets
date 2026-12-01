@@ -145,6 +145,7 @@ export default function OrderDetailsModal({ order, onClose, onUpdateStatus, onSh
                   <div>
                     <span className="text-[10px] text-stone-400 uppercase font-bold">Contact Phone</span>
                     <p className="font-medium text-stone-800">{order.customer.phone}</p>
+                    {order.customer.alternativePhone && <p className="mt-1 text-[11px] text-stone-500">Alternative: {order.customer.alternativePhone}</p>}
                   </div>
                   <div className="flex items-center gap-1.5">
                     <a
@@ -189,7 +190,7 @@ export default function OrderDetailsModal({ order, onClose, onUpdateStatus, onSh
                 <div className="pt-1 border-t border-stone-200/60">
                   <span className="text-[10px] text-stone-400 uppercase font-bold">Preferred Schedule</span>
                   <p className="font-semibold text-stone-800">
-                    {order.customer.deliveryDate} ({order.customer.deliveryTimeSlot || 'Standard'})
+                    {order.customer.deliveryDate ? order.customer.deliveryDate + ' (' + (order.customer.deliveryTimeSlot || 'Standard') + ')' : 'No preferred date · approximate estimate shown to customer'}
                   </p>
                 </div>
 
@@ -207,7 +208,7 @@ export default function OrderDetailsModal({ order, onClose, onUpdateStatus, onSh
             <h3 className="font-serif text-lg text-stone-900">Contact & confirmation</h3>
             <p className="mt-2 text-sm text-stone-600">Customer submitted the order online. Call to confirm the items, availability and payment arrangements.</p>
             <p className="mt-2 text-sm font-medium text-stone-800">Product subtotal: ₹{order.subtotal}</p>
-            {order.orderType!=='Custom'&&<div className="mt-3 space-y-2"><p className="text-sm font-medium">Payment method: {isCod?'Cash on Delivery':'Prepaid (manual)'}</p><p className="text-sm">Payment status: <strong className={paid?'text-emerald-700':'text-amber-700'}>{paid?'Paid':order.payment.paymentStatus==='Refunded'?'Refunded':'Unpaid'}</strong>{isCod&&!paid?' · Collect on delivery':''}</p><p className="text-sm">Amount: ₹{order.totalAmount}</p>{!paid&&order.payment.paymentStatus!=='Refunded'&&order.status!=='Cancelled'&&(isCod?order.status==='Delivered':!order.courierShipment)&&<button type="button" disabled={busy} onClick={()=>void markPaid()} className="rounded bg-stone-900 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">Mark as Paid</button>}{message&&<p className="text-xs" role="status">{message}</p>}</div>}
+            {order.orderType!=='Custom'&&<div className="mt-3 space-y-2"><p className="text-sm font-medium">Payment method: {isCod?'Cash on Delivery':'Prepaid (manual)'}</p><p className="text-sm">Payment status: <strong className={paid?'text-emerald-700':'text-amber-700'}>{paid?'Paid':order.payment.paymentStatus==='Refunded'?'Refunded':'Unpaid'}</strong>{isCod&&!paid?' · Collect on delivery':''}</p>{order.codHandlingCharge ? <p className="text-sm">COD handling charge: ₹{order.codHandlingCharge}</p> : null}<p className="text-sm">Amount: ₹{order.totalAmount}</p>{!paid&&order.payment.paymentStatus!=='Refunded'&&order.status!=='Cancelled'&&(isCod?order.status==='Delivered':!order.courierShipment)&&<button type="button" disabled={busy} onClick={()=>void markPaid()} className="rounded bg-stone-900 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">Mark as Paid</button>}{message&&<p className="text-xs" role="status">{message}</p>}</div>}
           </div>
 
           {order.orderType === 'Custom' && order.customDetails && (

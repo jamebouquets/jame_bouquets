@@ -13,6 +13,7 @@ export const INITIAL_SETTINGS: StoreSettings = {
   city: "Berhampore, Murshidabad",
   address: "Berhampore, Murshidabad, West Bengal",
   deliveryFee: 49,
+  codHandlingCharge: 0,
   freeDeliveryThreshold: 999,
 };
 

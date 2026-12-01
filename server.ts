@@ -2053,13 +2053,16 @@ async function startServer() {
       const rawItems = Array.isArray(body.items) ? body.items : [];
       if (!rawItems.length) return res.status(400).json({ success: false, error: 'Your cart is empty.' });
       const c = body.customer || {};
-      const required = ['fullName', 'email', 'phone', 'deliveryAddress', 'city', 'pincode'];
-      for (const key of required) if (!String(c[key] || '').trim()) return res.status(400).json({ success: false, error: `Customer ${key} is required.` });
-      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(c.email).trim())) return res.status(400).json({ success: false, error: 'A valid customer email is required.' });
+      const customerAuth = await getCustomerAuth(req);
+      const customerEmail = String(c.email || (customerAuth?.role === 'customer' ? customerAuth.email : '')).trim().toLowerCase();
+      const required = ['fullName', 'phone', 'deliveryAddress', 'city', 'pincode'];
+      for (const key of required) if (!String(c[key] || '').trim()) return res.status(400).json({ success: false, error: 'Customer ' + key + ' is required.' });
+      if (customerEmail && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(customerEmail)) return res.status(400).json({ success: false, error: 'A valid customer email is required.' });
+      if(c.alternativePhone && !/^[0-9+() .-]{7,25}$/.test(String(c.alternativePhone).trim())) return res.status(400).json({success:false,error:'Enter a valid alternative phone number.'});
       if (!/^\d{6}$/.test(String(c.pincode).replace(/\s/g, ''))) return res.status(400).json({ success: false, error: 'A valid 6-digit pincode is required.' });
       if (!/^[0-9]{6}$/.test(String(c.pincode || ''))) return res.status(400).json({ success: false, error: 'Enter a valid 6-digit delivery PIN code.' });
 
-      const registered=await mongoFindCustomerByEmail(String(c.email).trim().toLowerCase());
+      const registered=customerEmail?await mongoFindCustomerByEmail(customerEmail):null;
       if(accountBanned(registered?.bannedUntil))return res.status(403).json({success:false,error:'Account ordering is suspended.'});
       // Requested date is optional.
       const database = await getMongoDb();
@@ -2119,38 +2122,38 @@ async function startServer() {
       } catch {
         return res.status(503).json({ success: false, error: 'Courier rate is unavailable. Your order has not been placed. Please try later.' });
       }
-      const codHandlingCharge = 0;
+      const paymentMethod=body.payment?.method??'PREPAID';
+      if(!['PREPAID','COD','CONTACT_LATER'].includes(paymentMethod))return res.status(400).json({success:false,error:'Select prepaid or cash on delivery.'});
+      const configuredCodFee=Number(shippingSettings.codHandlingCharge||0);
+      const codHandlingCharge=paymentMethod==='COD'&&Number.isInteger(configuredCodFee)&&configuredCodFee>=0?configuredCodFee:0;
       let discountAmount = 0;
       const couponCode = String(body.couponCode || '').trim().toUpperCase();
       let couponDoc: any = null;
       if (couponCode) {
         const auth = await getCustomerAuth(req);
-        if (auth?.role !== 'customer' || !auth.email || !(await mongoFindCustomerByEmail(auth.email))?.isVerified || auth.email !== String(c.email).trim().toLowerCase()) return res.status(401).json({ success: false, error: 'Sign in with a verified account and use its email to apply coupons.' });
+        if (auth?.role !== 'customer' || !auth.email || !(await mongoFindCustomerByEmail(auth.email))?.isVerified || auth.email !== customerEmail) return res.status(401).json({ success: false, error: 'Sign in with a verified account and use its email to apply coupons.' });
         couponDoc = await mongoFindCoupon(couponCode);
         if(couponDoc&&(couponDoc.rewardTierId||couponDoc.rewardCustomerId||couponDoc.vipReward===true)){const account=await mongoFindCustomerByEmail(auth.email);if(!account||account.accountDeletion||account.rewardRestriction||couponDoc.rewardCustomerId!==account.customerId||(await (await getMongoDb())?.collection('reward_restriction_settings').findOne({key:'active'}))?.enabled===false)return res.status(403).json({error:'Reward voucher unavailable.'});}
         if (!couponDoc || couponDoc.active === false || String(couponDoc.expiresAt) < indiaTodayPlusDays(0)) return res.status(400).json({ success: false, error: 'Coupon is invalid or expired.' });
         if(uniqueCouponUnavailable(couponDoc))return res.status(409).json({success:false,error:'This single-use coupon has already been redeemed.'});
-        if (couponDoc.firstOrderOnly && await mongoHasCustomerOrder(String(c.email))) return res.status(400).json({ success: false, error: 'This coupon is only valid on your first order.' });
-        if (couponDoc.usageLimitPerCustomer) { const uses = await mongoCountCustomerCouponUses(couponCode, String(c.email)); if (uses === null || uses >= Number(couponDoc.usageLimitPerCustomer)) return res.status(400).json({ success: false, error: 'Coupon usage limit reached for this customer.' }); }
+        if (couponDoc.firstOrderOnly && await mongoHasCustomerOrder(customerEmail)) return res.status(400).json({ success: false, error: 'This coupon is only valid on your first order.' });
+        if (couponDoc.usageLimitPerCustomer) { const uses = await mongoCountCustomerCouponUses(couponCode, customerEmail); if (uses === null || uses >= Number(couponDoc.usageLimitPerCustomer)) return res.status(400).json({ success: false, error: 'Coupon usage limit reached for this customer.' }); }
         const couponItems = normalizedItems.map(item => ({ productId: item.bouquet.id, quantity: item.quantity, price: item.bouquet.price }));
         discountAmount = calculateCouponDiscount(couponDoc, couponItems);
         if (discountAmount <= 0) return res.status(400).json({ success: false, error: 'This coupon does not apply to the selected products.' });
       }
       const freeDeliveryThreshold = Number(shippingSettings.freeDeliveryThreshold || 0);
       deliveryFee=customerShippingFee(deliveryFee,subtotal,freeDeliveryThreshold,deliveryMode);
-      const totalAmount = Math.round((Math.max(0, subtotal - discountAmount) + deliveryFee) * 100) / 100;
+      const totalAmount = Math.round((Math.max(0, subtotal - discountAmount) + deliveryFee + codHandlingCharge) * 100) / 100;
       if(Math.abs(Number(body.totalAmount)-totalAmount)>0.009 || Math.abs(Number(body.deliveryFee)-deliveryFee)>0.009 || !Number.isFinite(Number(body.totalAmount)) || !Number.isFinite(Number(body.deliveryFee))) return res.status(409).json({success:false,error:'Order price or shipping changed. Refresh checkout to review the updated amount.'});
       const now = new Date().toISOString();
       const id = `ord-${crypto.randomUUID()}`;
       const orderNumber = '';
-      const customerAuth = await getCustomerAuth(req);
       const safeCustomer = {
-        fullName: String(c.fullName).trim().slice(0, 120), email: String(c.email).trim().toLowerCase().slice(0, 254), phone: String(c.phone).trim().slice(0, 30),
+        fullName: String(c.fullName).trim().slice(0, 120), email: customerEmail.slice(0, 254), phone: String(c.phone).trim().slice(0, 30), alternativePhone: String(c.alternativePhone||'').trim().slice(0, 30),
         deliveryAddress: String(c.deliveryAddress).trim().slice(0, 500), city: String(c.city).trim().slice(0, 120), pincode: String(c.pincode).replace(/\s/g, ''),
         deliveryDate: String(c.deliveryDate).trim(), deliveryTimeSlot: String(c.deliveryTimeSlot || '').slice(0, 100), specialInstructions: String(c.specialInstructions || '').slice(0, 500), giftNote: String(c.giftNote || '').slice(0, 500),
       };
-      const paymentMethod=body.payment?.method??'PREPAID';
-      if(!['PREPAID','COD','CONTACT_LATER'].includes(paymentMethod))return res.status(400).json({success:false,error:'Select prepaid or cash on delivery.'});
       if(paymentMethod==='COD'&&(!isLocal&&!useShadowfax()||totalAmount<=0))return res.status(409).json({success:false,error:'Cash on delivery is unavailable for this order. Select prepaid.'});
       // Never trust client-supplied payment status or timestamps.
       const order = {
@@ -2336,7 +2339,7 @@ async function startServer() {
       // Translate old business-name defaults without overwriting intentional custom names.
       const legacyName = /^(jerry(?:'s|s)? garden|jericasgarden)$/i;
       const displaySettings = settings
-        ? { ...settings, ownerEmail:'contactjamebouquets@gmail.com',address:'Berhampore, Murshidabad, West Bengal', preparationDays:preparationDaysFor(settings),standardDeliveryEnabled:settings.standardDeliveryEnabled!==false,expressDeliveryEnabled:settings.expressDeliveryEnabled!==false,customPricing:sanitizeCustomPricing(settings.customPricing||DEFAULT_CUSTOM_PRICING),customSizeFlowers: customSizeMap(settings.customSizeFlowers), storeName: legacyName.test(String(settings.storeName || '').trim())
+        ? { ...settings, ownerEmail:'contactjamebouquets@gmail.com',address:'Berhampore, Murshidabad, West Bengal', codHandlingCharge:Number.isInteger(Number(settings.codHandlingCharge))&&Number(settings.codHandlingCharge)>=0?Number(settings.codHandlingCharge):0, preparationDays:preparationDaysFor(settings),standardDeliveryEnabled:settings.standardDeliveryEnabled!==false,expressDeliveryEnabled:settings.expressDeliveryEnabled!==false,customPricing:sanitizeCustomPricing(settings.customPricing||DEFAULT_CUSTOM_PRICING),customSizeFlowers: customSizeMap(settings.customSizeFlowers), storeName: legacyName.test(String(settings.storeName || '').trim())
             ? 'Jame Bouquets' : (settings.storeName || 'Jame Bouquets') }
         : null;
       return res.json({ success: true, connected: settings !== null, settings: displaySettings });
@@ -2363,6 +2366,8 @@ async function startServer() {
       if (!Number.isInteger(threshold) || threshold < 0 || threshold > 1000000)
         return res.status(400).json({ success: false, error: 'Free delivery threshold must be a whole number from 0 to 1000000.' });
       const existing = await mongoGetSettings();
+      const codHandlingCharge=Number(settings.codHandlingCharge??existing?.codHandlingCharge??0);
+      if(!Number.isInteger(codHandlingCharge)||codHandlingCharge<0||codHandlingCharge>10000)return res.status(400).json({success:false,error:'COD handling charge must be a whole number from 0 to 10000.'});
       const preparationDays=settings.preparationDays??preparationDaysFor(existing);
       const standardDeliveryEnabled=settings.standardDeliveryEnabled??(existing?.standardDeliveryEnabled!==false);
       const expressDeliveryEnabled=settings.expressDeliveryEnabled??(existing?.expressDeliveryEnabled!==false);
@@ -2371,7 +2376,7 @@ async function startServer() {
         ...(existing || {
           tagline: 'Everlasting, by hand.', ownerEmail: 'contactjamebouquets@gmail.com', upiId: '', upiName: '',
           city: 'Berhampore', deliveryFee: 0, freeDeliveryThreshold: 0,
-        }), storeName, logoUrl, freeDeliveryThreshold: threshold,preparationDays,standardDeliveryEnabled,expressDeliveryEnabled,
+        }), storeName, logoUrl, freeDeliveryThreshold: threshold,codHandlingCharge,preparationDays,standardDeliveryEnabled,expressDeliveryEnabled,
         customPricing: sanitizeCustomPricing(settings.customPricing||existing?.customPricing||DEFAULT_CUSTOM_PRICING),
         customSizeFlowers: customSizeMap(settings.customSizeFlowers),
         productCategories: (() => {

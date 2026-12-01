@@ -1,11 +1,9 @@
-import { DELIVERY_ADDRESS_FIELDS, DELIVERY_ADDRESS_LIMIT, normalizeDeliveryAddress, normalizeDeliveryAddressBook, type SavedDeliveryAddress } from '../../shared/deliveryAddress';
+import { DELIVERY_ADDRESS_LIMIT, normalizeDeliveryAddress, normalizeDeliveryAddressBook, type SavedDeliveryAddress } from '../../shared/deliveryAddress';
 import type { DeliveryMode } from '../../shared/deliveryModes';
-import CustomerCopy from './CustomerCopy';
-import { useEffect, useState, type FormEvent } from 'react';
-import { ArrowRight, CheckCircle2, X } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { ArrowLeft, ArrowRight, CheckCircle2, MapPin, PackageCheck, X } from 'lucide-react';
 import { CartItem, CustomerDetails, Order, StoreSettings, UserAccount } from '../types';
-import { apiSaveDeliveryAddress, apiValidateCoupon, apiCartShippingQuote, type CourierQuote } from '../services/api';
-import { isValidOptionalDeliveryDate, earliestDeliveryDate } from '../../shared/orderRules';
+import { apiSaveDeliveryAddress, apiValidateCoupon, apiCartShippingQuote, apiShippingLocation, type CourierQuote } from '../services/api';
 
 interface CheckoutModalProps {
   isOpen: boolean;
@@ -19,8 +17,15 @@ interface CheckoutModalProps {
   onOrderSuccess: (order: Order) => Promise<Order>;
 }
 
-export default function CheckoutModal({ isOpen, initialDeliveryMode='standard', onClose, cartItems, storeSettings, activeUser, onAddressSaved, onTrackOrder, onOrderSuccess }:  CheckoutModalProps) {
-  const [step, setStep] = useState<'details' | 'confirmed'>('details');
+const money = (amount: number) => '₹' + Number(amount || 0).toLocaleString('en-IN');
+const displayDate = (date: string) => new Date(date + 'T12:00:00Z').toLocaleDateString('en-IN', {
+  weekday: 'long', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
+});
+
+export default function CheckoutModal({
+  isOpen, initialDeliveryMode = 'standard', onClose, cartItems, storeSettings, activeUser, onAddressSaved, onTrackOrder, onOrderSuccess,
+}: CheckoutModalProps) {
+  const [step, setStep] = useState<'details' | 'payment' | 'confirmed'>('details');
   const [submittedOrder, setSubmittedOrder] = useState<Order | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -29,15 +34,25 @@ export default function CheckoutModal({ isOpen, initialDeliveryMode='standard', 
   const [couponBusy, setCouponBusy] = useState(false);
   const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discount: number; email: string; items: string } | null>(null);
   const [areaConfirmed, setAreaConfirmed] = useState(false);
+  const [noPreferredDate, setNoPreferredDate] = useState(false);
   const [saveAddress, setSaveAddress] = useState(false);
   const [addressNotice, setAddressNotice] = useState('');
-  const [addressSelection, setAddressSelection] = useState(()=>activeUser?.savedDeliveryAddresses?.length?'saved:0':'');
   const savedAddresses = normalizeDeliveryAddressBook(activeUser?.savedDeliveryAddresses || []) || [];
   const legacyAddresses = [...new Set([activeUser?.address, ...(activeUser?.addresses || [])].filter((a): a is string => typeof a === 'string' && !!a.trim()))];
+  const [addressSelection, setAddressSelection] = useState(()=>activeUser?.savedDeliveryAddresses?.length?'saved:0':'');
+  const [addressParts, setAddressParts] = useState({
+    houseNumber: '',
+    streetLocality: savedAddresses[0]?.deliveryAddress || activeUser?.address || '',
+    landmark: '',
+  });
+  const [alternativePhone, setAlternativePhone] = useState(activeUser?.alternativePhone || '');
+  const [locationBusy, setLocationBusy] = useState(false);
+  const [locationError, setLocationError] = useState('');
   const [customer, setCustomer] = useState<CustomerDetails>({
     fullName: savedAddresses[0]?.fullName || activeUser?.name || '',
     email: savedAddresses[0]?.email || activeUser?.email || '',
     phone: savedAddresses[0]?.phone || activeUser?.phone || '',
+    alternativePhone: '',
     deliveryAddress: savedAddresses[0]?.deliveryAddress || activeUser?.address || '',
     city: savedAddresses[0]?.city || '',
     pincode: savedAddresses[0]?.pincode || (() => { try { return localStorage.getItem('jb_delivery_pin') || ''; } catch { return ''; } })(),
@@ -46,13 +61,19 @@ export default function CheckoutModal({ isOpen, initialDeliveryMode='standard', 
     specialInstructions: '',
     giftNote: '',
   });
-  const [shipping,setShipping]=useState<{options:(CourierQuote & {customerDeliveryFee:number;freeDeliveryEligible:boolean})[];subtotal:number;pin:string;key:string}|null>(null);
-  const [deliveryMode,setDeliveryMode]=useState<DeliveryMode>(initialDeliveryMode);
-  const [paymentMethod,setPaymentMethod]=useState<'PREPAID'|'COD'>('PREPAID');
+  const [shipping, setShipping] = useState<{ options: (CourierQuote & { customerDeliveryFee: number; freeDeliveryEligible: boolean })[]; subtotal: number; pin: string; key: string } | null>(null);
+  const [deliveryMode, setDeliveryMode] = useState<DeliveryMode>(initialDeliveryMode);
+  const [paymentMethod, setPaymentMethod] = useState<'PREPAID' | 'COD'>('PREPAID');
   const [shippingError, setShippingError] = useState('');
   const [shippingBusy, setShippingBusy] = useState(false);
+  const [prepaidConfirmOpen, setPrepaidConfirmOpen] = useState(false);
+  const [quoteRevision, setQuoteRevision] = useState(0);
+  const redirectAction = useRef<() => void>(() => {});
   const shippingCartKey = cartItems.map(item => item.bouquet.id + ':' + item.quantity + ':' + (item.selectedSize || 'ONE')).join('|');
-  const [quoteRevision,setQuoteRevision]=useState(0);
+  const cartKey = cartItems.map(item => item.bouquet.id + ':' + (item.selectedSize || 'ONE') + ':' + item.quantity).join('|');
+  const addressLine = [addressParts.houseNumber, addressParts.streetLocality, addressParts.landmark].map(part => part.trim()).filter(Boolean).join(', ');
+  const effectiveEmail = (customer.email.trim() || activeUser?.email || '').trim().toLowerCase();
+
   useEffect(() => {
     let cancelled = false;
     setShipping(null);
@@ -62,207 +83,480 @@ export default function CheckoutModal({ isOpen, initialDeliveryMode='standard', 
     setShippingBusy(true);
     (async () => {
       try {
-        const quote = await apiCartShippingQuote(customer.pincode,cartItems.map(item=>({productId:item.bouquet.id,quantity:item.quantity,selectedSize:item.selectedSize})));
-        if (!cancelled) {const options=quote.options;if(!Array.isArray(options)||!options.length)throw new Error('Delivery options unavailable. Please try again.');setShipping({options,subtotal:quote.subtotal,pin:customer.pincode,key:shippingCartKey});setDeliveryMode(current=>options.some(o=>o.deliveryMode===current)?current:options[0].deliveryMode);}
+        const quote = await apiCartShippingQuote(customer.pincode, cartItems.map(item => ({ productId: item.bouquet.id, quantity: item.quantity, selectedSize: item.selectedSize })));
+        if (!cancelled) {
+          const options = quote.options;
+          if (!Array.isArray(options) || !options.length) throw new Error('Delivery options unavailable. Please try again.');
+          setShipping({ options, subtotal: quote.subtotal, pin: customer.pincode, key: shippingCartKey });
+          setDeliveryMode(current => options.some(o => o.deliveryMode === current) ? current : options[0].deliveryMode);
+        }
       } catch (err: any) {
         if (!cancelled) setShippingError(err?.message || 'Could not calculate courier charges.');
-      } finally { if (!cancelled) setShippingBusy(false); }
+      } finally {
+        if (!cancelled) setShippingBusy(false);
+      }
     })();
     return () => { cancelled = true; };
-  }, [isOpen, customer.pincode, shippingCartKey,quoteRevision]);
-  if (!isOpen) return null;
-  const subtotal = shipping?.pin===customer.pincode&&shipping.key===shippingCartKey?shipping.subtotal:cartItems.reduce((sum, item) => sum + item.bouquet.price * item.quantity, 0);
-  const cartKey = cartItems.map(item => `${item.bouquet.id}:${item.selectedSize || 'ONE'}:${item.quantity}`).join('|');
-  const couponIsCurrent = Boolean(appliedCoupon && appliedCoupon.email === customer.email.trim().toLowerCase() && appliedCoupon.items === cartKey);
+  }, [isOpen, customer.pincode, shippingCartKey, quoteRevision]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const pin = customer.pincode;
+    setLocationError('');
+    if (!isOpen || !/^[0-9]{6}$/.test(pin)) {
+      setLocationBusy(false);
+      setCustomer(current => current.city ? { ...current, city: '' } : current);
+      return;
+    }
+    setLocationBusy(true);
+    const timer = window.setTimeout(() => {
+      apiShippingLocation(pin).then(result => {
+        if (cancelled) return;
+        if (result.location?.trim()) {
+          setCustomer(current => ({ ...current, city: result.location!.trim() }));
+          setLocationError('');
+        } else {
+          setCustomer(current => ({ ...current, city: '' }));
+          setLocationError('We could not find a city for this PIN. Check it or enter the city manually.');
+        }
+      }).catch(() => {
+        if (!cancelled) {
+          setCustomer(current => ({ ...current, city: '' }));
+          setLocationError('We could not fetch the city. Check the PIN or enter the city manually.');
+        }
+      }).finally(() => { if (!cancelled) setLocationBusy(false); });
+    }, 250);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [isOpen, customer.pincode]);
+
+  const subtotal = shipping?.pin === customer.pincode && shipping.key === shippingCartKey
+    ? shipping.subtotal
+    : cartItems.reduce((sum, item) => sum + item.bouquet.price * item.quantity, 0);
+  const couponIsCurrent = Boolean(appliedCoupon && appliedCoupon.email === effectiveEmail && appliedCoupon.items === cartKey);
   const validCoupon = couponIsCurrent ? appliedCoupon : null;
-  const options=shipping?.pin===customer.pincode&&shipping.key===shippingCartKey?shipping.options:[];
-  const validShipping=options.find(o=>o.deliveryMode===deliveryMode)||null;
-  const freeDeliveryEligible=validShipping?.freeDeliveryEligible===true;
-  const deliveryFee=validShipping?.customerDeliveryFee??null;
-  const minimumDeliveryDate=validShipping?.earliestDeliveryDate||validShipping?.estimatedDeliveryDate||null;
+  const options = shipping?.pin === customer.pincode && shipping.key === shippingCartKey ? shipping.options : [];
+  const validShipping = options.find(option => option.deliveryMode === deliveryMode) || null;
+  const freeDeliveryEligible = validShipping?.freeDeliveryEligible === true;
+  const deliveryFee = validShipping?.customerDeliveryFee ?? null;
+  const minimumDeliveryDate = validShipping?.earliestDeliveryDate || validShipping?.estimatedDeliveryDate || null;
   const discount = validCoupon?.discount || 0;
+  const configuredCodFee = Math.max(0, Number(storeSettings.codHandlingCharge || 0));
+  const codFee = paymentMethod === 'COD' ? configuredCodFee : 0;
+  const finalTotal = deliveryFee === null ? 0 : Math.max(0, subtotal - discount) + deliveryFee + codFee;
+
   const update = (key: keyof CustomerDetails, value: string) => {
-    if(key==='pincode'){value=value.replace(/\D/g,'').slice(0,6);try{if(/^[0-9]{6}$/.test(value))localStorage.setItem('jb_delivery_pin',value);else localStorage.removeItem('jb_delivery_pin');}catch{}}
-    if (DELIVERY_ADDRESS_FIELDS.some(field=>field.key===key)) { setAddressSelection(''); setAreaConfirmed(false); }
-    setCustomer(prev => ({ ...prev, [key]: value, ...(key==='pincode'?{deliveryDate:''}:{}) }));
+    if (key === 'pincode') {
+      value = value.replace(/\D/g, '').slice(0, 6);
+      try {
+        if (/^[0-9]{6}$/.test(value)) localStorage.setItem('jb_delivery_pin', value);
+        else localStorage.removeItem('jb_delivery_pin');
+      } catch {}
+    }
+    if (['fullName', 'phone', 'email', 'city', 'deliveryAddress', 'pincode'].includes(key)) setAreaConfirmed(false);
+    setCustomer(previous => ({ ...previous, [key]: value, ...(key === 'pincode' ? { deliveryDate: '' } : {}) }));
     if (key === 'email') setCouponError('');
+  };
+  const updateAddressPart = (key: keyof typeof addressParts, value: string) => {
+    const next = { ...addressParts, [key]: value };
+    setAddressParts(next);
+    setCustomer(previous => ({ ...previous, deliveryAddress: [next.houseNumber, next.streetLocality, next.landmark].map(part => part.trim()).filter(Boolean).join(', ') }));
+    setAreaConfirmed(false);
   };
   const chooseAddress = (value: string) => {
     setAddressSelection(value);
     setAreaConfirmed(false);
+    setNoPreferredDate(false);
     setSaveAddress(false);
     setAppliedCoupon(null);
     setCouponError('');
     setError('');
     const selected = value.startsWith('saved:') ? savedAddresses[Number(value.slice(6))] : null;
     const legacy = value.startsWith('legacy:') ? legacyAddresses[Number(value.slice(7))] : '';
-    const fields: SavedDeliveryAddress = selected || { fullName: activeUser?.name || '', email: activeUser?.email || '', phone: activeUser?.phone || '', city: '', deliveryAddress: legacy || '', pincode: '' };
-    setCustomer(prev=>({...prev,...fields,deliveryDate:''}));
-    try { if (fields.pincode) localStorage.setItem('jb_delivery_pin',fields.pincode); else localStorage.removeItem('jb_delivery_pin'); } catch {}
+    const fields: SavedDeliveryAddress = selected || {
+      fullName: activeUser?.name || '',
+      email: activeUser?.email || '',
+      phone: activeUser?.phone || '',
+      city: '',
+      deliveryAddress: legacy || '',
+      pincode: '',
+    };
+    setAddressParts({ houseNumber: '', streetLocality: fields.deliveryAddress, landmark: '' });
+    setAlternativePhone('');
+    setCustomer(previous => ({ ...previous, ...fields, alternativePhone: '', deliveryDate: '' }));
+    try {
+      if (fields.pincode) localStorage.setItem('jb_delivery_pin', fields.pincode);
+      else localStorage.removeItem('jb_delivery_pin');
+    } catch {}
   };
+
   const applyCoupon = async () => {
     const code = couponText.trim().toUpperCase();
-    const email = customer.email.trim().toLowerCase();
     setAppliedCoupon(null);
     setCouponError('');
     if (!code) { setCouponError('Enter an offer code.'); return; }
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
-      setCouponError('Enter a valid email address above to check the offer.'); return;
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(effectiveEmail)) {
+      setCouponError('Add a valid email address to check this offer code.'); return;
     }
     setCouponBusy(true);
     try {
       const result = await apiValidateCoupon({
-        code, email,
+        code, email: effectiveEmail,
         items: cartItems.map(item => ({ productId: item.bouquet.id, quantity: item.quantity, selectedSize: item.selectedSize })),
       });
       if (!result.success || !result.discountAmount) throw new Error(result.error || 'This offer is not available for your order.');
-      setAppliedCoupon({ code, discount: result.discountAmount, email, items: cartKey });
+      setAppliedCoupon({ code, discount: result.discountAmount, email: effectiveEmail, items: cartKey });
     } catch (err: any) {
       setCouponError(err.message || 'Could not check this offer.');
     } finally {
       setCouponBusy(false);
     }
   };
-  const submit = async (event: FormEvent) => {
+
+  const continueToPayment = (event: FormEvent) => {
     event.preventDefault();
-    if (!cartItems.length || busy) return;
-    if (!customer.city.trim() || !areaConfirmed) {
-      setError('Enter your delivery city and confirm your address.');
+    setError('');
+    if (!customer.fullName.trim() || !customer.phone.trim() || !addressParts.houseNumber.trim() || !addressParts.streetLocality.trim() || !customer.city.trim() || !/^[0-9]{6}$/.test(customer.pincode)) {
+      setError('Complete your name, phone, house or flat, street or locality, delivery city and valid PIN code.');
       return;
     }
-    if (customer.deliveryDate && (!minimumDeliveryDate || customer.deliveryDate < minimumDeliveryDate || !/^\d{4}-\d{2}-\d{2}$/.test(customer.deliveryDate))) {
-      setError('Choose a date on or after the courier estimate, or leave the preferred date blank.');
+    if (!/^[0-9+() .-]{7,25}$/.test(customer.phone.trim())) {
+      setError('Enter a valid phone number.');
+      return;
+    }
+    if (alternativePhone.trim() && !/^[0-9+() .-]{7,25}$/.test(alternativePhone.trim())) {
+      setError('Enter a valid alternative phone number or leave it blank.');
+      return;
+    }
+    if (customer.email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(customer.email.trim())) {
+      setError('Enter a valid email address or leave it blank.');
+      return;
+    }
+    if (!areaConfirmed) {
+      setError('Confirm that your delivery address and PIN code are correct.');
+      return;
+    }
+    if (!noPreferredDate) {
+      setError('Confirm that you have no preferred delivery date and understand the estimate may vary.');
+      return;
+    }
+    if (deliveryFee === null || shippingBusy || locationBusy) {
+      setError(shippingError || 'Wait for the PIN code and delivery estimate to finish checking.');
+      return;
+    }
+    setStep('payment');
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  };
+
+  const submitOrder = async () => {
+    if (!cartItems.length || busy) return;
+    if (!addressLine || !customer.city.trim() || !areaConfirmed || !noPreferredDate) {
+      setStep('details');
+      setError('Review and confirm your delivery details first.');
       return;
     }
     if (appliedCoupon && !couponIsCurrent) {
-      setError('Your order details changed. Please reapply the coupon before placing your order.');
+      setError('Your order details changed. Reapply the coupon before placing your order.');
+      setStep('payment');
       return;
     }
-    if (deliveryFee === null || shippingBusy) { setError(shippingError || 'Please wait for a valid courier shipping estimate.'); return; }
-    if(paymentMethod==='COD'&&(!validShipping?.codAvailable||Math.max(0,subtotal-discount)+deliveryFee<=0)){setError('Cash on delivery is unavailable for this order. Select prepaid.');return;}
-    const addressToSave = saveAddress && activeUser ? normalizeDeliveryAddress(customer) : null;
-    if (saveAddress && activeUser && !addressToSave) { setError('Enter complete, valid delivery details to save your address.'); return; }
-    setBusy(true); setError('');
+    if (deliveryFee === null || shippingBusy) {
+      setError(shippingError || 'Please wait for a valid courier shipping estimate.');
+      return;
+    }
+    if (paymentMethod === 'COD' && (!validShipping?.codAvailable || Math.max(0, subtotal - discount) + deliveryFee + codFee <= 0)) {
+      setError('Cash on delivery is unavailable for this order. Select prepaid.');
+      return;
+    }
+    const orderCustomer = {
+      ...customer,
+      email: effectiveEmail,
+      alternativePhone: alternativePhone.trim(),
+      deliveryAddress: addressLine,
+      deliveryDate: '',
+    };
+    const addressToSave = saveAddress && activeUser ? normalizeDeliveryAddress(orderCustomer) : null;
+    if (saveAddress && activeUser && !addressToSave) {
+      setError('Enter complete, valid delivery details to save your address.');
+      return;
+    }
+    setBusy(true);
+    setError('');
     try {
       const now = new Date().toISOString();
       const saved = await onOrderSuccess({
         id: '', orderNumber: '', createdAt: now, updatedAt: now,
         status: 'Order Placed', items: cartItems, subtotal,
-        couponCode: validCoupon?.code, deliveryMode,
-        deliveryFee, codHandlingCharge: 0, totalAmount: Math.max(0, subtotal - discount) + deliveryFee,
-        customer, payment: { method: paymentMethod, paymentStatus: paymentMethod==='COD'?'Pending on Delivery':'Awaiting Confirmation', paidAt: '' },
+        couponCode: validCoupon?.code, discountAmount: discount, deliveryMode,
+        deliveryFee, codHandlingCharge: codFee, totalAmount: finalTotal,
+        customer: orderCustomer,
+        payment: { method: paymentMethod, paymentStatus: paymentMethod === 'COD' ? 'Pending on Delivery' : 'Awaiting Confirmation', paidAt: '' },
       });
       setSubmittedOrder(saved);
       setStep('confirmed');
+      setPrepaidConfirmOpen(false);
       if (addressToSave) {
-        try { const user = await apiSaveDeliveryAddress(addressToSave); onAddressSaved?.(user); setAddressNotice('Delivery address saved to your profile.'); }
-        catch { setAddressNotice('Your order was placed, but the address could not be saved. You can add it in My Profile.'); }
+        try {
+          const user = await apiSaveDeliveryAddress(addressToSave);
+          onAddressSaved?.(user);
+          setAddressNotice('Delivery address saved to your profile.');
+        } catch {
+          setAddressNotice('Your order was placed, but the address could not be saved. You can add it in My Profile.');
+        }
       }
     } catch (err: any) {
       setError(err?.message || 'Unable to place your order. Please try again.');
-      setQuoteRevision(v=>v+1);
-    } finally { setBusy(false); }
+      setQuoteRevision(value => value + 1);
+    } finally {
+      setBusy(false);
+    }
   };
-  const field = (label: string, key: keyof CustomerDetails, type = 'text', required = false, placeholder = '') => (
-    <label className="block text-[11px] tracking-wide text-stone-600">
-      {label}{required && ' *'}
+
+  const goToOrders = () => {
+    if (!submittedOrder) return;
+    onClose();
+    if (activeUser) {
+      window.location.assign('/profile?tab=orders');
+    } else {
+      onTrackOrder?.(submittedOrder.orderNumber);
+    }
+  };
+  redirectAction.current = goToOrders;
+  useEffect(() => {
+    if (step !== 'confirmed' || !submittedOrder) return;
+    const timer = window.setTimeout(() => redirectAction.current(), 6300);
+    return () => window.clearTimeout(timer);
+  }, [step, submittedOrder?.id]);
+
+  const field = (
+    label: string,
+    value: string,
+    onChange: (value: string) => void,
+    options: { type?: string; placeholder?: string; required?: boolean; inputMode?: 'text' | 'numeric' | 'tel' | 'email'; readOnly?: boolean; maxLength?: number } = {},
+  ) => (
+    <label className="block text-xs font-medium text-stone-700">
+      {label}{options.required ? ' *' : ''}
       <input
-        type={type} required={required} maxLength={DELIVERY_ADDRESS_FIELDS.find(f=>f.key===key)?.max} min={key === 'deliveryDate' ? (minimumDeliveryDate || earliestDeliveryDate()) : undefined}
-        readOnly={false} disabled={key === 'deliveryDate' && !minimumDeliveryDate} pattern={key === 'pincode' ? '[0-9]{6}' : undefined}
-        value={String(customer[key] || '')}
-        onChange={e => update(key, e.target.value)} placeholder={placeholder}
-        className="mt-2 w-full border-b border-stone-300 bg-transparent px-1 py-3 text-sm text-stone-900 outline-none transition focus:border-stone-800"
+        type={options.type || 'text'}
+        required={options.required}
+        inputMode={options.inputMode}
+        maxLength={options.maxLength}
+        readOnly={options.readOnly}
+        value={value}
+        onChange={event => onChange(event.target.value)}
+        placeholder={options.placeholder}
+        className="mt-2 w-full border border-stone-300 bg-white px-4 py-3 text-sm outline-none transition focus:border-[#650c2c] focus:ring-1 focus:ring-[#650c2c]/20 read-only:bg-stone-50"
       />
     </label>
   );
+
+  if (!isOpen) return null;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/70 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Place order">
-      <div data-flow-box="checkout.panel" className="jb-customer-panel relative flex w-full max-w-xl max-h-[94vh] flex-col overflow-hidden bg-[#FCFAF7] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-stone-200 px-7 py-6">
-          <div>
-            <p className="text-[10px] tracking-[0.25em] uppercase text-stone-500">Jame Bouquets</p>
-            <h2 className="mt-2 font-serif text-3xl font-normal text-stone-900">{step === 'details' ? 'Your details' : 'Order placed!'}</h2>
+    <div className="fixed inset-0 z-[100] min-h-[100dvh] overflow-y-auto bg-[#FCFAF7] text-stone-900" role="dialog" aria-modal="true" aria-label="Checkout">
+      <header className="sticky top-0 z-20 flex min-h-16 items-center justify-between border-b border-stone-200 bg-[#FCFAF7]/95 px-4 backdrop-blur sm:px-8">
+        <div>
+          <p className="text-[10px] uppercase tracking-[0.22em] text-stone-500">Jame Bouquets · Checkout</p>
+          <div className="mt-1 flex items-center gap-2 text-[11px] text-stone-500">
+            <span className={step === 'details' ? 'font-semibold text-[#650c2c]' : ''}>01 Delivery details</span>
+            <span aria-hidden="true">/</span>
+            <span className={step === 'payment' ? 'font-semibold text-[#650c2c]' : ''}>02 Review & payment</span>
+            {step === 'confirmed' && <><span aria-hidden="true">/</span><span className="font-semibold text-[#650c2c]">03 Confirmed</span></>}
           </div>
-          <button type="button" data-studio-action="close-checkout" onClick={onClose} aria-label="Close" className="p-2 text-stone-500 hover:text-stone-900"><X size={20}/></button>
         </div>
-        {step === 'confirmed' ? (
-          <div className="px-8 py-14 text-center">
-            <CheckCircle2 className="mx-auto h-12 w-12 text-stone-700" strokeWidth={1.2}/>
-            <h3 className="mt-6 font-serif text-3xl text-stone-900"><CustomerCopy id={"checkout.0"} fallback={"Thank you for your order."}/></h3>
-            <p className="mt-4 text-sm leading-6 text-stone-600">{submittedOrder?.payment.method==='COD'?'Cash on Delivery selected. Pay the final order amount on delivery.':'Prepaid selected — payment is Unpaid. Our team will contact you to arrange payment before shipping.'}</p>
-            {addressNotice && <p role="status" className="mt-3 text-xs text-stone-600">{addressNotice}</p>}
-            <p className="mt-5 text-sm text-stone-600">Order reference: <strong className="text-stone-900">{submittedOrder?.orderNumber}</strong></p>
-            {submittedOrder && onTrackOrder && <button type="button" onClick={() => onTrackOrder(submittedOrder.orderNumber)}
-              className="mt-6 block w-full text-sm font-semibold text-rose-800 underline">Track this order</button>}
-            <button type="button" onClick={onClose} className="mt-9 bg-stone-900 px-9 py-3 text-xs uppercase tracking-widest text-white hover:bg-stone-700"><CustomerCopy id={"checkout.1"} fallback={"Continue shopping"}/></button>
+        <button type="button" onClick={onClose} aria-label="Close checkout" className="grid h-10 w-10 place-items-center rounded-full text-stone-600 hover:bg-stone-200"><X size={20}/></button>
+      </header>
+
+      {step === 'details' && (
+        <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-8 sm:py-10">
+          <div className="mb-8">
+            <p className="text-[10px] uppercase tracking-[0.22em] text-[#8a6670]">Delivery</p>
+            <h1 className="mt-2 font-serif text-3xl font-normal sm:text-4xl">Where should we deliver?</h1>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-stone-600">Add your contact and address details. We’ll use your account email if you leave the email field empty.</p>
           </div>
-        ) : (
-          <form data-flow-box="checkout.form" onSubmit={submit} className="overflow-y-auto px-7 py-7 sm:px-9">
-            <p className="mb-7 text-sm leading-relaxed text-stone-600">Enter your delivery details. Our team contacts you for prepaid payment arrangements only. We never ask for OTPs.</p>
-            {activeUser && (savedAddresses.length>0 || legacyAddresses.length>0) && <label className="mb-5 block text-sm font-medium">Use a saved address
-              <select className="mt-2 w-full rounded border border-stone-300 bg-white p-3 text-sm" value={addressSelection} onChange={e=>chooseAddress(e.target.value)}>
-                <option value="">Enter a new address / edit details</option>
-                {savedAddresses.map((a,i)=><option key={'saved'+i} value={'saved:'+i}>{a.label? a.label+' · ':''}{a.fullName} · {a.deliveryAddress}, {a.city} – {a.pincode}</option>)}
-                {legacyAddresses.map((a,i)=><option key={'legacy'+i} value={'legacy:'+i}>{a} (complete remaining details)</option>)}
+          {activeUser && (savedAddresses.length > 0 || legacyAddresses.length > 0) && (
+            <label className="mb-6 block max-w-2xl text-xs font-medium text-stone-700">Use a saved address
+              <select className="mt-2 w-full border border-stone-300 bg-white px-4 py-3 text-sm" value={addressSelection} onChange={event => chooseAddress(event.target.value)}>
+                <option value="">Enter a new address</option>
+                {savedAddresses.map((address, index) => <option key={'saved' + index} value={'saved:' + index}>{address.label ? address.label + ' · ' : ''}{address.fullName} · {address.deliveryAddress}, {address.city} – {address.pincode}</option>)}
+                {legacyAddresses.map((address, index) => <option key={'legacy' + index} value={'legacy:' + index}>{address} (complete remaining details)</option>)}
               </select>
-            </label>}
-            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-              {field('Full name','fullName','text',true,'Your name')}
-              {field('Phone number','phone','tel',true,'Contact number')}
-              {field('Email address','email','email',true,'name@example.com')}
-              {field('Delivery city','city','text',true,'Your city')}
-              <div className="sm:col-span-2">
-                <p className="mb-3 text-xs leading-5 text-stone-600">Enter your full delivery address. Courier serviceability and delivery charges will be confirmed before dispatch.</p>
-                {field('Delivery address','deliveryAddress','text',true,'Street, locality, landmark')}
-              </div>
-              {field('PIN code','pincode','text',true,'6-digit PIN')}
-              <p className="text-xs text-stone-600 sm:col-span-2" role="status">{shippingBusy ? 'Checking delivery charges…' : shippingError || (validShipping ? 'Courier estimate ₹' + validShipping.shippingCharge : 'Enter PIN for courier charges.')}</p>
-              {options.length>0&&<fieldset className="sm:col-span-2 space-y-2"><legend className="mb-2 text-sm font-semibold">Choose delivery method</legend>{options.map(o=><label key={o.deliveryMode} className={`flex items-center gap-3 rounded-xl border p-3 ${deliveryMode===o.deliveryMode?'border-stone-900 bg-stone-50':'border-stone-200'}`}><input type="radio" name="deliveryMode" checked={deliveryMode===o.deliveryMode} onChange={()=>{setDeliveryMode(o.deliveryMode);setCustomer(c=>({...c,deliveryDate:''}));}}/><span className="flex-1 text-sm"><strong>{o.deliveryMode==='local'?'Local Delivery':o.deliveryMode==='express'?'Express Delivery':'Standard Delivery'}</strong><span className="block text-xs text-stone-500">{o.deliveryMode!=='local'&&`${o.preparationDays} preparation days${o.transitDays==null?'':` + ${o.transitDays} courier days`} · `}{o.estimatedDeliveryDate?'Estimated by '+new Date(o.estimatedDeliveryDate+'T12:00:00Z').toLocaleDateString('en-IN',{day:'numeric',month:'short',weekday:'short',timeZone:'UTC'}):'Delivery date not confirmed by courier'}{o.estimateStatus==='store_estimate'?' · Store estimate, not courier-confirmed':''}</span></span><strong className="text-sm">{o.customerDeliveryFee===0?'Free':`₹${o.customerDeliveryFee}`}</strong></label>)}</fieldset>}
-              <div>{field('Preferred delivery date (optional)','deliveryDate','date')}<p className="mt-1 text-[11px] text-stone-500">{minimumDeliveryDate ? 'Choose ' + new Date(minimumDeliveryDate + 'T12:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', weekday: 'long', timeZone: 'UTC' }) + ' or later. This is a preference, not a guaranteed arrival date.' : 'Date selection becomes available when the courier confirms a transit estimate.'}</p></div>
-              <div className="sm:col-span-2">{field('Gift note (optional)','giftNote','text',false,'Your message')}</div>
-            </div>
-            <label className="mt-5 flex items-start gap-3 text-xs leading-5 text-stone-700">
-              <input type="checkbox" required checked={areaConfirmed} onChange={event => setAreaConfirmed(event.target.checked)} className="mt-1 h-4 w-4 accent-stone-900"/>
-              I confirm that my delivery address and PIN code are correct.
             </label>
-            {activeUser && savedAddresses.length < DELIVERY_ADDRESS_LIMIT && <label className="mt-3 flex items-center gap-3 text-xs text-stone-700"><input type="checkbox" checked={saveAddress} onChange={e=>setSaveAddress(e.target.checked)} className="h-4 w-4 accent-stone-900"/> Save this delivery address for future orders</label>}
-            {activeUser && savedAddresses.length>=DELIVERY_ADDRESS_LIMIT && <p className="mt-3 text-xs text-stone-500">Address book full. Remove an address in My Profile to save another.</p>}
-            <fieldset className="mt-6 space-y-2 border-t border-stone-200 pt-5">
-              <legend className="text-sm font-semibold">Payment method</legend>
-              <label className="flex gap-3 rounded-xl border p-3"><input type="radio" name="payment-method" checked={paymentMethod==='PREPAID'} onChange={()=>setPaymentMethod('PREPAID')}/><span><strong className="text-sm">Prepaid</strong><span className="block text-xs text-stone-600">Place your order now. Our team will contact you to arrange payment before shipping. No online payment at checkout.</span></span></label>
-              <label className="flex gap-3 rounded-xl border p-3"><input type="radio" name="payment-method" checked={paymentMethod==='COD'} disabled={!validShipping?.codAvailable} onChange={()=>setPaymentMethod('COD')}/><span><strong className="text-sm">Cash on Delivery</strong><span className="block text-xs text-stone-600">{validShipping?.codAvailable?'Pay the full order amount when delivered.':'Enter a serviceable delivery PIN to check COD availability.'}</span></span></label>
-            </fieldset>
-            <section aria-label="Apply an offer code" className="mt-7 border-t border-stone-200 pt-5">
-              <label className="text-xs font-medium text-stone-700" htmlFor="checkout-coupon"><CustomerCopy id={"checkout.2"} fallback={"Have an offer code?"}/></label>
-              <div className="mt-2 flex gap-2">
-                <input id="checkout-coupon" type="text" maxLength={30} autoCapitalize="characters"
-                  value={couponText} onChange={event => { setCouponText(event.target.value.toUpperCase()); setAppliedCoupon(null); setCouponError(''); }}
-                  placeholder="Enter code" className="min-w-0 flex-1 border border-stone-300 bg-white px-3 py-2.5 text-sm uppercase tracking-wide outline-none focus:border-stone-900"/>
-                <button type="button" disabled={couponBusy || !couponText.trim()} onClick={applyCoupon}
-                  className="bg-stone-900 px-5 py-2.5 text-xs font-medium text-white hover:bg-stone-700 disabled:opacity-40">
-                  {couponBusy ? 'Checking…' : 'Apply'}
-                </button>
+          )}
+
+          <form onSubmit={continueToPayment}>
+            <section className="grid gap-x-10 gap-y-6 border-y border-stone-200 py-7 md:grid-cols-2">
+              <div className="md:col-span-2"><h2 className="font-serif text-xl">Contact details</h2></div>
+              {field('Full name', customer.fullName, value => update('fullName', value), { required: true, placeholder: 'Your full name', maxLength: 120 })}
+              {field('Email address (optional)', customer.email, value => update('email', value), { type: 'email', placeholder: activeUser?.email || 'name@example.com', maxLength: 254 })}
+              {field('Phone number', customer.phone, value => update('phone', value), { type: 'tel', inputMode: 'tel', required: true, placeholder: '+91', maxLength: 25 })}
+              {field('Alternative phone number (optional)', alternativePhone, setAlternativePhone, { type: 'tel', inputMode: 'tel', placeholder: 'Backup contact number', maxLength: 25 })}
+
+              <div className="md:col-span-2 mt-3 border-t border-stone-200 pt-6">
+                <h2 className="font-serif text-xl">Delivery address</h2>
               </div>
-              {couponError && <p role="alert" className="mt-2 text-xs text-red-700">{couponError}</p>}
-              {validCoupon && <p className="mt-2 text-xs text-emerald-800">Code {validCoupon.code} applied · Save ₹{discount.toLocaleString('en-IN')}</p>}
-              {appliedCoupon && !couponIsCurrent && <p className="mt-2 text-xs text-amber-800"><CustomerCopy id={"checkoutExtra.1"} fallback={"Details changed. Reapply your code to confirm eligibility."}/></p>}
+              {field('House number / Flat number', addressParts.houseNumber, value => updateAddressPart('houseNumber', value), { required: true, placeholder: 'House, flat or building number', maxLength: 120 })}
+              {field('Street / Locality', addressParts.streetLocality, value => updateAddressPart('streetLocality', value), { required: true, placeholder: 'Street, area or locality', maxLength: 250 })}
+              <div className="relative">
+                {field('Delivery city (from PIN code)', customer.city, value => update('city', value), { required: true, placeholder: locationBusy ? 'Finding city…' : 'Auto-filled from PIN code', readOnly: !locationError && !!customer.city, maxLength: 120 })}
+                {locationBusy && <span className="absolute right-3 top-9 text-[10px] text-stone-400">Looking up</span>}
+                {locationError && <p role="status" className="mt-1 text-[11px] text-amber-800">{locationError}</p>}
+              </div>
+              {field('Landmark (optional)', addressParts.landmark, value => updateAddressPart('landmark', value), { placeholder: 'Nearby landmark', maxLength: 120 })}
+              {field('PIN code', customer.pincode, value => update('pincode', value), { inputMode: 'numeric', required: true, placeholder: '6-digit PIN code', maxLength: 6 })}
+              <div className="md:col-span-2 flex items-start gap-2 text-xs text-stone-600">
+                <MapPin size={15} className="mt-0.5 shrink-0 text-[#650c2c]"/>
+                <span>{locationBusy ? 'Checking your PIN code…' : locationError || (customer.city ? 'Delivery city found: ' + customer.city : 'Enter a PIN code to find your delivery city.')}</span>
+              </div>
             </section>
-            <div className="mt-8 flex items-center justify-between border-t border-stone-200 pt-5 text-sm text-stone-700">
-              <span>{cartItems.reduce((n, item) => n + item.quantity, 0)} item(s) · Product subtotal</span>
-              <span className="font-medium text-stone-900">₹{subtotal.toLocaleString('en-IN')}</span>
+
+            <section className="grid gap-x-10 gap-y-6 border-b border-stone-200 py-7 md:grid-cols-2">
+              <div className="md:col-span-2">
+                <h2 className="font-serif text-xl">Delivery estimate</h2>
+                <p className="mt-2 text-sm text-stone-700">
+                  {validShipping && minimumDeliveryDate ? 'Approximate delivery: ' + displayDate(minimumDeliveryDate) : validShipping ? 'Approximate delivery date will be confirmed after the courier estimate is available.' : 'Enter a valid PIN code to check delivery options and an approximate date.'}
+                </p>
+                <p className="mt-1 text-xs text-stone-500">The arrival date is an estimate and may vary with preparation, courier transit and local conditions.</p>
+              </div>
+
+              {options.length > 0 && (
+                <fieldset className="md:col-span-2 space-y-2">
+                  <legend className="mb-3 text-sm font-semibold">Delivery option</legend>
+                  {options.map(option => (
+                    <label key={option.deliveryMode} className={'flex cursor-pointer items-center gap-3 border p-4 transition ' + (deliveryMode === option.deliveryMode ? 'border-[#650c2c] bg-rose-50/50' : 'border-stone-200 bg-white')}>
+                      <input type="radio" name="deliveryMode" checked={deliveryMode === option.deliveryMode} onChange={() => { setDeliveryMode(option.deliveryMode); setCustomer(value => ({ ...value, deliveryDate: '' })); }} className="accent-[#650c2c]"/>
+                      <span className="min-w-0 flex-1 text-sm font-medium">{option.deliveryMode === 'local' ? 'Local delivery' : option.deliveryMode === 'express' ? 'Express delivery' : 'Standard delivery'}<span className="mt-1 block text-xs font-normal text-stone-500">{option.deliveryMode !== 'local' ? option.preparationDays + ' preparation days' + (option.transitDays == null ? '' : ' + ' + option.transitDays + ' courier days') + ' · ' : ''}{option.estimatedDeliveryDate ? 'Approx. ' + displayDate(option.estimatedDeliveryDate) : 'Date estimate pending'}</span></span>
+                      <span className="text-sm font-medium">{option.customerDeliveryFee === 0 ? 'Free' : money(option.customerDeliveryFee)}</span>
+                    </label>
+                  ))}
+                </fieldset>
+              )}
+              {shippingBusy && <p role="status" className="text-xs text-stone-500 md:col-span-2">Checking delivery charges and courier estimate…</p>}
+              {shippingError && <p role="alert" className="text-xs text-red-700 md:col-span-2">{shippingError}</p>}
+              {Number(storeSettings.freeDeliveryThreshold || 0) > 0 && <p className="text-xs text-emerald-800 md:col-span-2">{freeDeliveryEligible ? 'Your order qualifies for free delivery.' : 'Free delivery on eligible orders above ' + money(Number(storeSettings.freeDeliveryThreshold)) + '.'}</p>}
+            </section>
+
+            <div className="grid gap-4 border-b border-stone-200 py-6 md:grid-cols-2">
+              <label className="flex items-start gap-3 text-xs leading-5 text-stone-700">
+                <input type="checkbox" required checked={areaConfirmed} onChange={event => setAreaConfirmed(event.target.checked)} className="mt-1 h-4 w-4 accent-[#650c2c]"/>
+                I confirm that my delivery address and PIN code are correct.
+              </label>
+              <label className="flex items-start gap-3 text-xs leading-5 text-stone-700">
+                <input type="checkbox" required checked={noPreferredDate} onChange={event => setNoPreferredDate(event.target.checked)} className="mt-1 h-4 w-4 accent-[#650c2c]"/>
+                I have no preferred delivery date and understand that the estimate may vary.
+              </label>
+              {activeUser && savedAddresses.length < DELIVERY_ADDRESS_LIMIT && <label className="flex items-center gap-3 text-xs text-stone-700 md:col-span-2"><input type="checkbox" checked={saveAddress} onChange={event => setSaveAddress(event.target.checked)} className="h-4 w-4 accent-[#650c2c]"/>Save this delivery address for future orders</label>}
+              {activeUser && savedAddresses.length >= DELIVERY_ADDRESS_LIMIT && <p className="text-xs text-stone-500 md:col-span-2">Address book full. Remove an address in My Profile to save another.</p>}
             </div>
-            {Number(storeSettings.freeDeliveryThreshold || 0) > 0 && <p className="mt-3 text-xs text-emerald-800">{freeDeliveryEligible ? 'Your order qualifies for free delivery!' : `Free standard delivery on orders of ₹${Number(storeSettings.freeDeliveryThreshold).toLocaleString('en-IN')} or more.`}</p>}
-            <div className="mt-2 flex justify-between text-sm text-stone-700"><span>Delivery</span><span>{deliveryFee === null ? 'Awaiting courier quote' : deliveryFee === 0 ? 'Free Delivery' : `₹${deliveryFee.toLocaleString('en-IN')}`}</span></div>
-            {validCoupon && <div className="mt-2 flex justify-between text-sm text-emerald-800"><span><CustomerCopy id={"checkout.3"} fallback={"Offer discount"}/></span><span>−₹{discount.toLocaleString('en-IN')}</span></div>}
-            <div className="mt-2 flex justify-between text-sm font-medium text-stone-900"><span><CustomerCopy id={"checkout.4"} fallback={"Estimated total"}/></span><span>{deliveryFee === null ? 'Pending shipping estimate' : `₹${(Math.max(0, subtotal - discount) + deliveryFee).toLocaleString('en-IN')}`}</span></div>
-            <p className="mt-2 text-[11px] leading-5 text-stone-500"><CustomerCopy id={"checkoutExtra.2"} fallback={"No payment is taken online. Our team confirms your order, delivery and final amount before proceeding."}/></p>
-            {error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}
-            <button disabled={busy || shippingBusy || deliveryFee === null} type="submit" className="mt-7 flex w-full items-center justify-center gap-2 bg-stone-900 px-6 py-4 text-xs uppercase tracking-widest text-white transition hover:bg-stone-700 disabled:opacity-60">
-              {busy ? 'Placing your order...' : 'Place order'} <ArrowRight size={16}/>
-            </button>
+            {error && <p role="alert" className="mt-5 text-sm text-red-700">{error}</p>}
+            <div className="flex flex-col-reverse gap-3 py-7 sm:flex-row sm:items-center sm:justify-between">
+              <button type="button" onClick={onClose} className="px-1 py-3 text-sm text-stone-600 hover:text-stone-900">Return to cart</button>
+              <button type="submit" disabled={shippingBusy || locationBusy || deliveryFee === null} className="flex items-center justify-center gap-2 bg-[#650c2c] px-8 py-4 text-sm font-semibold text-white transition hover:bg-[#4a071f] disabled:cursor-not-allowed disabled:opacity-50">Continue to review <ArrowRight size={17}/></button>
+            </div>
           </form>
-        )}
-      </div>
+        </main>
+      )}
+
+      {step === 'payment' && (
+        <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-8 sm:py-10">
+          <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
+            <div><p className="text-[10px] uppercase tracking-[0.22em] text-[#8a6670]">Order review</p><h1 className="mt-2 font-serif text-3xl sm:text-4xl">Review and pay</h1><p className="mt-2 text-sm text-stone-600">Check your items and final total before placing the order.</p></div>
+            <button type="button" onClick={() => { setStep('details'); setError(''); window.scrollTo({ top: 0, behavior: 'instant' }); }} className="inline-flex items-center gap-2 px-1 py-2 text-sm text-stone-700 hover:text-[#650c2c]"><ArrowLeft size={16}/>Edit delivery details</button>
+          </div>
+
+          <div className="grid gap-10 lg:grid-cols-[minmax(0,1.4fr)_minmax(300px,.8fr)]">
+            <section>
+              <h2 className="mb-4 font-serif text-xl">Items in this order</h2>
+              <div className="divide-y divide-stone-200 border-y border-stone-200">
+                {cartItems.map((item, index) => {
+                  const price = Number(item.bouquet.price || 0);
+                  const mrp = Math.max(price, Number(item.bouquet.originalPrice || price));
+                  const quantity = item.quantity;
+                  const lineDiscount = Math.max(0, mrp - price) * quantity;
+                  return <article key={item.bouquet.id + '-' + item.selectedSize + '-' + index} className="grid grid-cols-[72px_minmax(0,1fr)_auto] items-center gap-3 py-4 sm:grid-cols-[92px_minmax(0,1fr)_auto] sm:gap-5">
+                    {item.bouquet.imageUrl ? <img src={item.bouquet.imageUrl} alt="" className="h-[72px] w-[72px] object-cover sm:h-[92px] sm:w-[92px]"/> : <div className="grid h-[72px] w-[72px] place-items-center bg-stone-100"><PackageCheck size={22}/></div>}
+                    <div className="min-w-0"><h3 className="truncate text-sm font-medium text-stone-900">{item.bouquet.title}</h3><p className="mt-1 text-xs text-stone-500">Quantity: {quantity}{item.selectedSize ? ' · ' + item.selectedSize : ''}</p><div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-stone-500"><span>MRP {money(mrp)} each</span>{lineDiscount > 0 && <span className="text-emerald-800">Discount −{money(lineDiscount)}</span>}</div></div>
+                    <div className="text-right"><p className="text-sm font-semibold">{money(price * quantity)}</p>{lineDiscount > 0 && <p className="mt-1 text-[10px] text-stone-400 line-through">{money(mrp * quantity)}</p>}</div>
+                  </article>;
+                })}
+              </div>
+
+              <section aria-label="Apply an offer code" className="mt-7 border-b border-stone-200 pb-7">
+                <label className="text-xs font-medium text-stone-700" htmlFor="checkout-coupon">Coupon code (optional)</label>
+                <div className="mt-2 flex max-w-lg gap-2">
+                  <input id="checkout-coupon" type="text" maxLength={30} autoCapitalize="characters" value={couponText} onChange={event => { setCouponText(event.target.value.toUpperCase()); setAppliedCoupon(null); setCouponError(''); }} placeholder="Enter code" className="min-w-0 flex-1 border border-stone-300 bg-white px-3 py-3 text-sm uppercase tracking-wide outline-none focus:border-[#650c2c]"/>
+                  <button type="button" disabled={couponBusy || !couponText.trim()} onClick={applyCoupon} className="bg-stone-900 px-5 py-3 text-xs font-medium text-white hover:bg-stone-700 disabled:opacity-40">{couponBusy ? 'Checking…' : 'Apply'}</button>
+                </div>
+                {!effectiveEmail && <p className="mt-2 text-[11px] text-stone-500">An email address is required to validate a coupon code.</p>}
+                {couponError && <p role="alert" className="mt-2 text-xs text-red-700">{couponError}</p>}
+                {validCoupon && <p className="mt-2 text-xs text-emerald-800">Code {validCoupon.code} applied · Save {money(discount)}</p>}
+                {appliedCoupon && !couponIsCurrent && <p className="mt-2 text-xs text-amber-800">Order details changed. Reapply the coupon to confirm eligibility.</p>}
+              </section>
+
+              <section className="mt-7">
+                <h2 className="mb-4 font-serif text-xl">Payment method</h2>
+                <div className="space-y-3">
+                  <div className={'border p-4 transition ' + (paymentMethod === 'PREPAID' ? 'border-[#650c2c] bg-rose-50/40' : 'border-stone-200 bg-white')}>
+                    <label className="flex cursor-pointer items-center gap-3"><input type="radio" name="payment-method" checked={paymentMethod === 'PREPAID'} onChange={() => setPaymentMethod('PREPAID')} className="accent-[#650c2c]"/><span className="text-sm font-semibold">Prepaid</span></label>
+                    {paymentMethod === 'PREPAID' && <details open className="ml-7 mt-3 border-l-2 border-[#650c2c]/30 pl-3 text-xs leading-5 text-stone-600"><summary className="cursor-pointer font-medium text-stone-700">Payment arrangement</summary><p className="mt-1">Our team will call you on the number provided to confirm the order and arrange payment manually. No payment is collected online at checkout.</p></details>}
+                  </div>
+                  <div className={'border p-4 transition ' + (paymentMethod === 'COD' ? 'border-[#650c2c] bg-rose-50/40' : 'border-stone-200 bg-white')}>
+                    <label className="flex cursor-pointer items-center gap-3"><input type="radio" name="payment-method" checked={paymentMethod === 'COD'} disabled={!validShipping?.codAvailable} onChange={() => setPaymentMethod('COD')} className="accent-[#650c2c] disabled:opacity-50"/><span className="text-sm font-semibold">Cash on Delivery</span>{!validShipping?.codAvailable && <span className="text-[11px] text-stone-500">Unavailable for this PIN</span>}</label>
+                    {paymentMethod === 'COD' && <p className="ml-7 mt-3 text-xs leading-5 text-stone-600">Pay when your order is delivered.{codFee > 0 ? ' COD handling charge ' + money(codFee) + ' is added to the total.' : ' No COD handling charge is currently set.'}</p>}
+                  </div>
+                </div>
+              </section>
+            </section>
+
+            <aside className="self-start border-y border-stone-200 py-5 lg:sticky lg:top-28">
+              <h2 className="font-serif text-xl">Bill details</h2>
+              <div className="mt-5 space-y-3 text-sm">
+                <div className="flex justify-between gap-3"><span>Product subtotal</span><span>{money(subtotal)}</span></div>
+                {validCoupon && <div className="flex justify-between gap-3 text-emerald-800"><span>Coupon {validCoupon.code} discount</span><span>−{money(discount)}</span></div>}
+                <div className="flex justify-between gap-3"><span>Delivery charge</span><span>{deliveryFee === null ? 'Checking…' : deliveryFee === 0 ? 'Free' : money(deliveryFee)}</span></div>
+                {paymentMethod === 'COD' && <div className="flex justify-between gap-3"><span>COD handling charge</span><span>{money(codFee)}</span></div>}
+                <div className="flex justify-between gap-3 border-t border-stone-200 pt-4 text-lg font-semibold"><span>Final price to pay</span><span>{money(finalTotal)}</span></div>
+              </div>
+              <div className="mt-5 border-t border-stone-200 pt-4 text-xs leading-5 text-stone-600">
+                <p className="font-medium text-stone-800">Delivering to</p>
+                <p>{addressLine}</p><p>{customer.city} · {customer.pincode}</p>
+                <p className="mt-3">{minimumDeliveryDate ? 'Approx. delivery within ' + displayDate(minimumDeliveryDate) + ' (may vary).' : 'The delivery date is approximate and will be updated when available.'}</p>
+              </div>
+              {error && <p role="alert" className="mt-5 text-sm text-red-700">{error}</p>}
+              <button type="button" onClick={() => { setError(''); if (paymentMethod === 'PREPAID') setPrepaidConfirmOpen(true); else void submitOrder(); }} disabled={busy || deliveryFee === null || (paymentMethod === 'COD' && !validShipping?.codAvailable)} className="mt-6 flex w-full items-center justify-center gap-2 bg-[#650c2c] px-6 py-4 text-sm font-semibold text-white transition hover:bg-[#4a071f] disabled:cursor-not-allowed disabled:opacity-50">{busy ? 'Placing your order…' : 'Place an Order'} <ArrowRight size={17}/></button>
+              <p className="mt-3 text-center text-[11px] leading-5 text-stone-500">We will confirm your order and final details with you by phone.</p>
+            </aside>
+          </div>
+        </main>
+      )}
+
+      {step === 'confirmed' && submittedOrder && (
+        <main className="mx-auto flex min-h-[calc(100dvh-64px)] w-full max-w-3xl flex-col items-center justify-center px-5 py-10 text-center">
+          <img src="/order-confirmation.svg" alt="" className="h-56 w-64 max-w-full object-contain sm:h-64 sm:w-80"/>
+          <p className="mt-3 text-[10px] uppercase tracking-[0.25em] text-[#8a6670]">Order received</p>
+          <h1 className="mt-2 font-serif text-3xl sm:text-4xl">Your order is confirmed</h1>
+          <p className="mt-3 max-w-xl text-sm leading-6 text-stone-600">{submittedOrder.payment.method === 'COD' ? 'Your order is confirmed. Pay ' + money(submittedOrder.totalAmount) + ' when it is delivered.' : 'Our team will call you at ' + submittedOrder.customer.phone + ' to confirm your order and arrange payment manually. Do not share any OTPs.'}</p>
+          <div className="mt-6 border-y border-stone-200 py-4 text-sm"><p>Order reference <strong>{submittedOrder.orderNumber}</strong></p><p className="mt-1">Total {money(submittedOrder.totalAmount)}</p></div>
+          {addressNotice && <p role="status" className="mt-3 text-xs text-stone-600">{addressNotice}</p>}
+          <p className="mt-4 text-xs text-stone-500">Taking you to your orders in a moment.</p>
+          <button type="button" onClick={goToOrders} className="mt-6 bg-stone-900 px-7 py-3 text-xs font-semibold uppercase tracking-wider text-white hover:bg-stone-700">View my orders</button>
+          <button type="button" onClick={onClose} className="mt-3 px-4 py-2 text-xs text-stone-500 underline underline-offset-4">Continue shopping</button>
+        </main>
+      )}
+
+      {prepaidConfirmOpen && step === 'payment' && (
+        <div className="fixed inset-0 z-[120] grid place-items-center bg-black/50 px-4" role="alertdialog" aria-modal="true" aria-labelledby="prepaid-confirm-title">
+          <section className="w-full max-w-md border border-stone-200 bg-[#FCFAF7] p-6 shadow-2xl">
+            <h2 id="prepaid-confirm-title" className="font-serif text-2xl">Confirm prepaid order</h2>
+            <p className="mt-3 text-sm leading-6 text-stone-700">Our team will call you on {customer.phone} to confirm the order and arrange payment manually. No payment is taken online. Do not share any OTPs.</p>
+            <p className="mt-2 text-xs text-stone-500">Please confirm only if this number is correct and you’re ready to proceed.</p>
+            {error && <p role="alert" className="mt-3 text-xs text-red-700">{error}</p>}
+            <div className="mt-6 flex justify-end gap-3">
+              <button type="button" onClick={() => { setPrepaidConfirmOpen(false); setError(''); }} className="border border-stone-300 px-5 py-3 text-xs font-medium text-stone-700 hover:bg-stone-100">Cancel</button>
+              <button type="button" disabled={busy} onClick={() => void submitOrder()} className="bg-[#650c2c] px-5 py-3 text-xs font-semibold text-white hover:bg-[#4a071f] disabled:opacity-50">{busy ? 'Placing…' : 'Okay, confirm order'}</button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }
