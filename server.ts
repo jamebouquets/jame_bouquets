@@ -426,6 +426,30 @@ async function startServer() {
   registerAboutRoutes(app, requireOwner, requireClientHeader);
   registerSeoCollections(app, requireOwner, requireClientHeader);
 
+  // Download requests, not verified installations.
+  app.post('/api/app-downloads',requireClientHeader,async(req,res)=>{
+    try{
+      if(!allowLoginAttempt('app-download:'+String(req.ip||'unknown'),20))return res.sendStatus(429);
+      const version=String(req.body?.version||'');
+      if(!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,39}$/.test(version))return res.sendStatus(400);
+      const db=await getMongoDb();if(!db)return res.sendStatus(503);
+      const auth=await getCustomerAuth(req);
+      const account=auth?.email?await mongoFindCustomerByEmail(auth.email):null;
+      await db.collection('app_downloads').insertOne({version,at:new Date(),customerRef:account?.id||null});
+      return res.status(201).json({success:true});
+    }catch{return res.sendStatus(503);}
+  });
+  app.get('/api/admin/app-downloads',requireOwner,async(_req,res)=>{
+    try{
+      const db=await getMongoDb();if(!db)return res.sendStatus(503);
+      const events=db.collection('app_downloads');
+      const [total,rows]=await Promise.all([events.countDocuments({}),events.find({}).sort({_id:-1}).limit(50).toArray()]);
+      const refs=[...new Set(rows.map(r=>r.customerRef).filter(Boolean))];
+      const customers=await db.collection('customers').find({id:{$in:refs}},{projection:{id:1,customerId:1,name:1}}).toArray();
+      const byId=new Map(customers.map(c=>[c.id,c]));
+      return res.json({success:true,total,recent:rows.map(r=>{const c=byId.get(r.customerRef);return {id:String(r._id),version:r.version,at:r.at,customer:c?String(c.customerId||c.name||'Registered customer'):'Guest / unavailable'};})});
+    }catch{return res.status(503).json({success:false,error:'Download statistics unavailable'});}
+  });
   // API Health check
   app.get('/api/health', (req, res) => {
     res.json({
