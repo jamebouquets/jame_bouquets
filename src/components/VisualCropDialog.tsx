@@ -28,6 +28,7 @@ export default function VisualCropDialog({task,onClose}: {task:CropTask;onClose:
   const [offset,setOffset] = useState({x:0,y:0});
   const [initialised,setInitialised] = useState(false);
   const original = originalCloudinaryUrl(task.original);
+  const ratioLabel = Math.abs(task.ratio - 1) < 0.01 ? '1:1' : Math.abs(task.ratio - 0.8) < 0.01 ? '4:5' : `${task.ratio.toFixed(2)}:1`;
   useEffect(()=>{
     const element=preview.current;
     if (!element) return;
@@ -146,7 +147,7 @@ export default function VisualCropDialog({task,onClose}: {task:CropTask;onClose:
             <span className="w-14 text-right text-xs">{Math.round(zoom*100)}%</span>
           </div>
           <p className="mt-2 text-[11px] leading-5 text-stone-500">
-            Preview aspect ratio {task.ratio.toFixed(2)}:1. Cropping is applied by Cloudinary and is non-destructive;
+            Crop preset: {ratioLabel}. Cropping is applied by Cloudinary and is non-destructive;
             your published site stays unchanged until the design is published.
           </p>
         </div>

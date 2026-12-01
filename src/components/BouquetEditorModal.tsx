@@ -1,11 +1,12 @@
 import { PRODUCT_SEO_LIMITS } from '../../shared/productSeo';
 import { validParcel, chargeableGrams } from '../../shared/parcelShipping';
 import { useState, type FormEvent, type ChangeEvent } from 'react';
-import { X, Sparkles, Check, Loader2 } from 'lucide-react';
+import { X, Sparkles, Check, Loader2, Crop } from 'lucide-react';
 import { RibbonBouquet } from '../types';
 import { PRODUCT_SIZE_KEYS, PRODUCT_SIZE_LABELS, normalizeProductSizes, discountPercent, isValidProductSizeOption } from '../../shared/productSizes';
 import type { ProductSizeKey, ProductSizeOption } from '../../shared/productSizes';
 import { uploadImageToCloudinary } from '../services/cloudinary';
+import VisualCropDialog, { type CropTask } from './VisualCropDialog';
 
 const parcelFields = [
   ['parcelHeightCm', 'Height (cm)'],
@@ -14,6 +15,7 @@ const parcelFields = [
   ['parcelWeightGrams', 'Weight (grams)'],
 ] as const;
 type ParcelFields = Record<(typeof parcelFields)[number][0], string>;
+type ProductCropTask = CropTask & { size: ProductSizeKey };
 
 const fieldClass = 'mt-1 block w-full rounded-lg border border-stone-300 bg-white px-3 py-2';
 
@@ -75,6 +77,9 @@ export default function BouquetEditorModal({
   // Cloudinary upload status
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [cropRatio, setCropRatio] = useState<1 | 0.8>(0.8);
+  const [cropQueue, setCropQueue] = useState<ProductCropTask[]>([]);
+  const activeCrop = cropQueue[0];
 
   if (!isOpen) return null;
 
@@ -83,28 +88,41 @@ export default function BouquetEditorModal({
     e.target.value = '';
     if (!files.length) return;
     setUploadError(null);
-    if (sizeRows[key].images.length + files.length > 12) {
+    const queuedForSize = cropQueue.filter(task => task.size === key).length;
+    if (sizeRows[key].images.length + queuedForSize + files.length > 12) {
       setUploadError('Choose up to 12 photos per category.');
       return;
     }
     setIsUploading(true);
+    const pending: ProductCropTask[] = [];
     try {
       for (const file of files) {
         const { url } = await uploadImageToCloudinary(file);
-        setSizeRows(previous => ({ ...previous, [key]: {
-          ...previous[key], images: [...previous[key].images, url],
-        } }));
+        const photoNumber = sizeRows[key].images.length + pending.length + 1;
+        pending.push({
+          key: `${key}:upload-${Date.now()}-${pending.length}`,
+          size: key,
+          label: `${sizeRows[key].name || PRODUCT_SIZE_LABELS[key]} photo ${photoNumber}`,
+          original: url,
+          currentUrl: url,
+          ratio: cropRatio,
+          onSave: croppedUrl => setSizeRows(previous => ({
+            ...previous,
+            [key]: { ...previous[key], images: [...previous[key].images, croppedUrl] },
+          })),
+        });
       }
     } catch (err: any) {
       setUploadError(err.message || 'Failed to upload photo.');
     } finally {
+      if (pending.length) setCropQueue(previous => [...previous, ...pending]);
       setIsUploading(false);
     }
   };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (isSaving || isUploading) return;
+    if (isSaving || isUploading || cropQueue.length > 0) return;
     setSaveError('');
     if (!title.trim()) { setSaveError('Enter a product name.'); return; }
     if (stockLeft === '' || !Number.isSafeInteger(Number(stockLeft)) || Number(stockLeft) < 0) {
@@ -228,6 +246,24 @@ export default function BouquetEditorModal({
           <section className="space-y-3 rounded-xl border border-stone-200 bg-stone-50 p-4" aria-label="Product sizes">
             <h3 className="font-serif text-xl text-stone-900">Product sizes</h3>
             <p className="text-xs text-stone-600">Measure the outside of each size’s shipping box and include packaging in the weight.</p>
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-stone-200 bg-white p-3">
+              <div>
+                <p className="text-xs font-semibold text-stone-800">Product photo crop shape</p>
+                <p className="mt-1 text-[11px] text-stone-500">Every new photo opens in the crop tool before it is added.</p>
+              </div>
+              <div role="group" aria-label="Product image crop preset" className="flex gap-2">
+                <button type="button" disabled={isUploading || cropQueue.length > 0} aria-pressed={cropRatio === 1}
+                  onClick={() => setCropRatio(1)}
+                  className={`rounded-lg border px-3 py-2 text-xs font-medium disabled:opacity-50 ${cropRatio === 1 ? 'border-stone-900 bg-stone-900 text-white' : 'border-stone-300 bg-white text-stone-700'}`}>
+                  Square · 1:1
+                </button>
+                <button type="button" disabled={isUploading || cropQueue.length > 0} aria-pressed={cropRatio === 0.8}
+                  onClick={() => setCropRatio(0.8)}
+                  className={`rounded-lg border px-3 py-2 text-xs font-medium disabled:opacity-50 ${cropRatio === 0.8 ? 'border-stone-900 bg-stone-900 text-white' : 'border-stone-300 bg-white text-stone-700'}`}>
+                  Portrait · 4:5
+                </button>
+              </div>
+            </div>
             {PRODUCT_SIZE_KEYS.map(size => {
               const row = sizeRows[size];
               const parcel = Object.fromEntries(parcelFields.map(([field]) => [field, Number(row.parcel[field])]));
@@ -261,20 +297,35 @@ export default function BouquetEditorModal({
                   {discount > 0 && <p className="rounded bg-rose-100 px-3 py-1.5 font-medium text-rose-800">{discount}% off</p>}
                   <div className="flex flex-wrap gap-2">
                     {row.images.map((url, index) => <div key={index} className="relative">
-                      <img src={url} alt={`${row.name} photo ${index + 1}`} className="h-16 w-16 rounded object-cover" />
-                      <button type="button" disabled={isUploading} aria-label={`Remove photo ${index + 1}`}
+                      <img src={url} alt={`${row.name} photo ${index + 1}`} style={{aspectRatio:String(cropRatio),width:64}} className="rounded object-cover" />
+                      <button type="button" disabled={isUploading || cropQueue.length > 0} aria-label={`Remove photo ${index + 1}`}
                         onClick={() => updateRow(size, { images: row.images.filter((_, i) => i !== index) })}
                         className="absolute right-0 top-0 rounded bg-white p-1 text-stone-800"><X className="h-3 w-3" /></button>
+                      <button type="button" disabled={isUploading || cropQueue.length > 0} aria-label={`Crop photo ${index + 1} as ${cropRatio === 1 ? '1:1' : '4:5'}`}
+                        onClick={() => setCropQueue(previous => [...previous, {
+                          key: `${size}:recrop-${index}-${Date.now()}`,
+                          size,
+                          label: `${row.name || PRODUCT_SIZE_LABELS[size]} photo ${index + 1}`,
+                          original: url,
+                          currentUrl: url,
+                          ratio: cropRatio,
+                          onSave: croppedUrl => setSizeRows(previousRows => ({
+                            ...previousRows,
+                            [size]: { ...previousRows[size], images: previousRows[size].images.map((image, imageIndex) => imageIndex === index ? croppedUrl : image) },
+                          })),
+                        }])}
+                        className="absolute bottom-0 left-0 rounded bg-white p-1 text-stone-800"><Crop className="h-3 w-3" /></button>
                     </div>)}
                   </div>
                   <label className="block font-medium">{row.name} photos
-                    <input className="mt-1 block w-full" type="file" accept="image/*" multiple disabled={isUploading}
+                    <input className="mt-1 block w-full" type="file" accept="image/*" multiple disabled={isUploading || cropQueue.length > 0}
                       onChange={event => void handleFileUpload(size, event)} />
                   </label>
                 </>}
               </fieldset>;
             })}
             {isUploading && <p role="status">Uploading photos…</p>}
+            {cropQueue.length > 0 && !isUploading && <p role="status" className="text-xs text-stone-600">Crop and save each photo to add it to this product. {cropQueue.length} photo{cropQueue.length === 1 ? '' : 's'} queued.</p>}
             {uploadError && <p role="alert" className="text-red-700">{uploadError}</p>}
           </section>
 
@@ -387,7 +438,7 @@ export default function BouquetEditorModal({
             </button>
             <button
               type="submit"
-              disabled={isSaving || isUploading}
+              disabled={isSaving || isUploading || cropQueue.length > 0}
               className="px-6 py-2.5 rounded-xl bg-stone-900 hover:bg-rose-700 text-white font-bold text-xs uppercase tracking-wider transition-colors shadow-md cursor-pointer"
             >
               {isSaving ? 'Saving…' : isEditing ? 'Save Changes' : 'Publish Product'}
@@ -397,6 +448,7 @@ export default function BouquetEditorModal({
         </form>
 
       </div>
+      {activeCrop && <VisualCropDialog task={activeCrop} onClose={() => setCropQueue(previous => previous.slice(1))} />}
     </div>
   );
 }
