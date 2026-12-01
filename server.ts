@@ -567,6 +567,8 @@ async function startServer() {
             || (Array.isArray(block.images)
               && block.images.some((url: string) => managedCloudinaryId(url, folder) === publicId)));
         const allMedia = [
+          ...(Array.isArray(config?.studioPro?.pages)?config.studioPro.pages.flatMap((p:any)=>[p.socialImage,...(Array.isArray(p.sections)?p.sections.map((s:any)=>s.image):[])]):[]),
+          ...(Array.isArray(config?.studioPro?.templates)?config.studioPro.templates.map((t:any)=>t.section?.image):[]),
           ...Object.values(config?.themeMedia || {}),
           ...Object.values(config?.themeMobileMedia || {}),
           ...Object.values(config?.originalImages || {}),
@@ -581,7 +583,7 @@ async function startServer() {
           || allMedia.some(url => managedCloudinaryId(url, folder) === publicId);
       };
       if (siteContent && (
-        usesImage(siteContent.draft) || usesImage(siteContent.published) ||
+        usesImage(siteContent.draft) || usesImage(siteContent.published) || usesImage(siteContent.scheduled?.content) ||
         (Array.isArray(siteContent.history) && siteContent.history.some((version: any) => usesImage(version.content)))
       )) return { status: 'skipped' };
 
@@ -1207,7 +1209,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/admin/site-content/publish', requireOwner, requireClientHeader, async (req, res) => {
+  app.post(['/api/admin/site-content/publish','/api/admin/site-content/schedule'], requireOwner, requireClientHeader, async (req, res) => {
     try {
       const revision = Number(req.body?.revision);
       if (!Number.isInteger(revision) || revision < 0) return res.status(400).json({ success: false, error: 'Invalid revision.' });
@@ -1218,7 +1220,7 @@ async function startServer() {
         return res.status(409).json({ success: false, error: 'This version is outdated. Reload the latest draft before publishing.' });
       }
       const content = sanitizeSiteContent(doc?.draft || DEFAULT_SITE_CONTENT);
-      if(req.body?.publishAt!==undefined){
+      if(req.path.endsWith('/schedule')){
         const time=Date.parse(String(req.body.publishAt));if(!Number.isFinite(time)||time<=Date.now()+10000||time>Date.now()+366*86400000)return res.status(400).json({success:false,error:'Choose a publish time within the next year, at least 10 seconds from now.'});
         const at=new Date(time).toISOString();
         const result=await database.collection('site_content').updateOne({key:'homepage',revision},{$set:{scheduled:{at,content}},$inc:{revision:1}});
