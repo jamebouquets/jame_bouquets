@@ -27,11 +27,12 @@ interface Props {
   onSignIn: () => void;
   onReviewSubmitted: () => void;
   showRecommendations?: boolean;
+  freeDeliveryThreshold?: number;
   saved?:boolean;wishlistBusy?:boolean;onToggleWishlist?:()=>void;
 }
 export default function ProductPage({
   product, initialSize, products, reviewSummaries, recentlyViewed, activeUserEmail,
-  onSelectProduct, onBackToShop, onAddToCart, onBuyNow, onSignIn, onReviewSubmitted, showRecommendations = true,saved=false,wishlistBusy=false,onToggleWishlist,
+  onSelectProduct, onBackToShop, onAddToCart, onBuyNow, onSignIn, onReviewSubmitted, showRecommendations = true, freeDeliveryThreshold = 0, saved=false,wishlistBusy=false,onToggleWishlist,
 }: Props) {
   const options = useMemo(() => normalizeProductSizes(product), [product]);
   const isBouquet = hasProductSizes(product);
@@ -227,24 +228,32 @@ export default function ProductPage({
               )}
             </p>
             <section className="mt-4 border border-stone-200 p-3" aria-label="Check courier delivery">
-              <label className="block text-xs font-semibold text-stone-800" htmlFor="product-delivery-pin"><CustomerCopy id={"product.1"} fallback={"Check delivery PIN code"}/></label>
-              <input id="product-delivery-pin" inputMode="numeric" maxLength={6} pattern="[0-9]{6}" value={deliveryPin}
-                onChange={event => setDeliveryPin(event.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
-                placeholder="Enter six-digit PIN" className="mt-2 w-full border border-stone-300 px-3 py-2 text-sm" />
-              <div className="mt-3">
-                {courierBusy ? <p role="status" className="text-xs text-stone-500">Checking delivery options…</p> : deliveryOptions.length ? <fieldset className="space-y-2">
-                  <legend className="mb-2 text-xs font-semibold">Choose delivery method</legend>
-                  {deliveryOptions.map(o=><label key={o.deliveryMode} className={`flex items-start gap-3 rounded-lg border p-3 cursor-pointer ${deliveryMode===o.deliveryMode?'border-current':'border-stone-300'}`}>
-                    <input type="radio" name="product-delivery-mode" className="mt-1" checked={deliveryMode===o.deliveryMode} onChange={()=>setDeliveryMode(o.deliveryMode)}/>
-                    <span className="flex-1 min-w-0"><strong className="block text-xs">{o.deliveryMode==='local'?'Local delivery':o.deliveryMode==='express'?'Express':'Delivery'}</strong>
-                      <span className="mt-1 block text-sm font-semibold">{o.estimatedDeliveryDate?'Delivery within '+new Date(o.estimatedDeliveryDate+'T12:00:00Z').toLocaleDateString('en-IN',{weekday:'long',timeZone:'UTC'})+', '+new Date(o.estimatedDeliveryDate+'T12:00:00Z').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}):'Delivery date pending courier confirmation'}</span>
-                      <span className="mt-0.5 block text-[11px] opacity-80">{destination?.pin===deliveryPin?destination.name+' – ':''}{deliveryPin}</span>
-                    </span>
-                    <strong className="text-sm whitespace-nowrap">{o.customerDeliveryFee===0?'Free':`₹${o.customerDeliveryFee}`}</strong>
-                  </label>)}
-                </fieldset>:<p role="status" className="text-xs">{courierMessage||'Enter PIN to check delivery methods and charges.'}</p>}
+              <div className="grid items-start gap-3 sm:grid-cols-[minmax(128px,0.58fr)_minmax(0,1fr)]">
+                <div>
+                  <label className="block text-[11px] font-semibold text-stone-800" htmlFor="product-delivery-pin"><CustomerCopy id={"product.1"} fallback={"Check delivery PIN code"}/></label>
+                  <input id="product-delivery-pin" inputMode="numeric" maxLength={6} pattern="[0-9]{6}" value={deliveryPin}
+                    onChange={event => setDeliveryPin(event.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
+                    placeholder="Enter six-digit PIN" className="mt-1.5 h-10 w-full border border-stone-300 px-2.5 text-sm" />
+                </div>
+                <div className="min-w-0">
+                  {courierBusy ? <p role="status" className="pt-1 text-xs text-stone-500">Checking delivery options…</p> : deliveryOptions.length ? <>
+                    <fieldset className="space-y-1.5">
+                      <legend className="mb-1 text-[11px] font-semibold">Choose delivery method</legend>
+                      {deliveryOptions.map(o=><label key={o.deliveryMode} className={`grid cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 rounded-lg border px-2.5 py-2 ${deliveryMode===o.deliveryMode?'border-current':'border-stone-300'}`}>
+                        <input type="radio" name="product-delivery-mode" className="m-0" checked={deliveryMode===o.deliveryMode} onChange={()=>setDeliveryMode(o.deliveryMode)}/>
+                        <span className="min-w-0">
+                          <span className="block text-[11px] font-medium">{o.deliveryMode==='local'?'Local delivery':o.deliveryMode==='express'?'Express':'Delivery'}</span>
+                          <span className="block text-xs font-semibold">{o.estimatedDeliveryDate?'Within '+new Date(o.estimatedDeliveryDate+'T12:00:00Z').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}):'Delivery date pending'}</span>
+                          <span className="block truncate text-[10px] text-stone-500">{destination?.pin===deliveryPin&&destination.name?`Delivering to ${destination.name}, ${deliveryPin}`:`Delivering to ${deliveryPin}`}</span>
+                        </span>
+                        <span className="whitespace-nowrap text-xs font-normal text-stone-800">{o.customerDeliveryFee===0?'Free':`₹${o.customerDeliveryFee}`}</span>
+                      </label>)}
+                    </fieldset>
+                  </> : <p role="status" className="pt-1 text-[11px] text-stone-600">{courierMessage||'Enter PIN to check delivery methods and charges.'}</p>}
+                </div>
               </div>
-              <p className="mt-2 text-xs text-stone-500">Packed size: {parcel.parcelLengthCm || '—'} × {parcel.parcelWidthCm || '—'} × {parcel.parcelHeightCm || '—'} cm · {parcel.parcelWeightGrams || '—'} g</p>
+              {freeDeliveryThreshold > 0 && <p className="mt-1.5 text-[10px] text-stone-500">Free delivery above ₹{freeDeliveryThreshold.toLocaleString('en-IN')}</p>}
+              <p className="mt-1.5 text-[10px] text-stone-500">Packed size: {parcel.parcelLengthCm || '—'} × {parcel.parcelWidthCm || '—'} × {parcel.parcelHeightCm || '—'} cm · {parcel.parcelWeightGrams || '—'} g</p>
             </section>
             <p className="mt-6 text-sm leading-7 text-stone-700">{product.description}</p>
 
@@ -271,16 +280,15 @@ export default function ProductPage({
             )}
             {!isBouquet && <p className="mt-6 text-xs text-stone-600">Includes {product.flowerCount} handmade {product.flowerCount === 1 ? 'piece' : 'pieces'}.</p>}
 
-            <div className="mt-8 flex items-center justify-between gap-4 border-y border-stone-200 py-5">
+            <div className="mt-5 flex items-center justify-between gap-4 border-y border-stone-200 py-3">
               <span className="text-sm font-medium"><CustomerCopy id={"product.3"} fallback={"Quantity"}/></span>
               <div className="flex items-center border border-stone-300 bg-white">
                 <button type="button" disabled={quantity <= 1} onClick={() => setQuantity(v => Math.max(1, v - 1))}
-                  aria-label="Decrease quantity" className="p-3 disabled:opacity-30"><Minus className="h-4 w-4"/></button>
-                <span className="w-10 text-center text-sm font-semibold" aria-live="polite">{Math.min(quantity, Math.max(1, maxQuantity))}</span>
+                  aria-label="Decrease quantity" className="p-2 disabled:opacity-30"><Minus className="h-4 w-4"/></button>
+                <span className="w-9 text-center text-sm font-semibold" aria-live="polite">{Math.min(quantity, Math.max(1, maxQuantity))}</span>
                 <button type="button" disabled={quantity >= maxQuantity} onClick={() => setQuantity(v => Math.min(maxQuantity, v + 1))}
-                  aria-label="Increase quantity" className="p-3 disabled:opacity-30"><Plus className="h-4 w-4"/></button>
+                  aria-label="Increase quantity" className="p-2 disabled:opacity-30"><Plus className="h-4 w-4"/></button>
               </div>
-              <span className="text-sm text-stone-600">Total <strong className="text-stone-900">₹{((chosenPrice || 0) * quantity).toLocaleString('en-IN')}</strong></span>
             </div>
 
             <div className="mt-6 grid gap-3 sm:grid-cols-2">

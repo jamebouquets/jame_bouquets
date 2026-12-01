@@ -1042,7 +1042,7 @@ export default function App() {
             bouquets.find(item => item.id === productId) ? (
               <ProductPage key={productId} product={bouquets.find(item => item.id === productId)!}
                 initialSize={isProductSize(productSize) ? productSize : undefined}
-                products={bouquets} reviewSummaries={reviewSummaries} recentlyViewed={recentlyViewed}
+                products={bouquets} reviewSummaries={reviewSummaries} recentlyViewed={recentlyViewed} freeDeliveryThreshold={storeSettings.freeDeliveryThreshold}
                 activeUserEmail={activeUser?.email}
                 onSelectProduct={navigateToProduct} onBackToShop={navigateHome}
                 onAddToCart={handleAddToCart} onBuyNow={handleQuickBuy}
