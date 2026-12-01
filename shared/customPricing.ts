@@ -15,12 +15,10 @@ export const DEFAULT_CUSTOM_PRICING: CustomPricingSettings = {
   perFlowerPrice: 5, deliveryFee: 0, minMarkupPercent: 0, maxMarkupPercent: 20,
   wrapperCosts: {
     paper: [range('paper-1-6', 1, 6, 40), range('paper-45-55', 45, 55, 450)],
-    net: [range('net-default')], waterproof: [range('waterproof-default')],
-    mixed: [range('mixed-default')], other: [range('other-default')],
+    net: [], waterproof: [], mixed: [], other: [],
   },
   decorationCosts: {
-    gypsy: [range('gypsy-default')], glitter: [range('glitter-default')],
-    customMessage: [range('message-default')], customDecoration: [range('decoration-default')],
+    gypsy: [], glitter: [], customMessage: [], customDecoration: [],
   },
 };
 export function sanitizeCustomPricing(raw: any): CustomPricingSettings {
