@@ -81,7 +81,7 @@ export async function apiPublishSiteEditor(revision: number) {
 }
 
 export async function apiScheduleSiteEditor(revision:number,publishAt:string){
-  const res=await fetch(API_URL+'/api/admin/site-content/publish',{method:'POST',headers:jsonHeaders,credentials:'include',body:JSON.stringify({revision,publishAt})});
+  const res=await fetch(API_URL+'/api/admin/site-content/schedule',{method:'POST',headers:jsonHeaders,credentials:'include',body:JSON.stringify({revision,publishAt})});
   return parseResponse<{success:boolean;revision:number;scheduledPublishAt:string}>(res);
 }
 export async function apiCancelSiteSchedule(revision:number){
