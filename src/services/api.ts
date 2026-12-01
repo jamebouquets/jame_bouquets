@@ -447,6 +447,9 @@ export async function apiSendCustomEnquiry(payload: import('../components/Custom
   return parseResponse<CustomEnquiryResponse>(res);
 }
 
+export async function apiSetCustomOrderPrice(id:string,price:number):Promise<{success:boolean;order:Order}>{
+  return parseResponse(await fetch(API_URL+'/api/admin/orders/'+encodeURIComponent(id)+'/custom-price',{method:'PATCH',headers:jsonHeaders,credentials:'include',body:JSON.stringify({price})}));
+}
 export async function apiAddStock(id: string, amount: number): Promise<{success: boolean; bouquet?: RibbonBouquet; error?: string}> {
   try {
     const res = await fetch(`${API_URL}/api/admin/stock/${encodeURIComponent(id)}/add`, {
