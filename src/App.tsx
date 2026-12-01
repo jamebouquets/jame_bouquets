@@ -11,7 +11,7 @@ import { updateStorefrontSeo } from './services/storefrontSeo';
 import { DELIVERY_ADDRESS_FIELDS, DELIVERY_ADDRESS_LIMIT, normalizeDeliveryAddressBook, type SavedDeliveryAddress } from '../shared/deliveryAddress';
 import type { DeliveryMode } from '../shared/deliveryModes';
 import { CustomerTextContext } from './services/customerText';
-import { useState, useEffect, lazy, Suspense, type CSSProperties } from 'react';
+import { useState, useEffect, useRef, lazy, Suspense, type CSSProperties } from 'react';
 import { Filter, Check, ShoppingBag, ArrowRight, Flower2, KeyRound, Gift, Sprout, LayoutGrid } from 'lucide-react';
 import {
   RibbonBouquet,
@@ -237,7 +237,30 @@ export default function App() {
   const [preselectedTrackingId, setPreselectedTrackingId] = useState<string | undefined>(()=>{const value=new URLSearchParams(window.location.search).get('track');return value&&/^[A-Za-z0-9#_-]{1,120}$/.test(value)?value:undefined;});
   const [trackingModalOpen, setTrackingModalOpen] = useState(Boolean(preselectedTrackingId)&&!studioPreview&&!editorRoute);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authInitialMode, setAuthInitialMode] = useState<'login' | 'register'>('login');
   const [ownerLoginModalOpen, setOwnerLoginModalOpen] = useState(false);
+  const signupPromptStartedAt = useRef(Date.now());
+  const signupPromptDisplayed = useRef(false);
+  const openAuth = (mode: 'login' | 'register' = 'login') => {
+    setAuthInitialMode(mode);
+    setAuthModalOpen(true);
+  };
+  useEffect(() => {
+    if (studioPreview || editorRoute || !ownerChecked || isOwner || activeUser || signupPromptDisplayed.current) return;
+    try { if (localStorage.getItem('jb-signup-prompt-shown-v1')) return; } catch {}
+    if (authModalOpen || cartDrawerOpen || checkoutModalOpen || trackingModalOpen) return;
+    const remaining = Math.max(0, 50000 - (Date.now() - signupPromptStartedAt.current));
+    const timer = window.setTimeout(() => {
+      if (studioPreview || editorRoute || isOwner || activeUser) return;
+      try {
+        if (localStorage.getItem('jb-signup-prompt-shown-v1')) return;
+        localStorage.setItem('jb-signup-prompt-shown-v1', '1');
+      } catch {}
+      signupPromptDisplayed.current = true;
+      openAuth('register');
+    }, remaining);
+    return () => window.clearTimeout(timer);
+  }, [studioPreview, editorRoute, ownerChecked, isOwner, activeUser?.id, authModalOpen, cartDrawerOpen, checkoutModalOpen, trackingModalOpen]);
   const [productId, setProductId] = useState<string | null>(() => {
     if (!window.location.pathname.startsWith('/products/')) return null;
     try { return decodeURIComponent(window.location.pathname.slice('/products/'.length)) || null; }
@@ -1016,7 +1039,7 @@ export default function App() {
               setPreselectedTrackingId(undefined);
               setTrackingModalOpen(true);
             }}
-            onOpenAuth={() => setAuthModalOpen(true)}
+            onOpenAuth={(mode = 'login') => openAuth(mode)}
             onOpenOwnerModal={() => {
               if (isOwner) {
                 setIsOwnerView(true);
@@ -1218,7 +1241,8 @@ renderCatalogue(true)
         <AuthModal
           onOpenPolicy={setPolicyOpen}
           isOpen={authModalOpen}
-          onClose={() => setAuthModalOpen(false)}
+          initialMode={authInitialMode}
+          onClose={() => { setAuthModalOpen(false); setAuthInitialMode('login'); }}
           onAdminLoginSuccess={handleOwnerLoginSuccess}
           onLoginSuccess={async (u) => {
             setUser(u);
@@ -1227,6 +1251,8 @@ renderCatalogue(true)
             showToast(`Welcome back, ${u.name}!`);
           }}
           onRegisterSuccess={() => {
+            signupPromptDisplayed.current = true;
+            try { localStorage.setItem('jb-signup-prompt-shown-v1', '1'); } catch {}
             showToast(`Account verified! You can now log in with your password.`);
           }}
         />

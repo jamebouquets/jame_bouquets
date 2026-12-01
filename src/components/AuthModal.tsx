@@ -31,6 +31,7 @@ const API_URL = (
 
 interface AuthModalProps {
   isOpen: boolean;
+  initialMode?: 'login' | 'register';
   onClose: () => void;
   onLoginSuccess: (user: UserAccount) => void;
   onAdminLoginSuccess: () => void;
@@ -40,6 +41,7 @@ interface AuthModalProps {
 
 export default function AuthModal({
   isOpen,
+  initialMode = 'login',
   onClose,
   onLoginSuccess,
   onAdminLoginSuccess,
@@ -58,7 +60,7 @@ export default function AuthModal({
   const [adult,setAdult]=useState(false);
   const [termsAccepted,setTermsAccepted]=useState(false);
   const [privacyAccepted,setPrivacyAccepted]=useState(false);
-  useEffect(()=>{if(!isOpen){setAdult(false);setTermsAccepted(false);setPrivacyAccepted(false);setMode('login');}},[isOpen]);
+  useEffect(()=>{if(isOpen)setMode(initialMode);else{setAdult(false);setTermsAccepted(false);setPrivacyAccepted(false);setMode('login');}},[isOpen,initialMode]);
   const consent={adult,termsAccepted,privacyAccepted,version:SIGNUP_CONSENT_VERSION};
   // Register fields
   const [regName, setRegName] = useState('');

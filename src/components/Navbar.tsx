@@ -5,7 +5,7 @@ import OptimizedProductImage from './OptimizedProductImage';
 import CustomerCopy from './CustomerCopy';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { suggestProducts } from '../services/productSuggestions';
-import { Heart, ShoppingBag, Search, ShieldCheck, User as UserIcon, Menu, X, Instagram, Mail, LogOut, Package, House, Store } from 'lucide-react';
+import { Heart, ShoppingBag, Search, ShieldCheck, User as UserIcon, X, Instagram, Mail, LogOut, Package, House, Store } from 'lucide-react';
 import Logo from './Logo';
 import WhatsAppIcon from './WhatsAppIcon';
 import { UserAccount, StoreSettings, RibbonBouquet } from '../types';
@@ -26,7 +26,7 @@ interface NavbarProps {
   wishlistCount?:number;onOpenWishlist?:()=>void;
   onOpenCart: () => void;
   onOpenTracking: () => void;
-  onOpenAuth: () => void;
+  onOpenAuth: (mode?: 'login' | 'register') => void;
   onOpenOwnerModal: () => void;
   onNavigateToBuilder: () => void;
   onNavigateToShop: () => void;
@@ -98,7 +98,7 @@ export default function Navbar({
   },[activeUser?.id]);
   const badge=vip?.userId===activeUser?.id?vip?.badge:undefined;
   const avatar=activeUser?.avatarUrl&&activeUser.avatarUrl!==failedAvatar?<img src={activeUser.avatarUrl} alt="" className="h-full w-full rounded-full object-cover" onError={()=>setFailedAvatar(activeUser.avatarUrl||'')}/>:<span>{activeUser?.name?.charAt(0).toUpperCase()||'?'}</span>;
-  const badgeLink=activeUser&&badge?<a href="/vipmembersfaq" aria-label={badge.rank+' membership information'} title={badge.rank+' membership'} className="jb-vip-badge inline-flex shrink-0 items-center gap-1 rounded-full border border-current px-1.5 py-0.5 text-[10px] font-medium whitespace-nowrap">{badge.iconUrl&&failedBadge!==badge.iconUrl&&<img src={badge.iconUrl} alt="" className="h-4 w-4 object-contain" onError={()=>setFailedBadge(badge.iconUrl)}/>}<span>{badge.rank}</span></a>:null;
+  const badgeLink=activeUser&&badge?<a href="/vipmembersfaq" aria-label={badge.rank+' membership information'} title={badge.rank+' membership'} className="jb-vip-badge inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-current">{badge.iconUrl&&failedBadge!==badge.iconUrl?<img src={badge.iconUrl} alt="" className="h-4 w-4 object-contain" onError={()=>setFailedBadge(badge.iconUrl)}/>:<ShieldCheck size={14} aria-hidden="true"/>}</a>:null;
   const [appSearchFocused,setAppSearchFocused] = useState(false);
   if(androidApp) return <>
     <header className="jb-android-header sticky top-0 z-40 border-b border-stone-200 bg-white text-stone-900 shadow-sm">
@@ -126,7 +126,7 @@ export default function Navbar({
         {label:'Home',Icon:House,active:!appShop&&!appTracking&&!appProfile,action:()=>{setUserDropdownOpen(false);(onNavigateHome||onNavigateToShop)();}},
         {label:'Shop',Icon:Store,active:appShop&&!appTracking&&!appProfile,action:()=>{setUserDropdownOpen(false);onNavigateToShop();}},
         {label:'Track',Icon:Package,active:appTracking,action:()=>{setUserDropdownOpen(false);onOpenTracking();}},
-        {label:'Profile',Icon:UserIcon,active:appProfile||userDropdownOpen,action:()=>{if(activeUser)setUserDropdownOpen(v=>!v);else onOpenAuth();}}
+        {label:activeUser?'Profile':'Sign Up',Icon:UserIcon,active:appProfile||userDropdownOpen,action:()=>{if(activeUser)setUserDropdownOpen(v=>!v);else onOpenAuth('register');}}
       ].map(({label,Icon,active,action})=><button key={label} type="button" aria-current={active?'page':undefined} onClick={()=>{setAppSearchFocused(false);action();}} className={`flex min-h-12 flex-col items-center justify-center gap-1 text-[11px] font-medium ${active?'text-rose-700':'text-stone-500'}`}><span className={`rounded-full px-4 py-1 ${active?'bg-rose-100':''}`}><Icon size={21}/></span>{label}</button>)}
     </nav>
     {userDropdownOpen&&activeUser&&<div className="fixed inset-0 z-50 flex items-end bg-black/30" onClick={()=>setUserDropdownOpen(false)}>
@@ -243,7 +243,7 @@ export default function Navbar({
 
             {/* Customer Account Button / Dropdown */}
             {activeUser ? (
-              <div className="relative flex items-center gap-1">
+              <div className="relative hidden lg:flex items-center gap-1">
                 <button
                   id="user-menu-btn"
                   type="button"
@@ -291,8 +291,8 @@ export default function Navbar({
             ) : (
               <button
                 data-flow-box="navbar.sign-in" id="sign-in-btn"
-                onClick={onOpenAuth}
-                className="hidden sm:flex items-center gap-1.5 text-xs font-medium text-stone-700 hover:text-stone-900 px-3 py-2 rounded-lg border border-stone-200 hover:border-stone-300 transition-colors"
+                onClick={() => onOpenAuth('login')}
+                className="hidden lg:flex items-center gap-1.5 text-xs font-medium text-stone-700 hover:text-stone-900 px-3 py-2 rounded-lg border border-stone-200 hover:border-stone-300 transition-colors"
               >
                 <UserIcon className="w-4 h-4 text-stone-500" />
                 <span><CustomerCopy id="navButton.4" fallback={navigationLabels?.signIn || 'Sign In'}/></span>
@@ -311,18 +311,31 @@ export default function Navbar({
               </button>
             )}
 
-            {/* Mobile Hamburger Toggle */}
-            <button
-              id="mobile-menu-toggle"
-              type="button"
-              aria-expanded={mobileMenuOpen}
-              aria-controls="jb-mobile-menu"
-              aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
-              onClick={() => { setMobileMenuOpen(current => !current); setUserDropdownOpen(false); }}
-              className="lg:hidden p-2 text-stone-700 hover:text-rose-600 rounded-lg"
-            >
-              {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
-            </button>
+            {/* Mobile account action: guests see Sign Up; customers use their profile icon for the menu. */}
+            {activeUser ? (
+              <button
+                id="mobile-menu-toggle"
+                type="button"
+                aria-expanded={mobileMenuOpen}
+                aria-controls="jb-mobile-menu"
+                aria-label="Open profile and navigation menu"
+                onClick={() => { setMobileMenuOpen(current => !current); setUserDropdownOpen(false); }}
+                className="lg:hidden relative grid h-10 w-10 shrink-0 place-items-center rounded-full bg-stone-100 text-stone-800"
+              >
+                <span className="jb-account-avatar grid h-8 w-8 place-items-center overflow-hidden rounded-full bg-rose-200 text-rose-800 text-xs font-semibold">{avatar}</span>
+                {badge && <span aria-hidden="true" className="absolute -bottom-1 -right-1 grid h-5 w-5 place-items-center rounded-full bg-white text-rose-700 shadow">{badge.iconUrl&&failedBadge!==badge.iconUrl?<img src={badge.iconUrl} alt="" className="h-4 w-4 object-contain" onError={()=>setFailedBadge(badge.iconUrl)}/>:<ShieldCheck size={13}/>}</span>}
+              </button>
+            ) : (
+              <button
+                id="mobile-menu-toggle"
+                type="button"
+                aria-label="Sign up for a Jame Bouquets account"
+                onClick={() => { setMobileMenuOpen(false); onOpenAuth('register'); }}
+                className="lg:hidden rounded-full bg-rose-700 px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-rose-800"
+              >
+                Sign Up
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -349,6 +362,15 @@ export default function Navbar({
       {/* Mobile Drawer Menu */}
       {mobileMenuOpen && (
         <div id="jb-mobile-menu" className="jb-mobile-menu lg:hidden border-b border-stone-200 px-4 pt-2 pb-6 space-y-3 shadow-lg">
+          {activeUser && <div className="border-b border-stone-100 pb-3">
+            <p className="text-sm font-semibold text-stone-800">{activeUser.name}</p>
+            <p className="text-xs text-stone-500">{activeUser.email}</p>
+            <div className="mt-2 flex gap-4 text-xs">
+              <button onClick={() => { setMobileMenuOpen(false); onOpenProfile?.(); }} className="font-medium text-rose-700">My Profile</button>
+              <button onClick={() => { setMobileMenuOpen(false); onOpenTracking(); }} className="font-medium text-rose-700">My Orders</button>
+              <button onClick={() => { setMobileMenuOpen(false); onLogoutUser(); }} className="font-medium text-red-600">Sign Out</button>
+            </div>
+          </div>}
           <button
             onClick={() => {
               follow('navButton.0',onNavigateToShop);
@@ -404,13 +426,10 @@ export default function Navbar({
 
           {!activeUser && (
             <button
-              onClick={() => {
-                onOpenAuth();
-                setMobileMenuOpen(false);
-              }}
+              onClick={() => { onOpenAuth('register'); setMobileMenuOpen(false); }}
               className="block w-full text-center py-2.5 text-xs font-medium bg-rose-50 text-rose-800 rounded-lg"
             >
-              <CustomerCopy id="navButton.4" fallback={navigationLabels?.signIn || 'Sign In'}/> / Join
+              Sign Up
             </button>
           )}
 
