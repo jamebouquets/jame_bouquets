@@ -1,6 +1,6 @@
 import type { ProductSizeKey, ProductSizeOption } from '../shared/productSizes';
 
-export type OrderStatus = 'Order Placed' | 'Pending' | 'Ready for Ship' | 'Delivered' | 'Cancelled';
+export type OrderStatus = 'Pending' | 'Confirmed' | 'Order Placed' | 'Ready for Ship' | 'Delivered' | 'Cancelled';
 
 export interface RibbonBouquet {
   id: string;
@@ -54,13 +54,24 @@ export interface CustomOrderDetails {
   flowerCount: number;
   flowerColors: string;
   wrapperColor: string;
-  wrapperType: 'paper' | 'net';
-  wrapperCount: number;
+  wrapperType: 'paper' | 'net' | 'waterproof' | 'mixed' | 'other';
+  wrapperCount?: number;
+  decorations?: Record<'gypsy' | 'glitter' | 'customMessage' | 'customDecoration', boolean>;
+  customDecoration?: string;
+  customMessage?: string;
+  callTimeSlot?: string;
+  deliveryCharge?: number;
+  finalPrice?: number;
+  finalPriceSetAt?: string;
+  referenceImageUrl?: string;
+  referenceImagePublicId?: string;
+  referenceImageExpiresAt?: string;
   gypsy: boolean;
   glitter: boolean;
   extraNotes: string;
   estimatedMin: number;
   estimatedMax: number;
+  pricingEstimateComplete?: boolean;
 }
 
 export interface Order {
@@ -149,5 +160,6 @@ export interface StoreSettings {
   standardDeliveryEnabled?: boolean;
   expressDeliveryEnabled?: boolean;
   customSizeFlowers?: Record<ProductSizeKey, number>;
+  customPricing?: import('../shared/customPricing').CustomPricingSettings;
   productCategories?: string[];
 }

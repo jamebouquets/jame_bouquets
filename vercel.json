@@ -21,6 +21,10 @@
       "destination": "/app-shell.html"
     },
     {
+      "source": "/custom-orders",
+      "destination": "/app-shell.html"
+    },
+    {
       "source": "/collections",
       "destination": "https://jame-bouquets.onrender.com/collections"
     },

@@ -44,6 +44,8 @@ import {
 import { Order, OrderStatus, RibbonBouquet, StoreSettings, UserAccount, Coupon } from '../types';
 import { PRODUCT_SIZE_KEYS, PRODUCT_SIZE_LABELS, productSizeFor, discountPercent, DEFAULT_CUSTOM_SIZE_FLOWERS, validateCustomSizeFlowers } from '../../shared/productSizes';
 import CustomerInsights from './CustomerInsights';
+import CustomPricingEditor from './CustomPricingEditor';
+import { DEFAULT_CUSTOM_PRICING } from '../../shared/customPricing';
 import ReviewModerationPanel from './ReviewModerationPanel';
 import { isCloudinaryUrl, uploadImageToCloudinary } from '../services/cloudinary';
 import {
@@ -206,6 +208,8 @@ export default function OwnerDashboard({
         return 'bg-blue-50 text-blue-700 border-blue-200';
       case 'Pending':
         return 'bg-amber-50 text-amber-700 border-amber-200';
+      case 'Confirmed':
+        return 'bg-emerald-50 text-emerald-700 border-emerald-200';
       case 'Ready for Ship':
         return 'bg-violet-50 text-violet-700 border-violet-200';
       case 'Delivered':
@@ -419,7 +423,7 @@ export default function OwnerDashboard({
               
               {/* Status Pills */}
               <div className="flex flex-wrap gap-1.5">
-                {(['ALL', 'Order Placed', 'Pending', 'Ready for Ship', 'Delivered', 'Cancelled'] as const).map((filter) => (
+                {(['ALL', 'Pending', 'Confirmed', 'Order Placed', 'Ready for Ship', 'Delivered', 'Cancelled'] as const).map((filter) => (
                   <button
                     key={filter}
                     onClick={() => setStatusFilter(filter)}
@@ -497,10 +501,11 @@ export default function OwnerDashboard({
 
                           {/* Items Summary */}
                           <td className="py-3.5 px-4">
-                            <p className="font-medium text-stone-800">
+                            <p className="font-medium text-stone-800 flex items-center gap-2">
                               {order.orderType === 'Custom' && order.customDetails
                                 ? `${order.customDetails.occasion} · ${order.customDetails.flowerCount} flowers`
                                 : order.items.map(it => `${it.quantity}x ${it.bouquet.title}${it.selectedSize ? ' (' + (productSizeFor(it.bouquet, it.selectedSize)?.name || PRODUCT_SIZE_LABELS[it.selectedSize]) + ')' : ''}`).join(', ')}
+                              {order.orderType==='Custom'&&!order.customDetails?.finalPrice&&<AlertTriangle size={14} className="shrink-0 text-red-600" aria-label="Custom quote needed"/>}
                             </p>
                             <p className="text-[10px] text-stone-400">
                               {order.items.reduce((sum, it) => sum + (it.bouquet.flowerCount * it.quantity), 0)} Items
@@ -511,7 +516,7 @@ export default function OwnerDashboard({
                           <td className="py-3.5 px-4 whitespace-nowrap">
                             <span className="font-bold text-stone-900 text-sm block">
                               {order.orderType === 'Custom' && order.customDetails
-                                ? `₹${order.customDetails.estimatedMin.toLocaleString('en-IN')} – ₹${order.customDetails.estimatedMax.toLocaleString('en-IN')}`
+                                ? order.customDetails.finalPrice ? `₹${order.customDetails.finalPrice.toLocaleString('en-IN')}` : order.customDetails.pricingEstimateComplete===false ? 'Estimate needs pricing' : `₹${order.customDetails.estimatedMin.toLocaleString('en-IN')} – ₹${order.customDetails.estimatedMax.toLocaleString('en-IN')}`
                                 : `₹${order.totalAmount}`}
                             </span>
                             <span className={`text-[10px] font-medium px-2 py-0.5 rounded ${
@@ -519,7 +524,7 @@ export default function OwnerDashboard({
                                 ? 'text-amber-800 bg-amber-100 font-bold' 
                                 : 'text-emerald-700 bg-emerald-50'
                             }`}>
-                              {order.orderType === 'Custom' ? 'Custom enquiry · Call' : `${order.payment.method==='COD'?'COD':'Prepaid'} · ${order.payment.paymentStatus==='Verified'?'Paid':order.payment.paymentStatus==='Refunded'?'Refunded':'Unpaid'}`}
+                              {order.orderType === 'Custom' ? order.customDetails?.finalPrice ? 'Custom · Quote set' : 'Custom · Needs quote' : `${order.payment.method==='COD'?'COD':'Prepaid'} · ${order.payment.paymentStatus==='Verified'?'Paid':order.payment.paymentStatus==='Refunded'?'Refunded':'Unpaid'}`}
                             </span>
                           </td>
 
@@ -533,7 +538,8 @@ export default function OwnerDashboard({
                               >
                                 <option value="Order Placed">Order Placed</option>
                                 <option value="Pending">Pending</option>
-                                <option value="Ready for Ship" disabled={order.orderType==='Custom'||(!['Order Placed','Pending','Ready for Ship'].includes(order.status))}>Ready for Ship</option>
+                                <option value="Confirmed">Confirmed</option>
+                                <option value="Ready for Ship" disabled={!['Order Placed','Pending','Confirmed','Ready for Ship'].includes(order.status)||order.payment.method!=='COD'&&order.payment.paymentStatus!=='Verified'}>Ready for Ship</option>
                                 <option value="Delivered">Delivered</option>
                                 <option value="Cancelled">Cancelled</option>
                               </select>
@@ -882,6 +888,7 @@ export default function OwnerDashboard({
                   <p className="text-xs text-stone-500">These are initial defaults. Review and save your actual size chart before accepting enquiries.</p>
                 </section>
 
+                <CustomPricingEditor value={settingsForm.customPricing||DEFAULT_CUSTOM_PRICING} onChange={customPricing=>setSettingsForm(current=>({...current,customPricing}))}/>
                 <div className="pt-2">
                   <button
                     type="submit"

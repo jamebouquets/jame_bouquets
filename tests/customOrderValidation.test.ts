@@ -4,9 +4,9 @@ import { indiaDate } from '../shared/customPricing.js';
 import { isValidCustomDeliveryDate, isValidCustomPhone, isValidCustomEmail } from '../shared/customOrderValidation.js';
 
 test('custom delivery dates accept valid lead times and reject impossible/early dates', () => {
-  assert.equal(isValidCustomDeliveryDate(indiaDate(8)), true);
-  assert.equal(isValidCustomDeliveryDate(indiaDate(7)), true);
-  assert.equal(isValidCustomDeliveryDate(indiaDate(6)), false);
+  assert.equal(isValidCustomDeliveryDate(indiaDate(11)), true);
+  assert.equal(isValidCustomDeliveryDate(indiaDate(10)), true);
+  assert.equal(isValidCustomDeliveryDate(indiaDate(9)), false);
   assert.equal(isValidCustomDeliveryDate('2026-02-30'), false);
   assert.equal(isValidCustomDeliveryDate('not-a-date'), false);
 });

@@ -1,7 +1,7 @@
 import CarrierTracking from './CarrierTracking';
 import { useState, useEffect, useRef } from 'react';
 import { estimateParcel, validParcel, chargeableGrams } from '../../shared/parcelShipping';
-import { apiAdminParcelQuote, apiReadyForPickup, apiMarkOrderPaid } from '../services/api';
+import { apiAdminParcelQuote, apiReadyForPickup, apiMarkOrderPaid, apiSetCustomOrderPrice } from '../services/api';
 import { PRODUCT_SIZE_LABELS, productSizeFor } from '../../shared/productSizes';
 import { X, Phone, Mail, MapPin, Calendar, Clock, QrCode, CheckCircle2, XCircle, AlertCircle, MessageCircle, ExternalLink, Printer, Banknote } from 'lucide-react';
 import { Order, OrderStatus } from '../types';
@@ -17,6 +17,8 @@ interface OrderDetailsModalProps {
 
 export default function OrderDetailsModal({ order, onClose, onUpdateStatus, onShipmentUpdated, readyShipIntent=false }: OrderDetailsModalProps) {
   const [parcel,setParcel]=useState(()=>order?.shippingEstimate?.parcel||estimateParcel(order?.items||[])||{parcelLengthCm:0,parcelWidthCm:0,parcelHeightCm:0,parcelWeightGrams:0});
+  const [customPrice,setCustomPrice]=useState(String(order?.customDetails?.finalPrice??order?.totalAmount??''));
+  useEffect(()=>setCustomPrice(String(order?.customDetails?.finalPrice??order?.totalAmount??'')),[order?.id,order?.customDetails?.finalPrice,order?.totalAmount]);
   const [pickupDate,setPickupDate]=useState(()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()));
   const [pickupTime,setPickupTime]=useState('10:00');
   const [single,setSingle]=useState(false),[courierFee,setCourierFee]=useState<number|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[attempted,setAttempted]=useState(false);
@@ -26,6 +28,7 @@ export default function OrderDetailsModal({ order, onClose, onUpdateStatus, onSh
   const isCod=order.payment.method==='COD',paid=order.payment.paymentStatus==='Verified';
   const dispatchAllowed=isCod?order.payment.paymentStatus==='Pending on Delivery':paid;
   const quote=async()=>{setBusy(true);setMessage('');setCourierFee(null);try{const q=await apiAdminParcelQuote(order.id,parcel);setCourierFee(q.shippingCharge);}catch(e){setMessage(e instanceof Error?e.message:'Quote failed');}finally{setBusy(false);}};
+  const saveCustomPrice=async()=>{const amount=Number(customPrice);if(!Number.isFinite(amount)||amount<1){setMessage('Enter the final total price, including delivery.');return;}setBusy(true);setMessage('');try{const result=await apiSetCustomOrderPrice(order.id,amount);onShipmentUpdated?.(result.order);setMessage('Final quote saved. The order is Confirmed and awaiting prepaid payment.');}catch(e){setMessage(e instanceof Error?e.message:'Could not save the final quote.');}finally{setBusy(false);}};
   const markPaid=async()=>{if(!window.confirm('Confirm full payment of ₹'+order.totalAmount+' has been received or verified.'))return;setBusy(true);setMessage('');try{const result=await apiMarkOrderPaid(order.id);onShipmentUpdated?.(result.order);setMessage('Payment marked Paid.');}catch(e){setMessage(e instanceof Error?e.message:'Payment update failed.');}finally{setBusy(false);}};
   const dispatch=async()=>{if(courierFee===null||!dispatchAllowed||!single||!window.confirm(isCod?'Create a COD shipment? Shadowfax will collect ₹'+order.totalAmount+' on delivery. Shipping may debit your wallet.':'Create a prepaid shipment? Shipping may debit your courier wallet.'))return;setBusy(true);setMessage('');try{const result=await apiReadyForPickup(order.id,{parcel,pickupDate,pickupTime,paymentConfirmed:paid,confirmSingleBox:single,acceptedCourierFee:courierFee});onShipmentUpdated?.(result.order);setMessage('Shipment accepted. Order is Ready for Ship; check the courier portal for pickup scheduling.');}catch(e){setMessage(e instanceof Error?e.message:'Check the original courier portal before retrying.');setAttempted(true);}finally{setBusy(false);}};
 
@@ -35,6 +38,8 @@ export default function OrderDetailsModal({ order, onClose, onUpdateStatus, onSh
         return 'bg-blue-50 text-blue-700 border-blue-200';
       case 'Pending':
         return 'bg-amber-50 text-amber-700 border-amber-200';
+      case 'Confirmed':
+        return 'bg-emerald-50 text-emerald-700 border-emerald-200';
       case 'Ready for Ship':
         return 'bg-violet-50 text-violet-700 border-violet-200';
       case 'Delivered':
@@ -210,15 +215,24 @@ export default function OrderDetailsModal({ order, onClose, onUpdateStatus, onSh
               <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#956F75]">Custom event enquiry</p>
               <h3 className="mt-2 font-serif text-2xl text-stone-900">{order.customDetails.occasion} · {order.customDetails.flowerCount} Flowers</h3>
               <dl className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-4 text-xs">
+                <div><dt className="text-stone-500">Phone call time</dt><dd className="mt-1 font-medium text-stone-900">{order.customDetails.callTimeSlot||'Not selected'}</dd></div>
                 <div><dt className="text-stone-500">Flower colours</dt><dd className="mt-1 font-medium text-stone-900">{order.customDetails.flowerColors}</dd></div>
                 <div><dt className="text-stone-500">Wrapper colour</dt><dd className="mt-1 font-medium text-stone-900">{order.customDetails.wrapperColor}</dd></div>
                 <div><dt className="text-stone-500">Wrapper material</dt><dd className="mt-1 font-medium capitalize text-stone-900">{order.customDetails.wrapperType}</dd></div>
-                <div><dt className="text-stone-500">Wrappers</dt><dd className="mt-1 font-medium text-stone-900">{order.customDetails.wrapperCount}</dd></div>
+                {order.customDetails.wrapperCount? <div><dt className="text-stone-500">Wrappers</dt><dd className="mt-1 font-medium text-stone-900">{order.customDetails.wrapperCount}</dd></div>:null}
                 <div><dt className="text-stone-500">Gypsy accents</dt><dd className="mt-1 font-medium text-stone-900">{order.customDetails.gypsy ? `${Math.ceil(order.customDetails.flowerCount / 10)} accents` : 'No'}</dd></div>
                 <div><dt className="text-stone-500">Glitter</dt><dd className="mt-1 font-medium text-stone-900">{order.customDetails.glitter ? `${Math.ceil(order.customDetails.flowerCount / 20)} applications` : 'No'}</dd></div>
                 <div><dt className="text-stone-500">Requested delivery</dt><dd className="mt-1 font-medium text-stone-900">{order.customer.deliveryDate}</dd></div>
-                <div><dt className="text-stone-500">Approximate range</dt><dd className="mt-1 font-medium text-stone-900">₹{order.customDetails.estimatedMin.toLocaleString('en-IN')} – ₹{order.customDetails.estimatedMax.toLocaleString('en-IN')}</dd></div>
+                <div><dt className="text-stone-500">Approximate range</dt><dd className="mt-1 font-medium text-stone-900">{order.customDetails.pricingEstimateComplete===false?'Estimate unavailable · pricing bands need setup':`₹${order.customDetails.estimatedMin.toLocaleString('en-IN')} – ₹${order.customDetails.estimatedMax.toLocaleString('en-IN')}`}</dd></div>
+                <div><dt className="text-stone-500">Final quote</dt><dd className="mt-1 font-medium text-stone-900">{order.customDetails.finalPrice?('₹'+order.customDetails.finalPrice.toLocaleString('en-IN')):'Needs admin confirmation'}</dd></div>
+                <div><dt className="text-stone-500">Decoration choices</dt><dd className="mt-1 font-medium text-stone-900">{order.customDetails.decorations?Object.entries(order.customDetails.decorations).filter(([,v])=>v).map(([k])=>k==='customMessage'?'Custom message':k==='customDecoration'?'Custom decoration':k).join(', ')||'None':'Gypsy / glitter options shown above'}</dd></div>
               </dl>
+              {order.customDetails.customDecoration&&<p className="mt-4 text-sm"><span className="text-stone-500">Custom decoration:</span> {order.customDetails.customDecoration}</p>}
+              {order.customDetails.customMessage&&<p className="mt-2 text-sm"><span className="text-stone-500">Bouquet message:</span> {order.customDetails.customMessage}</p>}
+              {order.customDetails.referenceImageUrl&&<div className="mt-5 border-t border-stone-200 pt-4"><p className="text-xs font-medium">Reference image (kept for 25 days)</p><p className="mt-1 text-xs text-stone-500">Expires {order.customDetails.referenceImageExpiresAt?new Date(order.customDetails.referenceImageExpiresAt).toLocaleDateString():'after 25 days'}</p><a className="mt-2 inline-flex items-center gap-2 text-xs text-rose-800 underline" href={order.customDetails.referenceImageUrl} target="_blank" rel="noreferrer" download><ExternalLink size={14}/> View or download reference</a></div>}
+              {order.orderType==='Custom'&&!order.customDetails.finalPrice&&<div className="mt-5 border border-red-200 bg-red-50 p-4 text-xs text-red-800"><strong>Needs call and final quote.</strong> Contact the customer and save the agreed final total below.</div>}
+              {order.orderType==='Custom'&&order.payment.paymentStatus!=='Verified'&&<div className="mt-5 border-t border-stone-200 pt-4"><label className="block text-xs font-medium">Final customer price including delivery (₹)<input type="number" min="1" step="1" value={customPrice} onChange={e=>setCustomPrice(e.target.value)} className="mt-2 w-full border border-stone-300 px-3 py-2 text-sm"/></label><button type="button" disabled={busy} onClick={()=>void saveCustomPrice()} className="mt-3 rounded bg-stone-900 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">Save final price & confirm</button>{order.customDetails.finalPrice&&<button type="button" disabled={busy} onClick={()=>void markPaid()} className="ml-2 mt-3 rounded border border-emerald-700 px-4 py-2 text-xs font-semibold text-emerald-800 disabled:opacity-50">Mark prepaid amount received</button>}</div>}
+              {order.orderType==='Custom'&&<p className="mt-4 text-xs text-stone-600">Payment: {order.payment.paymentStatus==='Verified'?'Prepaid · Paid':order.customDetails.finalPrice?'Prepaid · Awaiting payment':'Prepaid after quote confirmation'}</p>}
               {order.customDetails.extraNotes && (
                 <div className="mt-5 border-t border-stone-200 pt-4">
                   <p className="text-stone-500 text-xs">Additional requests</p>
@@ -228,7 +242,7 @@ export default function OrderDetailsModal({ order, onClose, onUpdateStatus, onSh
             </section>
           )}
 
-          {order.orderType!=='Custom'&&<section ref={shippingSection} className="rounded-xl border border-stone-200 p-4 space-y-3">
+          <section ref={shippingSection} className="rounded-xl border border-stone-200 p-4 space-y-3">
             <h3 className="font-semibold">Shipment management</h3><CarrierTracking order={order}/>{readyShipIntent&&<p className="text-sm font-medium text-violet-700" role="status">Ready for Ship: confirm the packed parcel, payment, date and courier charge below. The order status changes only after the courier accepts the shipment.</p>}<p className="text-sm font-medium">Delivery method: {order.deliveryMode==="express"?"Express":order.deliveryMode==="local"||order.shippingEstimate?.localDelivery?"Local":"Standard"}</p>{order.shippingEstimate?.estimatedDeliveryDate&&<p className="text-xs text-stone-600">Checkout arrival estimate: {order.shippingEstimate.estimatedDeliveryDate} · Preparation {order.shippingEstimate.preparationDays??3} days</p>}<p className="text-xs text-stone-600">Courier order reference: {order.orderNumber}</p>
             {order.shippingEstimate?.localDelivery||order.customer.pincode==='742101'?<p className="text-sm">Local delivery — arrange yourself, no courier pickup.</p>:<>
               <p className="text-sm">Customer delivery fee: ₹{order.deliveryFee} · Checkout courier estimate: {order.shippingEstimate?'₹'+order.shippingEstimate.shippingCharge:'Not recorded'}</p>
@@ -244,7 +258,7 @@ export default function OrderDetailsModal({ order, onClose, onUpdateStatus, onSh
               <button disabled={busy||attempted||courierFee===null||!dispatchAllowed||!single} onClick={()=>void dispatch()} className="rounded bg-stone-900 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">Confirm Ready for Ship — request pickup</button>
               </>}{message&&<p role="status" className="text-sm text-stone-700">{message}</p>}
             </>}
-          </section>}
+          </section>
           {/* Ordered Products List */}
           <div>
             <h3 className="font-serif text-sm font-bold uppercase tracking-wider text-stone-900 border-b border-stone-200 pb-2 mb-3">

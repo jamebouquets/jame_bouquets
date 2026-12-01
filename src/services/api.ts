@@ -440,7 +440,7 @@ export async function apiValidateCoupon(payload: { code: string; email: string; 
 }
 
 export interface CustomEnquiryResponse { success: boolean; orderNumber: string; }
-export async function apiSendCustomEnquiry(payload: import('../components/CustomOrderSection').CustomEnquiryPayload): Promise<CustomEnquiryResponse> {
+export async function apiSendCustomEnquiry(payload: import('../components/CustomOrdersPage').CustomEnquiryPayload): Promise<CustomEnquiryResponse> {
   const res = await fetch(`${API_URL}/api/orders/custom`, {
     method: 'POST', headers: jsonHeaders, credentials: 'include', body: JSON.stringify(payload),
   });

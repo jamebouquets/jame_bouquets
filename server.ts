@@ -25,7 +25,7 @@ import path from 'path';
 import { createServer as createViteServer } from 'vite';
 import { v2 as cloudinary } from 'cloudinary';
 import dotenv from 'dotenv';
-import { estimateCustomBouquet, indiaDate, minimumWrappers } from './shared/customPricing.js';
+import { DEFAULT_CUSTOM_PRICING, estimateCustomOrder, sanitizeCustomPricing } from './shared/customPricing.js';
 import { isValidCustomDeliveryDate, isValidCustomPhone, isValidCustomEmail } from './shared/customOrderValidation.js';
 import { isServiceableCity, isValidOptionalDeliveryDate, SERVICE_CITY } from './shared/orderRules.js';
 import { customerReviewId, reviewerDisplayName, reviewInputError } from './shared/reviewRules.js';
@@ -1963,98 +1963,86 @@ async function startServer() {
 
   // Event bouquet enquiries are separate from the product catalogue but share
   // the regular orders collection and admin workflow.
+  const purgeExpiredCustomReferences=async()=>{
+    const database=await getMongoDb();if(!database)return;
+    const expired=await database.collection('orders').find({'orderType':'Custom','customDetails.referenceImageExpiresAt':{$lte:new Date().toISOString()},'customDetails.referenceImagePublicId':{$exists:true}}).limit(100).toArray();
+    for(const order of expired){
+      const publicId=String(order.customDetails?.referenceImagePublicId||'');
+      if(publicId.startsWith('jame_bouquets_custom_references/'))try{await cloudinary.uploader.destroy(publicId,{resource_type:'image'});}catch{}
+      await database.collection('orders').updateOne({id:order.id,'customDetails.referenceImagePublicId':publicId},{$unset:{'customDetails.referenceImageUrl':'','customDetails.referenceImagePublicId':'','customDetails.referenceImageExpiresAt':''},$set:{updatedAt:new Date().toISOString()}});
+    }
+  };
+  void purgeExpiredCustomReferences().catch(()=>{});
+  setInterval(()=>void purgeExpiredCustomReferences().catch(()=>{}),6*60*60*1000).unref();
+
   app.post('/api/orders/custom', requireClientHeader, async (req, res) => {
     try {
-      if (!allowLoginAttempt(`custom:${String(req.ip || 'unknown')}`, 8)) {
-        return res.status(429).json({ success: false, error: 'Too many enquiries. Please try again later.' });
+      if (!allowLoginAttempt(`custom:${String(req.ip || 'unknown')}`, 8)) return res.status(429).json({success:false,error:'Too many enquiries. Please try again later.'});
+      const input=req.body||{},flowers=Number(input.flowers),wrapperType=String(input.wrapperType||'') as any;
+      const allowedWrappers=['paper','net','waterproof','mixed','other'];
+      const flowerColors=String(input.flowerColors||'').trim(),wrapperColor=String(input.wrapperColor||'').trim();
+      const name=String(input.name||'').trim(),phone=String(input.phone||'').trim(),email=String(input.email||'').trim().toLowerCase();
+      const address=String(input.address||'').trim(),city=String(input.city||'').trim(),pincode=String(input.pincode||'').trim();
+      const deliveryDate=String(input.deliveryDate||'').trim(),callTimeSlot=String(input.callTimeSlot||'').trim();
+      const extraNotes=String(input.extraNotes||'').trim(),customDecoration=String(input.customDecoration||'').trim(),customMessage=String(input.customMessage||'').trim();
+      const rawDecorations=input.decorations||{},decorations={gypsy:rawDecorations.gypsy===true,glitter:rawDecorations.glitter===true,customMessage:rawDecorations.customMessage===true,customDecoration:rawDecorations.customDecoration===true};
+      const referenceImageData=typeof input.referenceImageData==='string'?input.referenceImageData:'';
+      const slots=['9am–10am','10am–11am','1pm–2pm','2pm–3pm','5pm–7pm'];
+      if(!Number.isInteger(flowers)||flowers<1||flowers>100)return res.status(400).json({success:false,error:'Choose between 1 and 100 flowers.'});
+      if(!allowedWrappers.includes(wrapperType))return res.status(400).json({success:false,error:'Choose a wrapper option.'});
+      if(!flowerColors||flowerColors.length>200||!wrapperColor||wrapperColor.length>120)return res.status(400).json({success:false,error:'Enter the flower and wrapper colours.'});
+      if(decorations.customDecoration&&!customDecoration)return res.status(400).json({success:false,error:'Describe your custom decoration.'});
+      if(decorations.customMessage&&!customMessage)return res.status(400).json({success:false,error:'Enter the custom message for the bouquet.'});
+      if(!isValidCustomDeliveryDate(deliveryDate))return res.status(400).json({success:false,error:'Choose a delivery date at least 10 days ahead.'});
+      if(!name||name.length>120||!isValidCustomPhone(phone)||!address||address.length>500||!city||city.length>100||!/^\d{6}$/.test(pincode)||extraNotes.length>1200||!slots.includes(callTimeSlot)||(email&&!isValidCustomEmail(email)))return res.status(400).json({success:false,error:'Review your contact details, delivery address, PIN code and call time.'});
+      if(referenceImageData&&(referenceImageData.length>7*1024*1024||!/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(referenceImageData)))return res.status(413).json({success:false,error:'Use one JPG, PNG or WebP image up to 5 MB.'});
+      const auth=await getCustomerAuth(req);
+      const registered=email?await mongoFindCustomerByEmail(email):null;
+      if(accountBanned(registered?.bannedUntil))return res.status(403).json({success:false,error:'Account ordering is suspended.'});
+      const settings=await mongoGetSettings();
+      const customPricing=sanitizeCustomPricing(settings?.customPricing||DEFAULT_CUSTOM_PRICING);
+      const deliveryFee=customPricing.deliveryFee;
+      const estimate=estimateCustomOrder({flowers,wrapperType,decorations},customPricing,deliveryFee);
+      let referenceImageUrl='',referenceImagePublicId='',referenceImageExpiresAt='';
+      if(referenceImageData){
+        if(!CLOUDINARY_CLOUD_NAME||!CLOUDINARY_API_KEY||!CLOUDINARY_API_SECRET)return res.status(503).json({success:false,error:'Reference image upload is temporarily unavailable.'});
+        const bytes=Buffer.from(referenceImageData.split(',')[1]||'','base64');
+        if(!bytes.length||bytes.length>5*1024*1024)return res.status(413).json({success:false,error:'Image must be 5 MB or smaller.'});
+        const uploaded=await cloudinary.uploader.upload(referenceImageData,{folder:'jame_bouquets_custom_references',resource_type:'image',unique_filename:true});
+        referenceImageUrl=uploaded.secure_url;referenceImagePublicId=uploaded.public_id;referenceImageExpiresAt=new Date(Date.now()+25*86400000).toISOString();
       }
-      const input = req.body || {};
-      const size = input.size;
-      const customSettings = await mongoGetSettings();
-      const sizeChart = customSizeMap(customSettings?.customSizeFlowers);
-      if (!isProductSize(size) || Number(input.flowers) !== sizeChart[size]) {
-        return res.status(400).json({ success: false, error: 'Size selection changed. Refresh and choose a bouquet size again.' });
-      }
-      const flowers = sizeChart[size];
-      const wrappers = Number(input.wrappers);
-      const wrapperType = String(input.wrapperType || '');
-      const occasion = String(input.occasion || '').trim();
-      const flowerColors = String(input.flowerColors || '').trim();
-      const wrapperColor = String(input.wrapperColor || '').trim();
-      const name = String(input.name || '').trim();
-      const phone = String(input.phone || '').trim();
-      const email = String(input.email || '').trim().toLowerCase();
-      const registered=email?await mongoFindCustomerByEmail(email):null;if(accountBanned(registered?.bannedUntil))return res.status(403).json({success:false,error:'Account ordering is suspended.'});
-      const address = String(input.address || '').trim();
-      const deliveryDate = String(input.deliveryDate || '').trim();
-      const extraNotes = String(input.extraNotes || '').trim();
-      const withinBerhampore = input.withinBerhampore === true;
-      const gypsy = input.gypsy === true;
-      const glitter = input.glitter === true;
-
-      if (!Number.isInteger(flowers) || flowers < 25 || flowers > 100 || flowers % 5 !== 0) {
-        return res.status(400).json({ success: false, error: 'Choose 25–100 flowers in increments of five.' });
-      }
-      if (wrapperType !== 'paper' && wrapperType !== 'net') {
-        return res.status(400).json({ success: false, error: 'Select a wrapper type.' });
-      }
-      if (!Number.isInteger(wrappers) || wrappers < minimumWrappers(flowers) || wrappers > 100) {
-        return res.status(400).json({ success: false, error: 'Choose enough wrappers for the flower count.' });
-      }
-      if (!['Wedding','Anniversary','Birthday','Event','Other'].includes(occasion)
-        || !flowerColors || flowerColors.length > 200 || !wrapperColor || wrapperColor.length > 120) {
-        return res.status(400).json({ success: false, error: 'Provide a valid occasion and flower and wrapper colours.' });
-      }
-      if (!isValidCustomDeliveryDate(deliveryDate)) {
-        return res.status(400).json({ success: false, error: `Delivery must be at least 7 days ahead (from ${indiaDate(7)}).` });
-      }
-      if (!name || name.length > 120 || !isValidCustomPhone(phone)
-        || !address || address.length > 500 || extraNotes.length > 1200
-        || (email.length > 0 && !isValidCustomEmail(email))) {
-        return res.status(400).json({ success: false, error: 'Please review your name, phone, email and delivery location.' });
-      }
-
-      if (!withinBerhampore) return res.status(400).json({ success: false, error: 'Custom bouquet delivery is currently available within Berhampore only.' });
-      const estimate = estimateCustomBouquet({ flowers, wrappers, wrapperType, gypsy, glitter, deliveryDate });
-      const database = await getMongoDb();
-      if (!database) return res.status(503).json({ success: false, error: 'Enquiries are temporarily unavailable.' });
-      const now = new Date().toISOString();
-      const orderNumber = '';
-      const customDetails = {
-        occasion, size, flowerCount: flowers, flowerColors, wrapperColor,
-        wrapperType, wrapperCount: wrappers, gypsy, glitter,
-        extraNotes, estimatedMin: estimate.minimum, estimatedMax: estimate.maximum,
+      const database=await getMongoDb();if(!database){if(referenceImagePublicId)try{await cloudinary.uploader.destroy(referenceImagePublicId,{resource_type:'image'});}catch{}return res.status(503).json({success:false,error:'Enquiries are temporarily unavailable.'});}
+      const now=new Date().toISOString(),customerEmail=auth?.email||email;
+      const customDetails:any={occasion:'Custom Bouquet',flowerCount:flowers,flowerColors,wrapperColor,wrapperType,wrapperCount:0,gypsy:decorations.gypsy,glitter:decorations.glitter,decorations,customDecoration,extraNotes,customMessage,callTimeSlot,estimatedMin:estimate.ready?estimate.minimum:0,estimatedMax:estimate.ready?estimate.maximum:0,pricingEstimateComplete:estimate.ready,deliveryCharge:estimate.delivery,...(referenceImageUrl?{referenceImageUrl,referenceImagePublicId,referenceImageExpiresAt}:{})};
+      const order={
+        id:`ord-${crypto.randomUUID()}`,orderNumber:'',orderType:'Custom',customDetails,status:'Pending',createdAt:now,updatedAt:now,
+        items:[{bouquet:{id:'custom-enquiry',title:'Custom Bouquet Enquiry',price:0,imageUrl:referenceImageUrl,description:extraNotes,flowerCount:flowers,category:'Custom',ribbonColors:[flowerColors],ribbonMaterial:wrapperType,inStock:true,createdAt:now},quantity:1}],
+        subtotal:0,deliveryFee:estimate.delivery,codHandlingCharge:0,totalAmount:0,
+        customer:{fullName:name,email:email||customerEmail,phone,deliveryAddress:address,city,pincode,deliveryDate,deliveryTimeSlot:callTimeSlot,specialInstructions:extraNotes,giftNote:''},
+        customerEmail,payment:{method:'PREPAID',paymentStatus:'Awaiting Quote',paidAt:''},
       };
-      // Custom requests are not confirmed sales. Preserve the range, not a fictional amount.
-      const order = {
-        id: `ord-${crypto.randomUUID()}`, orderNumber,
-        orderType: 'Custom', customDetails, status: 'Order Placed',
-        createdAt: now, updatedAt: now,
-        items: [{
-          bouquet: {
-            id: `custom-enquiry-${orderNumber}`, title: `Custom ${occasion} Bouquet`,
-            price: 0, imageUrl: '', description: extraNotes,
-            flowerCount: flowers, category: 'Custom', ribbonColors: [flowerColors],
-            ribbonMaterial: 'Custom', inStock: true, createdAt: now,
-          }, quantity: 1,
-        }],
-        subtotal: 0, deliveryFee: 0, codHandlingCharge: 0,
-        totalAmount: 0, customer: {
-          fullName: name, email, phone, deliveryAddress: address, city: SERVICE_CITY,
-          pincode: '', deliveryDate, deliveryTimeSlot: '', specialInstructions: extraNotes,
-          giftNote: '',
-        }, customerEmail: email,
-        payment: { method: 'CONTACT_LATER', paymentStatus: 'Not Required', paidAt: '' },
-      };
-      const saved = await mongoCreateOrder(order);
-      if (!saved) return res.status(503).json({ success: false, error: 'Unable to save your enquiry.' });
-      return res.status(201).json({
-        success: true, orderNumber: saved.orderNumber, estimatedMin: estimate.minimum, estimatedMax: estimate.maximum,
-      });
-    } catch (err: any) {
-      console.error('Custom enquiry error:', err);
-      return res.status(500).json({ success: false, error: 'Unable to submit your enquiry.' });
-    }
+      const saved=await mongoCreateOrder(order);
+      if(!saved){if(referenceImagePublicId)try{await cloudinary.uploader.destroy(referenceImagePublicId,{resource_type:'image'});}catch{}return res.status(503).json({success:false,error:'Unable to save your enquiry.'});}
+      return res.status(201).json({success:true,orderNumber:saved.orderNumber,estimatedMin:estimate.ready?estimate.minimum:0,estimatedMax:estimate.ready?estimate.maximum:0});
+    }catch(err:any){console.error('Custom enquiry error:',err);return res.status(500).json({success:false,error:'Unable to submit your enquiry.'});}
+  });
+
+  app.patch('/api/admin/orders/:id/custom-price',requireOwner,requireClientHeader,async(req,res)=>{
+    try{
+      const price=Number(req.body?.price);if(!Number.isFinite(price)||price<1||price>1000000)return res.status(400).json({success:false,error:'Enter a final price from ₹1 to ₹10,00,000.'});
+      const db=await getMongoDb();if(!db)return res.status(503).json({success:false,error:'Database unavailable.'});
+      const orders=db.collection('orders'),order=await orders.findOne({id:req.params.id,orderType:'Custom'});
+      if(!order)return res.status(404).json({success:false,error:'Custom enquiry not found.'});
+      if(order.status==='Cancelled'||order.status==='Delivered')return res.status(409).json({success:false,error:'This enquiry cannot be quoted in its current status.'});
+      if(order.payment?.paymentStatus==='Verified')return res.status(409).json({success:false,error:'A paid custom order cannot be repriced.'});
+      const deliveryFee=Math.max(0,Number(order.customDetails?.deliveryCharge||order.deliveryFee||0));
+      const subtotal=Math.max(0,price-deliveryFee),now=new Date().toISOString();
+      const customDetails={...order.customDetails,finalPrice:price,finalPriceSetAt:now};
+      const items=(order.items||[]).map((item:any)=>({...item,bouquet:{...item.bouquet,price:subtotal}}));
+      const updated=await orders.findOneAndUpdate({id:order.id,status:order.status,'payment.paymentStatus':order.payment?.paymentStatus},{$set:{customDetails,items,subtotal,deliveryFee,totalAmount:price,status:'Confirmed','payment.method':'PREPAID','payment.paymentStatus':'Awaiting Payment',updatedAt:now}},{returnDocument:'after'});
+      if(!updated)return res.status(409).json({success:false,error:'Order changed. Refresh before retrying.'});
+      return res.json({success:true,order:updated});
+    }catch{return res.status(500).json({success:false,error:'Unable to save the custom-order quote.'});}
   });
 
   // Authoritative order creation: server calculates product prices, fees and IDs.
@@ -2195,7 +2183,7 @@ async function startServer() {
   app.post('/api/admin/orders/:id/parcel-quote',requireOwner,requireClientHeader,async(req,res)=>{
     try{
       const db=await getMongoDb();const order=await db?.collection('orders').findOne({id:req.params.id});
-      if(!order||order.orderType==='Custom')return res.status(404).json({success:false,error:'Standard order not found.'});
+      if(!order)return res.status(404).json({success:false,error:'Order not found.'});
       if(localShipping(order.customer.pincode))return res.status(400).json({success:false,error:'Local delivery: courier pickup is not needed.'});
       if(!validParcel(req.body?.parcel))return res.status(400).json({success:false,error:'Enter valid actual packed measurements.'});
       const quote=await getShippingQuote(order.customer.pincode,chargeableGrams(req.body.parcel),true,order.deliveryMode==='express'?'express':'standard');
@@ -2217,7 +2205,7 @@ async function startServer() {
     const db=await getMongoDb();if(!db)return res.status(503).json({success:false,error:'Database unavailable.'});
     const collection=db.collection('orders');
     const order=await collection.findOne({id:req.params.id});
-    if(!order||order.orderType==='Custom'||!['Order Placed','Pending'].includes(order.status))return res.status(409).json({success:false,error:'Only active standard orders can be dispatched.'});
+    if(!order||!['Order Placed','Pending'].includes(order.status))return res.status(409).json({success:false,error:'Only active orders can be dispatched.'});
     if(localShipping(order.customer.pincode))return res.status(409).json({success:false,error:'This is a local delivery order.'});
     const isCod=order.payment?.method==='COD';
     if(isCod){
@@ -2279,15 +2267,16 @@ async function startServer() {
       if(req.body?.confirmReceived!==true)return res.status(400).json({success:false,error:'Confirm that the full payment was received.'});
       const database=await getMongoDb();if(!database)return res.status(503).json({success:false,error:'Database unavailable.'});
       const orders=database.collection('orders'),order=await orders.findOne({id:req.params.id});
-      if(!order||order.orderType==='Custom')return res.status(404).json({success:false,error:'Standard order not found.'});
+      if(!order)return res.status(404).json({success:false,error:'Order not found.'});
       if(order.status==='Cancelled'||order.payment?.paymentStatus==='Refunded')return res.status(409).json({success:false,error:'Cancelled or refunded orders cannot be marked paid.'});
       if(order.payment?.paymentStatus==='Verified')return res.json({success:true,order});
+      if(order.orderType==='Custom'&&(!order.customDetails?.finalPrice||order.status!=='Confirmed'))return res.status(409).json({success:false,error:'Set the final quote and confirm the custom order before verifying prepayment.'});
       const cod=order.payment?.method==='COD';
       if(cod&&order.status!=='Delivered')return res.status(409).json({success:false,error:'Verify COD payment only after delivery and collection confirmation.'});
       if(!cod&&order.courierShipment)return res.status(409).json({success:false,error:'Reconcile the existing shipment before editing payment.'});
       const now=new Date().toISOString();
       const filter={id:order.id,status:order.status,'payment.method':order.payment?.method,'payment.paymentStatus':order.payment?.paymentStatus,...(cod?{}:{courierShipment:{$exists:false}})};
-      const result=await orders.updateOne(filter,{$set:{'payment.paymentStatus':'Verified','payment.paidAt':now,updatedAt:now}});
+      const result=await orders.updateOne(filter,{$set:{'payment.paymentStatus':'Verified','payment.paidAt':now,...(order.orderType==='Custom'?{status:'Order Placed'}:{}),updatedAt:now}});
       if(!result.matchedCount)return res.status(409).json({success:false,error:'Order changed. Refresh and try again.'});
       const updated=await orders.findOne({id:order.id});
       if(updated?.customer?.email){try{const branding=await mongoGetSettings();await sendEmailWithAgentMail({to:updated.customer.email,channel:'orders',...orderEmail(updated,branding?.logoUrl,'paid')});}catch{console.warn('Payment acknowledgement email failed');}}
@@ -2310,7 +2299,7 @@ async function startServer() {
   });
   app.patch('/api/orders/:id/status', requireOwner, requireClientHeader, async (req, res) => {
     try {
-      const allowed = new Set(['Order Placed', 'Pending', 'Ready for Ship', 'Delivered', 'Cancelled']);
+      const allowed = new Set(['Order Placed', 'Pending', 'Confirmed', 'Ready for Ship', 'Delivered', 'Cancelled']);
       const status = String(req.body?.status || '');
       if (!allowed.has(status)) return res.status(400).json({ success: false, error: 'Invalid order status.' });
       const database=await getMongoDb();if(!database)return res.status(503).json({success:false,error:'Database unavailable.'});
@@ -2318,11 +2307,14 @@ async function startServer() {
       if(!order)return res.status(404).json({success:false,error:'Order not found.'});
       if(order.status==='Cancelled'&&status!=='Cancelled')return res.status(409).json({success:false,error:'Cancelled orders cannot be reopened. Create a new order.'});
       if(status==='Cancelled'&&order.status!=='Cancelled'){const cancelled=await mongoCancelOrder(order.id,null,'Cancelled by administrator',ADMIN_EMAIL);if(!cancelled)return res.status(409).json({success:false,error:'Reconcile shipment before cancelling.'});return res.json({success:true,connected:true,order:cancelled});}
+      if(status==='Order Placed'&&order.orderType==='Custom'&&order.payment?.paymentStatus!=='Verified')return res.status(409).json({success:false,error:'Custom orders must be prepaid and marked Paid before they are placed.'});
+      if(status==='Confirmed'&&order.orderType!=='Custom')return res.status(400).json({success:false,error:'Confirmed status is only for custom enquiries.'});
+      if(status==='Confirmed'&&order.orderType==='Custom'&&!order.customDetails?.finalPrice)return res.status(409).json({success:false,error:'Set the final custom price before confirming the order.'});
       if(status==='Ready for Ship'){
         if(order.status==='Ready for Ship')return res.json({success:true,connected:true,order});
         if(!['Order Placed','Pending'].includes(order.status))return res.status(409).json({success:false,error:'Only active orders can be prepared for shipping.'});
         if(order.payment?.method!=='COD'&&order.payment?.paymentStatus!=='Verified')return res.status(409).json({success:false,error:'Mark prepaid payment as Paid first.'});
-        if(order.orderType==='Custom'||!order.shippingEstimate?.localDelivery&&!localShipping(String(order.customer?.pincode||'')))return res.status(409).json({success:false,error:'Use the Ready for Ship shipment confirmation to request courier pickup.'});
+        if(!order.shippingEstimate?.localDelivery&&!localShipping(String(order.customer?.pincode||'')))return res.status(409).json({success:false,error:'Use the Ready for Ship shipment confirmation to request courier pickup.'});
         const result=await orders.updateOne({id:order.id,status:{$in:['Order Placed','Pending']},courierShipment:{$exists:false},'payment.method':order.payment.method,'payment.paymentStatus':order.payment.paymentStatus},{$set:{status,updatedAt:new Date().toISOString()}});
         if(!result.matchedCount)return res.status(409).json({success:false,error:'Order changed. Refresh before retrying.'});
         return res.json({success:true,connected:true,order:await orders.findOne({id:order.id})});
@@ -2344,7 +2336,7 @@ async function startServer() {
       // Translate old business-name defaults without overwriting intentional custom names.
       const legacyName = /^(jerry(?:'s|s)? garden|jericasgarden)$/i;
       const displaySettings = settings
-        ? { ...settings, ownerEmail:'contactjamebouquets@gmail.com',address:'Berhampore, Murshidabad, West Bengal', preparationDays:preparationDaysFor(settings),standardDeliveryEnabled:settings.standardDeliveryEnabled!==false,expressDeliveryEnabled:settings.expressDeliveryEnabled!==false,customSizeFlowers: customSizeMap(settings.customSizeFlowers), storeName: legacyName.test(String(settings.storeName || '').trim())
+        ? { ...settings, ownerEmail:'contactjamebouquets@gmail.com',address:'Berhampore, Murshidabad, West Bengal', preparationDays:preparationDaysFor(settings),standardDeliveryEnabled:settings.standardDeliveryEnabled!==false,expressDeliveryEnabled:settings.expressDeliveryEnabled!==false,customPricing:sanitizeCustomPricing(settings.customPricing||DEFAULT_CUSTOM_PRICING),customSizeFlowers: customSizeMap(settings.customSizeFlowers), storeName: legacyName.test(String(settings.storeName || '').trim())
             ? 'Jame Bouquets' : (settings.storeName || 'Jame Bouquets') }
         : null;
       return res.json({ success: true, connected: settings !== null, settings: displaySettings });
@@ -2380,6 +2372,7 @@ async function startServer() {
           tagline: 'Everlasting, by hand.', ownerEmail: 'contactjamebouquets@gmail.com', upiId: '', upiName: '',
           city: 'Berhampore', deliveryFee: 0, freeDeliveryThreshold: 0,
         }), storeName, logoUrl, freeDeliveryThreshold: threshold,preparationDays,standardDeliveryEnabled,expressDeliveryEnabled,
+        customPricing: sanitizeCustomPricing(settings.customPricing||existing?.customPricing||DEFAULT_CUSTOM_PRICING),
         customSizeFlowers: customSizeMap(settings.customSizeFlowers),
         productCategories: (() => {
           const raw = settings.productCategories;
@@ -2412,7 +2405,7 @@ async function startServer() {
     app.use(express.static(distPath));
     app.get('/all-products', (_req, res) => res.sendFile(path.join(distPath, 'catalogue.html')));
     app.get('/returnpolicy', (_req, res) => res.sendFile(path.join(distPath, 'return-policy.html')));
-    app.get(['/admin/editor', '/owner-login', '/vipmembersfaq'], (_req, res) => res.sendFile(path.join(distPath, 'app-shell.html')));
+    app.get(['/admin/editor', '/owner-login', '/vipmembersfaq', '/custom-orders'], (_req, res) => res.sendFile(path.join(distPath, 'app-shell.html')));
     app.get('/pages/:slug',async(req,res)=>{
       try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const doc=await promoteScheduledSite(db);const p=sanitizeSiteContent(doc?.published||DEFAULT_SITE_CONTENT).studioPro?.pages.find(p=>p.enabled&&p.slug===req.params.slug);
         if(!p)return res.status(404).sendFile(path.join(distPath,'404.html'));
