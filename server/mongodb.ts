@@ -513,6 +513,7 @@ export async function mongoFindCustomerByEmail(email: string) {
 }
 
 export async function mongoSaveCustomer(customerData: {
+  signupConsent?: import('../shared/signupConsent').SignupConsent;
   id?: string;
   name: string;
   email: string;
@@ -543,6 +544,7 @@ export async function mongoSaveCustomer(customerData: {
     phone: customerData.phone || '', address: customerData.address || '',
     passwordHash: passwordHash || '', sessionVersion:crypto.randomUUID(), isVerified: customerData.isVerified ?? true,
     createdAt: now, updatedAt: now,
+    ...(customerData.signupConsent?{signupConsent:customerData.signupConsent}:{}),
   };
   if(!client)throw Error('Database unavailable');
   const hashes=identityHashes(newCustomer);
