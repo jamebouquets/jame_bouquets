@@ -39,7 +39,10 @@ import {
   Layers,
   ArrowRight,
   ShieldAlert,
-  Tag
+  Tag,
+  LayoutDashboard,
+  Menu,
+  X
 } from 'lucide-react';
 import { Order, OrderStatus, RibbonBouquet, StoreSettings, UserAccount, Coupon } from '../types';
 import { PRODUCT_SIZE_KEYS, PRODUCT_SIZE_LABELS, productSizeFor, discountPercent, DEFAULT_CUSTOM_SIZE_FLOWERS, validateCustomSizeFlowers } from '../../shared/productSizes';
@@ -90,6 +93,7 @@ export default function OwnerDashboard({
   onOpenSiteEditor,
 }: OwnerDashboardProps) {
   const [rewardCustomerFilter,setRewardCustomerFilter]=useState<'all'|'restricted'>('all');
+  const [mobileNavOpen,setMobileNavOpen]=useState(false);
   const [activeTab, setActiveTab] = useState<'orders' | 'catalog' | 'stock' | 'customers' | 'coupons' | 'rewards' | 'rewardCustomers' | 'accountDeletion' | 'reviews' | 'blog' | 'about' | 'seoCollections' | 'customPricing' | 'settings'>('orders');
   const [statusFilter, setStatusFilter] = useState<'ALL' | OrderStatus>('ALL');
   const [orderSearch, setOrderSearch] = useState('');
@@ -172,6 +176,30 @@ export default function OwnerDashboard({
   const totalRevenue = orders
     .filter((o) => o.status !== 'Cancelled' && o.orderType !== 'Custom')
     .reduce((sum, o) => sum + o.totalAmount, 0);
+  const customQuotesToReview=orders.filter(o=>o.orderType==='Custom'&&!o.customDetails?.finalPrice&&o.status!=='Cancelled').length;
+  const indiaMonthKey=(value:string|Date)=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit'}).format(new Date(value)).slice(0,7);
+  const monthSeries=Array.from({length:6},(_,index)=>{
+    const date=new Date(new Date().getFullYear(),new Date().getMonth()-5+index,1);
+    const key=indiaMonthKey(date);
+    const value=orders.filter(order=>order.orderType!=='Custom'&&order.status!=='Cancelled'&&indiaMonthKey(order.createdAt)===key).reduce((sum,order)=>sum+order.totalAmount,0);
+    return {label:new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',month:'short'}).format(date),value};
+  });
+  const maxMonthlyValue=Math.max(1,...monthSeries.map(month=>month.value));
+  const statusSeries=[
+    {label:'Pending',value:orders.filter(o=>o.status==='Pending'||o.status==='Confirmed').length,color:'bg-amber-400'},
+    {label:'Order placed',value:orderPlacedCount,color:'bg-sky-500'},
+    {label:'Ready to ship',value:orders.filter(o=>o.status==='Ready for Ship').length,color:'bg-violet-500'},
+    {label:'Delivered',value:deliveredOrdersCount,color:'bg-emerald-500'},
+    {label:'Cancelled',value:cancelledOrdersCount,color:'bg-rose-500'},
+  ];
+  const maxStatusCount=Math.max(1,...statusSeries.map(item=>item.value));
+  const tabTitles:Record<typeof activeTab,string>={orders:'Dashboard',catalog:'Products',stock:'Stock Manager',customers:'Customer insights',coupons:'Offers',rewards:'Rewards',rewardCustomers:'Reward customers',accountDeletion:'Account deletion',reviews:'Reviews',blog:'Blog',about:'About Us',seoCollections:'SEO pages',customPricing:'Custom Order Pricing',settings:'Settings'};
+  const sidebarGroups=[
+    {heading:'OVERVIEW',items:[{tab:'orders' as const,label:'Dashboard',icon:LayoutDashboard,count:null}]},
+    {heading:'COMMERCE',items:[{tab:'customers' as const,label:'Customers',icon:Users,count:customers.length},{tab:'catalog' as const,label:'Products',icon:Layers,count:bouquets.length},{tab:'stock' as const,label:'Stock manager',icon:Package,count:null},{tab:'coupons' as const,label:'Offers',icon:Tag,count:null},{tab:'rewards' as const,label:'Rewards',icon:Sparkles,count:null}]},
+    {heading:'STUDIO',items:[{tab:'reviews' as const,label:'Reviews',icon:CheckCircle2,count:null},{tab:'blog' as const,label:'Blog',icon:Edit,count:null},{tab:'about' as const,label:'About us',icon:Mail,count:null},{tab:'seoCollections' as const,label:'SEO pages',icon:Search,count:null},{tab:'customPricing' as const,label:'Custom order pricing',icon:DollarSign,count:null}]},
+    {heading:'ADMIN',items:[{tab:'accountDeletion' as const,label:'Account deletion',icon:ShieldAlert,count:null},{tab:'settings' as const,label:'Settings',icon:Sliders,count:null}]},
+  ];
 
   // Filtered Orders
   const filteredOrders = orders.filter((order) => {
@@ -179,6 +207,7 @@ export default function OwnerDashboard({
     const q = orderSearch.trim().toLowerCase();
     const matchesSearch =
       !q ||
+      (q === 'custom' && order.orderType === 'Custom') ||
       order.orderNumber.toLowerCase().includes(q) ||
       order.customer.fullName.toLowerCase().includes(q) ||
       String(order.customer.email || '').toLowerCase().includes(q) ||
@@ -230,38 +259,47 @@ export default function OwnerDashboard({
   };
 
   return (
-    <div className="min-h-screen bg-[#F6F5F2] pb-20">
-      
-      <header className="sticky top-0 z-30 border-b border-stone-200 bg-[#FCFBF9]/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
-          <div className="flex min-w-0 items-center gap-4">
-            <button onClick={onCloseDashboard} aria-label="Return to shop" title="Back to storefront"
-              className="border border-stone-200 p-2.5 text-stone-600 transition hover:bg-stone-100"><ArrowLeft size={17}/></button>
-            <div className="min-w-0">
-              <p className="text-[10px] uppercase tracking-[0.24em] text-stone-500">Jame Bouquets · Private workspace</p>
-              <h1 className="mt-0.5 truncate font-serif text-xl font-normal text-stone-900">Owner dashboard</h1>
-            </div>
+    <div className="min-h-screen bg-[#F3F5F9] text-slate-800">
+      {mobileNavOpen&&<button type="button" aria-label="Close navigation" onClick={()=>setMobileNavOpen(false)} className="fixed inset-0 z-40 bg-slate-950/40 lg:hidden"/>}
+      <aside className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-slate-200 bg-white transition-transform duration-200 lg:translate-x-0 ${mobileNavOpen?'translate-x-0':'-translate-x-full'}`}>
+        <div className="flex h-[72px] items-center justify-between border-b border-slate-100 px-5">
+          <div className="flex min-w-0 items-center gap-3">
+            {storeSettings.logoUrl?<img src={storeSettings.logoUrl} alt="" className="h-9 w-9 rounded-full object-cover"/>:<span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#400719] font-serif text-sm text-white">JM</span>}
+            <div className="min-w-0"><p className="truncate font-serif text-[15px] font-semibold text-slate-900">{storeSettings.storeName||'Jame Bouquets'}</p><p className="text-[10px] tracking-wide text-slate-500">OWNER WORKSPACE</p></div>
           </div>
-          <div className="flex shrink-0 items-center gap-3">
-            <span className="hidden items-center gap-2 text-[11px] text-stone-600 sm:flex">
-              <span className={`h-2 w-2 rounded-full ${mongoStatus?.connected ? 'bg-emerald-600' : 'bg-amber-500'}`}/>
-              {mongoStatus?.connected ? 'Database connected' : 'Database unavailable'}
-            </span>
-            <button type="button" onClick={onOpenSiteEditor}
-              className="flex items-center gap-2 bg-stone-900 px-3 py-2.5 text-xs font-semibold text-white hover:bg-stone-700">
-              <Edit size={15}/> <span className="hidden sm:inline">Website Editor</span><span className="sm:hidden">Editor</span>
-            </button>
-            <button type="button" onClick={()=>window.location.assign('/admin/editor?mode=themes')} className="flex items-center gap-2 border border-stone-300 px-3 py-2.5 text-xs font-semibold">Theme Manager</button>
-            <button onClick={onLogoutOwner} className="flex items-center gap-2 border border-stone-300 px-3 py-2.5 text-xs text-stone-700 transition hover:bg-stone-100">
-              <LogOut size={15}/> Sign out
-            </button>
-          </div>
+          <button type="button" aria-label="Close navigation" onClick={()=>setMobileNavOpen(false)} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 lg:hidden"><X size={17}/></button>
         </div>
-      </header>
-
-      {/* Main Dashboard Container */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-8">
-        
+        <nav aria-label="Owner dashboard sections" className="flex-1 space-y-6 overflow-y-auto px-3 py-5">
+          {sidebarGroups.map(group=><div key={group.heading}>
+            <p className="mb-2 px-3 text-[9px] font-bold tracking-[.18em] text-slate-400">{group.heading}</p>
+            <div className="space-y-1">{group.items.map(item=>{
+              const active=activeTab===item.tab;
+              return <button key={item.label} type="button" onClick={()=>{setActiveTab(item.tab);setMobileNavOpen(false);}} className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[12px] transition ${active?'bg-[#400719]/[.07] font-semibold text-[#650c2c]':'text-slate-600 hover:bg-slate-50 hover:text-slate-900'}`}>
+                <item.icon size={16} strokeWidth={1.8}/><span className="flex-1">{item.label}</span>{item.count!==null&&<span className={`min-w-5 rounded-full px-1.5 py-0.5 text-center text-[9px] ${active?'bg-white text-[#650c2c]':'bg-slate-100 text-slate-500'}`}>{item.count}</span>}
+              </button>;
+            })}</div>
+          </div>)}
+        </nav>
+        <div className="space-y-2 border-t border-slate-100 p-3">
+          <div className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 text-[10px] text-slate-600"><span className={`h-2 w-2 rounded-full ${mongoStatus?.connected?'bg-emerald-500':'bg-amber-500'}`}/>{mongoStatus?.connected?'Database connected':'Database unavailable'}</div>
+          <button onClick={()=>{onCloseDashboard();setMobileNavOpen(false);}} className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-xs text-slate-600 hover:bg-slate-50"><ArrowLeft size={15}/>Back to store</button>
+          <button onClick={onOpenSiteEditor} className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-xs text-slate-600 hover:bg-slate-50"><Edit size={15}/>Website editor</button>
+          <button onClick={()=>window.location.assign('/admin/editor?mode=themes')} className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-xs text-slate-600 hover:bg-slate-50"><Sparkles size={15}/>Theme manager</button>
+          <button onClick={onLogoutOwner} className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-xs font-medium text-rose-700 hover:bg-rose-50"><LogOut size={15}/>Sign out</button>
+        </div>
+      </aside>
+      <div className="min-h-screen lg:pl-64">
+        <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
+          <div className="flex h-[72px] items-center gap-3 px-4 sm:px-6 lg:px-8">
+            <button type="button" aria-label="Open navigation" onClick={()=>setMobileNavOpen(true)} className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 lg:hidden"><Menu size={18}/></button>
+            <div className="hidden min-w-0 sm:block"><p className="text-[10px] uppercase tracking-[.16em] text-slate-400">Jame Bouquets</p><p className="truncate text-sm font-semibold text-slate-800">{tabTitles[activeTab]}</p></div>
+            <label className="ml-auto flex max-w-xl flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-slate-400 focus-within:border-slate-300 focus-within:bg-white">
+              <Search size={16}/><input value={orderSearch} onChange={event=>setOrderSearch(event.target.value)} placeholder="Search orders by name, phone or ID" className="w-full bg-transparent text-xs text-slate-700 outline-none placeholder:text-slate-400"/>
+            </label>
+            <button onClick={()=>setActiveTab('settings')} className="hidden rounded-xl border border-slate-200 px-3 py-2.5 text-xs font-medium text-slate-600 hover:bg-slate-50 sm:inline-flex">Settings</button>
+          </div>
+        </header>
+        <main className="mx-auto max-w-[1500px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8 space-y-6">
         {/* Sync result banner */}
         {syncNotice && (
           <div className="p-4 bg-stone-900 text-stone-100 rounded-2xl shadow-xl border border-stone-700 flex items-center justify-between gap-3 text-xs animate-in fade-in">
@@ -278,98 +316,51 @@ export default function OwnerDashboard({
           </div>
         )}
 
-        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
-          <div><p className="text-[10px] uppercase tracking-[0.25em] text-stone-500">Business operations</p><h2 className="mt-2 font-serif text-3xl font-normal text-stone-900">At a glance</h2></div><p className="text-xs text-stone-500">Order counts and quoted values · No payment collected online</p>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div><p className="text-[10px] font-semibold uppercase tracking-[.18em] text-slate-400">Dashboard / {tabTitles[activeTab]}</p><h1 className="mt-1 font-serif text-3xl font-medium text-slate-900">{tabTitles[activeTab]}</h1></div>
+          {activeTab==='orders'&&<p className="text-xs text-slate-500">Orders, customers and studio activity at a glance.</p>}
         </div>
 
-        {/* Analytics KPI Metric Cards */}
-        <section className="grid grid-cols-2 lg:grid-cols-5 gap-3.5 sm:gap-5">
-          
-          {/* Total Orders */}
-          <div className="p-4 sm:p-5 bg-white border border-stone-200">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-stone-500 uppercase tracking-wider">Total Orders</span>
-              <div className="w-8 h-8 rounded-xl bg-stone-100 text-stone-600 flex items-center justify-center">
-                <Package className="w-4 h-4" />
+        {activeTab==='orders'&&<>
+          <section className="grid gap-4 xl:grid-cols-[minmax(0,1.8fr)_minmax(250px,.8fr)]">
+            <div className="relative overflow-hidden rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+              <div aria-hidden="true" className="pointer-events-none absolute -right-12 -top-16 h-64 w-64 rounded-full bg-[#650c2c]/[.035]"/>
+              <div className="relative flex flex-col justify-between gap-7">
+                <div><p className="text-[10px] font-semibold uppercase tracking-[.18em] text-[#8a6670]">Jame Bouquets · Studio overview</p><h2 className="mt-3 max-w-xl font-serif text-3xl leading-tight text-slate-900 sm:text-4xl">Welcome back,<br/><span className="text-[#650c2c]">{storeSettings.storeName||'Jame Bouquets'}</span></h2><p className="mt-3 max-w-lg text-sm text-slate-500">Here’s a quick look at your orders and today’s store activity.</p></div>
+                <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+                  <div className="rounded-2xl bg-slate-50 p-4"><p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Total orders</p><p className="mt-2 text-2xl font-semibold text-slate-900">{totalOrdersCount}</p><p className="mt-1 text-[10px] text-slate-500">{orderPlacedCount} placed</p></div>
+                  <div className="rounded-2xl bg-amber-50/80 p-4"><p className="text-[10px] font-semibold uppercase tracking-wide text-amber-700">Pending</p><p className="mt-2 text-2xl font-semibold text-amber-800">{pendingOrdersCount}</p><p className="mt-1 text-[10px] text-amber-700/80">Needs attention</p></div>
+                  <div className="rounded-2xl bg-emerald-50/80 p-4"><p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700">Delivered</p><p className="mt-2 text-2xl font-semibold text-emerald-800">{deliveredOrdersCount}</p><p className="mt-1 text-[10px] text-emerald-700/80">Fulfilled orders</p></div>
+                  <div className="rounded-2xl bg-rose-50/80 p-4"><p className="text-[10px] font-semibold uppercase tracking-wide text-rose-700">Order value</p><p className="mt-2 text-2xl font-semibold text-rose-900">₹{totalRevenue.toLocaleString('en-IN')}</p><p className="mt-1 text-[10px] text-rose-700/80">Product orders only</p></div>
+                </div>
               </div>
             </div>
-            <p className="text-2xl sm:text-3xl font-bold text-stone-900 mt-2">{totalOrdersCount}</p>
-            <p className="text-[11px] text-stone-500 mt-0.5">{orderPlacedCount} new orders placed</p>
-          </div>
-
-          {/* Pending Orders */}
-          <div className="p-4 sm:p-5 rounded-2xl bg-white border border-stone-200/90 shadow-xs">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-amber-700 uppercase tracking-wider">Pending</span>
-              <div className="w-8 h-8 rounded-xl bg-stone-100 text-stone-600 flex items-center justify-center">
-                <Clock className="w-4 h-4" />
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
+              <button type="button" onClick={()=>{setActiveTab('orders');setStatusFilter('ALL');setOrderSearch('Custom');}} className="group rounded-3xl border border-rose-100 bg-[#fff9fa] p-5 text-left shadow-sm transition hover:border-rose-200 hover:shadow-md">
+                <div className="flex items-start justify-between"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-rose-100 text-[#8b1736]"><AlertTriangle size={18}/></span><ArrowRight size={16} className="text-rose-400 transition group-hover:translate-x-1"/></div>
+                <p className="mt-5 text-xs text-slate-500">Custom quotes to review</p><p className="mt-1 text-3xl font-semibold text-slate-900">{customQuotesToReview}</p><p className="mt-1 text-[11px] text-slate-500">Call to confirm details and final price</p>
+              </button>
+              <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+                <div className="flex items-center justify-between"><div><p className="text-[10px] font-semibold uppercase tracking-[.15em] text-slate-400">Customer base</p><p className="mt-2 text-3xl font-semibold text-slate-900">{customers.length.toLocaleString('en-IN')}</p></div><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-50 text-sky-700"><Users size={17}/></span></div>
+                <p className="mt-4 border-t border-slate-100 pt-3 text-[11px] text-slate-500">Registered customers in your store</p>
               </div>
             </div>
-            <p className="text-2xl sm:text-3xl font-bold text-amber-600 mt-2">{pendingOrdersCount}</p>
-            <p className="text-[11px] text-stone-500 mt-0.5">Requires fulfillment</p>
-          </div>
+          </section>
 
-          {/* Delivered Orders */}
-          <div className="p-4 sm:p-5 rounded-2xl bg-white border border-stone-200/90 shadow-xs">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-emerald-700 uppercase tracking-wider">Delivered</span>
-              <div className="w-8 h-8 rounded-xl bg-stone-100 text-stone-600 flex items-center justify-center">
-                <CheckCircle2 className="w-4 h-4" />
-              </div>
+          <section className="grid gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(300px,1fr)]">
+            <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+              <div className="flex items-start justify-between gap-4"><div><h3 className="text-sm font-semibold text-slate-900">Monthly order value</h3><p className="mt-1 text-[11px] text-slate-500">Product orders · custom enquiries excluded</p></div><span className="rounded-lg bg-slate-50 px-2.5 py-1.5 text-[10px] text-slate-500">Last 6 months</span></div>
+              <div className="mt-6 flex h-44 items-end gap-3 border-b border-slate-100 px-1 sm:gap-5">{monthSeries.map((month,index)=><div key={month.label+index} className="flex h-full flex-1 flex-col items-center justify-end gap-2"><div className="flex h-[82%] w-full items-end justify-center"><div title={'₹'+month.value.toLocaleString('en-IN')} className={'w-full max-w-10 rounded-t-lg transition-all '+(index===monthSeries.length-1?'bg-[#650c2c]':'bg-rose-200')} style={{height:Math.max(4,(month.value/maxMonthlyValue)*100)+'%'}}/></div><span className="pb-2 text-[10px] text-slate-400">{month.label}</span></div>)}</div>
+              <div className="mt-4 flex items-center gap-2 text-xs text-slate-500"><span className="h-2 w-2 rounded-full bg-[#650c2c]"/><span>Order value</span><span className="ml-auto font-semibold text-slate-700">₹{totalRevenue.toLocaleString('en-IN')} total</span></div>
             </div>
-            <p className="text-2xl sm:text-3xl font-bold text-emerald-600 mt-2">{deliveredOrdersCount}</p>
-            <p className="text-[11px] text-stone-500 mt-0.5">Fulfilled successfully</p>
-          </div>
-
-          {/* Cancelled Orders */}
-          <div className="p-4 sm:p-5 rounded-2xl bg-white border border-stone-200/90 shadow-xs">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-red-700 uppercase tracking-wider">Cancelled</span>
-              <div className="w-8 h-8 rounded-xl bg-stone-100 text-stone-600 flex items-center justify-center">
-                <XCircle className="w-4 h-4" />
-              </div>
+            <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+              <div><h3 className="text-sm font-semibold text-slate-900">Order status</h3><p className="mt-1 text-[11px] text-slate-500">Current orders by status</p></div>
+              <div className="mt-6 space-y-4">{statusSeries.map(item=><div key={item.label}><div className="mb-1.5 flex items-center justify-between text-[11px]"><span className="text-slate-600">{item.label}</span><span className="font-medium text-slate-800">{item.value}</span></div><div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className={'h-full rounded-full '+item.color} style={{width:Math.max(0,(item.value/maxStatusCount)*100)+'%'}}/></div></div>)}</div>
+              <p className="mt-5 border-t border-slate-100 pt-4 text-[10px] leading-relaxed text-slate-400">Custom estimates remain separate until a final price is set.</p>
             </div>
-            <p className="text-2xl sm:text-3xl font-bold text-red-600 mt-2">{cancelledOrdersCount}</p>
-            <p className="text-[11px] text-stone-500 mt-0.5">Closed without fulfillment</p>
-          </div>
-
-          {/* Total Revenue */}
-          <div className="col-span-2 lg:col-span-1 p-4 sm:p-5 rounded-2xl bg-white border border-stone-200/90 shadow-xs">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-stone-500 uppercase tracking-wider">Product Order Value</span>
-              <div className="w-8 h-8 rounded-xl bg-stone-100 text-stone-800 flex items-center justify-center">
-                <DollarSign className="w-4 h-4" />
-              </div>
-            </div>
-            <p className="text-2xl sm:text-3xl font-bold text-stone-900 mt-2">₹{totalRevenue}</p>
-            <p className="text-[11px] text-emerald-600 font-medium mt-0.5">Not payment received · Custom estimates excluded</p>
-          </div>
-
-        </section>
-
-        <AppDownloadsCard/>
-        <nav aria-label="Owner dashboard sections" className="flex flex-wrap gap-1.5 border-b border-stone-200 pb-3">
-          {([
-            ['orders', 'Orders', orders.length],
-            ['customers', 'Customer insights', customers.length],
-            ['catalog', 'Products', bouquets.length],
-            ['stock', 'Stock Manager', bouquets.filter(b => typeof b.stockLeft === 'number' && b.stockLeft < 3).length],
-            ['coupons', 'Offers', coupons.length],
-            ['rewards', 'Rewards', null],
-            ['accountDeletion','Account Deletion Management',null],
-            ['reviews', 'Reviews', null],
-            ['blog', 'Blog', null],
-            ['about', 'About Us', null],
-            ['seoCollections', 'SEO Pages', null],
-            ['customPricing', 'Custom Order Pricing', null],
-            ['settings', 'Settings', null],
-          ] as const).map(([tab, label, count]) => (
-            <button key={tab} type="button" onClick={() => setActiveTab(tab)}
-              className={`jb-snappy-button px-4 py-2.5 text-xs font-medium transition-colors ${activeTab === tab ? 'bg-stone-900 text-white' : 'text-stone-600 hover:bg-stone-100 hover:text-stone-900'}`}>
-              {label}{count === null ? '' : ` · ${count}`}
-            </button>
-          ))}
-        </nav>
+          </section>
+          <AppDownloadsCard/>
+        </>}
 
         <div key={activeTab} className="jb-admin-tab-motion">
         {activeTab === 'stock' && (
@@ -1000,7 +991,8 @@ export default function OwnerDashboard({
         )}
 
         </div>
-      </main>
+        </main>
+      </div>
     </div>
   );
 }
