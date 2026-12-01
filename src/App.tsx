@@ -1,3 +1,5 @@
+import StudioLanding from './components/StudioLanding';
+import {sanitizeStudioPro} from '../shared/studioPro';
 import {flowStyles} from '../shared/flowLayout';
 import {getProfileDesign} from '../shared/profileDesign';
 import ProfilePage from './components/ProfilePage';
@@ -184,6 +186,7 @@ export default function App() {
   const [activeUser, setUser] = useState<UserAccount | null>(null);
   const wishlist=useWishlist(activeUser?.email,studioPreview||editorRoute);
   const [wishlistOpen,setWishlistOpen]=useState(false);
+  const [previewLanding,setPreviewLanding]=useState('');
   const [profileOpen, setProfileOpen] = useState(()=>window.location.pathname.replace(/\/$/,'')==='/profile');
   const [profileName, setProfileName] = useState('');
   const [profileAddress, setProfileAddress] = useState('');
@@ -377,7 +380,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (studioPreview) return;
+    if (studioPreview||window.location.pathname.startsWith('/pages/')) return;
     updateStorefrontSeo({
       home: siteContent.seo,
       allProducts,
@@ -723,7 +726,7 @@ export default function App() {
       if(event.data?.type==='jb-studio-focus'&&typeof event.data.key==='string'){selection.focus(event.data.key);return;}
       if(event.data?.type!=='jb-studio-draft')return;
       setSiteContent(sanitizeSiteContent(event.data.content));setPreviewReady(true);
-      const area=event.data.area;
+      const area=event.data.area;setPreviewLanding(area==='landing'?String(event.data.productId||''):'');
       setAllProducts(area==='catalog');setProfileOpen(area==='profile');
       const product=bouquets.find(p=>p.id===event.data.productId)||bouquets[0];
       setProductId(area==='product'&&product?product.id:null);
@@ -763,6 +766,7 @@ export default function App() {
         if(link){const url=new URL(link.href,location.origin);if(url.origin!==location.origin)return;
           if(url.pathname.startsWith('/products/')){navigate('product',decodeURIComponent(url.pathname.slice(10)));return;}
           if(url.pathname==='/all-products'||url.pathname==='/collections'){navigate('catalog');return;}
+          if(url.pathname.startsWith('/pages/')){navigate('landing',url.pathname.slice(7));return;}
           if(url.pathname==='/profile'){navigate('profile');return;}
           if(url.pathname==='/returnpolicy'){navigate('policy','returns');return;}
           if(url.pathname==='/'&&url.hash){document.getElementById(url.hash.slice(1))?.scrollIntoView({block:'start'});return;}
@@ -918,12 +922,15 @@ export default function App() {
             )}
 
           {featuredOnly&&<div className="text-center"><a href="/all-products" onClick={e=>{e.preventDefault();navigateCatalogue();}} className="inline-flex items-center gap-2 rounded border border-stone-400 px-6 py-3 text-sm font-semibold hover:bg-stone-100"><CustomerCopy id="shop.viewMore" fallback="View more"/><ArrowRight size={16}/></a></div>}</main>);};
+  const pro=siteContent.studioPro||sanitizeStudioPro(null);
+  const landingSlug=studioPreview?previewLanding:!productId&&!allProducts&&!profileOpen&&window.location.pathname.startsWith('/pages/')?window.location.pathname.slice(7).replace(/\/$/,''):'';
+  const landing=pro.pages.find(p=>p.slug===landingSlug&&(studioPreview||p.enabled));
   if (!publishedReady && !studioPreview && !editorRoute) return <div className="min-h-screen bg-[#FAF8F5]" role="status" aria-label="Loading Jame Bouquets"/>;
   if(studioPreview&&(!ownerChecked||!isOwner||!previewReady))return <div className="p-8 text-sm">{ownerChecked&&!isOwner?'Owner session required for preview.':'Preparing secure storefront preview…'}</div>;
   return (
     <div className={`${editorRoute?'jb-editor-shell':'site-shell'} flex flex-col selection:bg-rose-100 selection:text-rose-900 ${editorRoute ? 'min-h-0' : 'min-h-screen'} ${androidApp&&!isOwnerView?'pb-24':''}`} style={editorRoute?undefined:storefrontStyle} data-studio-preview={studioPreview?'true':undefined} data-store-design={!editorRoute && siteContent.storeDesign.enabled ? "on" : "off"} data-site-theme={siteContent.theme} data-hover-lift={siteContent.effects.hoverLift ? "on" : "off"} data-festive-decor={siteContent.effects.enabled && siteContent.effects.illustrationEnabled ? "on" : "off"} data-illustration-placement={siteContent.effects.illustrationPlacement} data-festive-motion={siteContent.effects.enabled && siteContent.effects.artworkMotion ? "on" : "off"}>
       
-      {!editorRoute&&<style>{flowStyles(siteContent.flowLayouts,siteContent.studioThemes.active||siteContent.theme)}</style>}
+      {!editorRoute&&<style>{'.site-shell{--studio-radius:'+pro.tokens.radius+'px;--studio-gap:'+pro.tokens.gap+'px;--studio-shadow:'+({none:'none',soft:'0 4px 18px #00000018',strong:'0 12px 32px #00000033'}[pro.tokens.shadow])+'}'+flowStyles(siteContent.flowLayouts,siteContent.studioThemes.active||siteContent.theme)}</style>}
       <CanvasOffsetContext.Provider value={{theme:siteContent.studioThemes.active||siteContent.theme,offsets:siteContent.canvasOffsets,links:siteContent.textLinks}}><CustomerTextContext.Provider value={{text:siteContent.customerText || {},styles:siteContent.customerTextStyles || {},links:siteContent.textLinks}}>
       {/* Toast Notification */}
       {toastMessage && (
@@ -1030,7 +1037,8 @@ export default function App() {
             onSelectProduct={p=>{setSearchQuery('');navigateToProduct(p);}}
             onSearchSubmit={()=>navigateCatalogue('ALL',true)}
           />
-          {!studioPreview&&window.location.pathname.replace(/\/$/,'')==='/vipmembersfaq' ? <main className="mx-auto min-h-[55vh] max-w-3xl px-6 py-16 text-center"><h1 className="font-serif text-3xl">VIP Membership</h1><p className="mt-4 text-sm">Membership information is coming soon.</p><a className="mt-6 inline-block underline text-sm" href="/profile#rewards">View my rewards</a></main> : profileOpen&&studioPreview ? <ProfilePage preview user={{id:'studio-sample',name:'Sample Customer',email:'preview@example.invalid',createdAt:'2026-01-01'}} orders={[]} products={bouquets} wishlist={[]} onRemove={()=>{}} onTrack={()=>{}} onSignIn={()=>{}} onReview={()=>{}} onUser={()=>{}} onAdd={()=>{}} design={getProfileDesign(siteContent.profileDesign,siteContent.theme,siteContent.studioThemes.active)}/> : profileOpen&&!studioPreview ? (activeUser?<ProfilePage design={getProfileDesign(siteContent.profileDesign,siteContent.theme,siteContent.studioThemes.active)} key={activeUser.id} user={activeUser} orders={orders} products={bouquets} recentlyViewed={recentlyViewed} onLogout={()=>void logoutProfileCustomer()} wishlist={wishlist.ids} onRemove={id=>void wishlist.toggle(id)} onTrack={id=>{setPreselectedTrackingId(id);setTrackingModalOpen(true);}} onSignIn={()=>setAuthModalOpen(true)} onReview={refreshReviewDisplays} onUser={setUser} onAdd={handleAddToCart}/>:<main className="mx-auto max-w-xl p-8 text-center"><h1 className="text-2xl">My account</h1><p className="my-4 text-sm">{ownerChecked?'Sign in to manage your account.':'Checking session…'}</p>{ownerChecked&&<button className="bg-[#650c2c] px-5 py-3 text-white" onClick={()=>setAuthModalOpen(true)}>Sign in</button>}</main>) : productId ? (
+          {pro.pages.some(p=>p.enabled&&p.showInNav)&&<nav aria-label="Campaign pages" data-flow-box="navbar.campaigns" className="flex flex-wrap justify-center gap-4 border-b border-current/10 px-3 py-2 text-xs">{pro.pages.filter(p=>p.enabled&&p.showInNav).map(p=><a key={p.id} href={'/pages/'+p.slug} className="hover:underline">{p.title}</a>)}</nav>}
+          {landingSlug ? (landing?<StudioLanding key={landing.id} page={landing} pro={pro} products={bouquets} preview={studioPreview} onProduct={navigateToProduct}/>:<main className="mx-auto max-w-3xl p-12 text-center"><h1 className="text-2xl">Page unavailable</h1><a href="/all-products" className="mt-4 inline-block underline">Browse products</a></main>) : !studioPreview&&window.location.pathname.replace(/\/$/,'')==='/vipmembersfaq' ? <main className="mx-auto min-h-[55vh] max-w-3xl px-6 py-16 text-center"><h1 className="font-serif text-3xl">VIP Membership</h1><p className="mt-4 text-sm">Membership information is coming soon.</p><a className="mt-6 inline-block underline text-sm" href="/profile#rewards">View my rewards</a></main> : profileOpen&&studioPreview ? <ProfilePage preview user={{id:'studio-sample',name:'Sample Customer',email:'preview@example.invalid',createdAt:'2026-01-01'}} orders={[]} products={bouquets} wishlist={[]} onRemove={()=>{}} onTrack={()=>{}} onSignIn={()=>{}} onReview={()=>{}} onUser={()=>{}} onAdd={()=>{}} design={getProfileDesign(siteContent.profileDesign,siteContent.theme,siteContent.studioThemes.active)}/> : profileOpen&&!studioPreview ? (activeUser?<ProfilePage design={getProfileDesign(siteContent.profileDesign,siteContent.theme,siteContent.studioThemes.active)} key={activeUser.id} user={activeUser} orders={orders} products={bouquets} recentlyViewed={recentlyViewed} onLogout={()=>void logoutProfileCustomer()} wishlist={wishlist.ids} onRemove={id=>void wishlist.toggle(id)} onTrack={id=>{setPreselectedTrackingId(id);setTrackingModalOpen(true);}} onSignIn={()=>setAuthModalOpen(true)} onReview={refreshReviewDisplays} onUser={setUser} onAdd={handleAddToCart}/>:<main className="mx-auto max-w-xl p-8 text-center"><h1 className="text-2xl">My account</h1><p className="my-4 text-sm">{ownerChecked?'Sign in to manage your account.':'Checking session…'}</p>{ownerChecked&&<button className="bg-[#650c2c] px-5 py-3 text-white" onClick={()=>setAuthModalOpen(true)}>Sign in</button>}</main>) : productId ? (
             bouquets.find(item => item.id === productId) ? (
               <ProductPage key={productId} product={bouquets.find(item => item.id === productId)!}
                 initialSize={isProductSize(productSize) ? productSize : undefined}
