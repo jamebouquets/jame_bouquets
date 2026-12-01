@@ -1,7 +1,7 @@
 {
   "rewrites": [
     {
-      "source": "/download_app",
+      "source": "/app",
       "destination": "/download-app.html"
     },
     {
