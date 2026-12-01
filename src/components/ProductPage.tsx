@@ -4,7 +4,7 @@ import { productImageAlt } from '../../shared/productSeo';
 import type { DeliveryMode } from '../../shared/deliveryModes';
 import CustomerCopy from './CustomerCopy';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, ChevronRight, Heart, Minus, Plus, ShoppingBag, Star } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, ChevronRight, Flower2, Minus, Plus, Share2, ShoppingBag, Star } from 'lucide-react';
 import type { RibbonBouquet } from '../types';
 import type { ProductSizeKey } from '../../shared/productSizes';
 import { PRODUCT_SIZE_KEYS, PRODUCT_SIZE_LABELS, hasProductSizes, discountPercent, normalizeProductSizes, productSizeFor } from '../../shared/productSizes';
@@ -99,7 +99,8 @@ export default function ProductPage({
   const photos = chosen?.images?.length ? chosen.images : product.imageUrl ? [product.imageUrl] : [];
   const photo = photos[photoIndex] ?? photos[0];
   const maxQuantity = Math.min(20, product.stockLeft ?? 20);
-  const canBuy = product.inStock !== false && maxQuantity > 0 && (!isBouquet || Boolean(chosen));
+  const inStock = product.inStock !== false && maxQuantity > 0;
+  const canBuy = inStock && (!isBouquet || Boolean(chosen));
   const rating = reviewSummaries[product.id];
   const recommendations = useMemo(() => {
     const viewed = recentlyViewed.filter(id => id !== product.id);
@@ -128,6 +129,26 @@ export default function ProductPage({
     }
   };
 
+  const shareProduct = async () => {
+    const url = window.location.origin + `/products/${encodeURIComponent(product.id)}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: product.title, text: `Take a look at ${product.title} from Jame Bouquets.`, url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      setNotice('Product link copied.');
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
+      try {
+        await navigator.clipboard.writeText(url);
+        setNotice('Product link copied.');
+      } catch {
+        setNotice('Could not share this link. Copy it from your browser address bar.');
+      }
+    }
+  };
+
   return (
     <main data-flow-box="product.page" id="product-page" className="jb-product-enter flex-1 bg-[#FAF8F5] text-stone-900">
       <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-8 lg:px-12">
@@ -138,25 +159,39 @@ export default function ProductPage({
           <ChevronRight className="h-3.5 w-3.5"/>
           <span className="max-w-48 truncate text-stone-800 sm:max-w-none">{product.title}</span>
         </nav>
-        <div data-flow-box="product.detail-grid" className="mt-8 grid items-start gap-8 pb-14 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:gap-12">
+        <div data-flow-box="product.detail-grid" className="mt-8 grid items-start gap-6 pb-14 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-8">
           <div className="lg:sticky lg:top-24">
-            <button type="button" style={{touchAction:"pan-y pinch-zoom"}} onTouchStart={e => { suppressClick.current=false; const t=e.touches[0]; touchStart.current=e.touches.length===1?{x:t.clientX,y:t.clientY}:null; }} onTouchMove={e=>{const start=touchStart.current;if(!start||photos.length<2||e.touches.length!==1)return;const t=e.touches[0],dx=t.clientX-start.x,dy=t.clientY-start.y;if(Math.abs(dx)>Math.abs(dy)*1.4)setDragX(Math.max(-65,Math.min(65,dx*.35)));}} onTouchCancel={()=>{touchStart.current=null;setDragX(0);}} onTouchEnd={e=>{const start=touchStart.current; touchStart.current=null;setDragX(0); if(!start||photos.length<2||!e.changedTouches.length)return; const t=e.changedTouches[0]; const dx=t.clientX-start.x; const dy=t.clientY-start.y; if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.4){suppressClick.current=true;setSwipeDirection(dx<0?1:-1);setPhotoIndex(i=>(i+(dx<0?1:photos.length-1))%photos.length);}}} onClick={() => { if(suppressClick.current){suppressClick.current=false;return;} setShowFullImage(v => !v); }}
-              data-flow-box="product.gallery" className="jb-product-gallery relative flex w-full items-center justify-center overflow-hidden border border-stone-200 bg-[#EEEAE5]"
-              aria-label={showFullImage ? 'Fit product photo' : 'Enlarge product photo'}>
-              {photo ? <OptimizedProductImage key={photo} data-swipe={swipeDirection||undefined} style={{'--jb-drag-x':dragX+'px'} as import('react').CSSProperties} src={photo} widthHint={showFullImage ? 1600 : 960} widths={showFullImage ? [800,1200,1600] : [480,800,1200]} sizes={showFullImage ? '100vw' : '(max-width: 1023px) 94vw, 52vw'} fetchPriority="high" decoding="async" alt={productImageAlt(product, isBouquet ? chosen?.name : undefined, photoIndex)}
-                className={`jb-swipe-photo w-full object-contain transition-all duration-300 ${showFullImage ? 'max-h-[80vh]' : 'jb-product-photo aspect-[4/5] max-h-[650px]'}`}/>
-                : <div className="flex aspect-[4/5] w-full items-center justify-center font-serif text-xl text-stone-400"><CustomerCopy id={"productExtra.0"} fallback={"Photograph unavailable"}/></div>}
-              <span className="absolute bottom-4 right-4 border border-stone-200 bg-white/90 px-3 py-2 text-[11px] text-stone-800">
-                {showFullImage ? 'Fit image' : 'View larger'}
-              </span>
-            </button>
-            {photos.length > 1 && <div className="mt-3 flex flex-wrap gap-2" aria-label="Category photos">
-              {photos.map((url, index) => <button key={index} type="button" aria-label={`View photo ${index + 1}`}
-                aria-pressed={photoIndex === index} onClick={() => { setSwipeDirection(index>=photoIndex?1:-1);setPhotoIndex(index); setShowFullImage(false); }}
-                className={`border-2 ${photoIndex === index ? 'border-stone-900' : 'border-transparent'}`}>
-                <OptimizedProductImage src={url} widthHint={160} loading="lazy" decoding="async" alt="" className="h-14 w-14 object-cover" />
-              </button>)}
-            </div>}
+            <div className="grid gap-3 lg:grid-cols-[68px_minmax(0,1fr)]">
+              {photos.length > 1 && <div className="order-2 flex gap-2 overflow-x-auto lg:order-1 lg:max-h-[650px] lg:flex-col lg:overflow-y-auto" aria-label="Product photos">
+                {photos.map((url, index) => <button key={index} type="button" aria-label={`View photo ${index + 1}`}
+                  aria-pressed={photoIndex === index} onClick={() => { setSwipeDirection(index>=photoIndex?1:-1);setPhotoIndex(index); setShowFullImage(false); }}
+                  className={`shrink-0 border-2 ${photoIndex === index ? 'border-stone-900' : 'border-transparent'}`}>
+                  <OptimizedProductImage src={url} widthHint={160} loading="lazy" decoding="async" alt="" className="h-14 w-14 object-cover lg:h-[76px] lg:w-[60px]"/>
+                </button>)}
+              </div>}
+              <div className="relative order-1 min-w-0 lg:order-2">
+                <button type="button" style={{touchAction:"pan-y pinch-zoom"}} onTouchStart={e => { suppressClick.current=false; const t=e.touches[0]; touchStart.current=e.touches.length===1?{x:t.clientX,y:t.clientY}:null; }} onTouchMove={e=>{const start=touchStart.current;if(!start||photos.length<2||e.touches.length!==1)return;const t=e.touches[0],dx=t.clientX-start.x,dy=t.clientY-start.y;if(Math.abs(dx)>Math.abs(dy)*1.4)setDragX(Math.max(-65,Math.min(65,dx*.35)));}} onTouchCancel={()=>{touchStart.current=null;setDragX(0);}} onTouchEnd={e=>{const start=touchStart.current; touchStart.current=null;setDragX(0); if(!start||photos.length<2||!e.changedTouches.length)return; const t=e.changedTouches[0]; const dx=t.clientX-start.x; const dy=t.clientY-start.y; if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.4){suppressClick.current=true;setSwipeDirection(dx<0?1:-1);setPhotoIndex(i=>(i+(dx<0?1:photos.length-1))%photos.length);}}} onClick={() => { if(suppressClick.current){suppressClick.current=false;return;} setShowFullImage(v => !v); }}
+                  data-flow-box="product.gallery" className="jb-product-gallery relative flex w-full items-center justify-center overflow-hidden border border-stone-200 bg-[#EEEAE5]"
+                  aria-label={showFullImage ? 'Fit product photo' : 'Enlarge product photo'}>
+                  {photo ? <OptimizedProductImage key={photo} data-swipe={swipeDirection||undefined} style={{'--jb-drag-x':dragX+'px'} as import('react').CSSProperties} src={photo} widthHint={showFullImage ? 1600 : 960} widths={showFullImage ? [800,1200,1600] : [480,800,1200]} sizes={showFullImage ? '100vw' : '(max-width: 1023px) 94vw, 46vw'} fetchPriority="high" decoding="async" alt={productImageAlt(product, isBouquet ? chosen?.name : undefined, photoIndex)}
+                    className={`jb-swipe-photo w-full object-contain ${showFullImage ? 'max-h-[80vh]' : 'jb-product-photo aspect-[4/5] max-h-[650px]'}`}/>
+                    : <div className="flex aspect-[4/5] w-full items-center justify-center font-serif text-xl text-stone-400"><CustomerCopy id={"productExtra.0"} fallback={"Photograph unavailable"}/></div>}
+                  <span className="absolute bottom-4 right-4 border border-stone-200 bg-white/90 px-3 py-2 text-[11px] text-stone-800">
+                    {showFullImage ? 'Fit image' : 'View larger'}
+                  </span>
+                </button>
+                {onToggleWishlist && <div className="absolute right-3 top-3 z-10">
+                  <WishlistButton saved={saved} disabled={wishlistBusy} label={product.title} onToggle={onToggleWishlist} compact/>
+                </div>}
+                <button type="button" onClick={shareProduct} aria-label="Share product" title="Share product or copy link"
+                  className="absolute right-14 top-3 z-10 inline-flex h-8 w-8 items-center justify-center rounded-full border border-stone-200 bg-white text-stone-800 shadow-sm transition hover:bg-stone-50">
+                  <Share2 className="h-4 w-4" aria-hidden="true"/>
+                </button>
+                <span className={`absolute bottom-3 left-3 z-10 rounded-full px-3 py-1.5 text-[11px] font-medium shadow-sm ${inStock ? 'bg-white/95 text-emerald-800' : 'bg-white/95 text-rose-800'}`}>
+                  {inStock ? 'In Stock' : 'Out of Stock'}
+                </span>
+              </div>
+            </div>
           </div>
 
           <div className="min-w-0">
@@ -165,21 +200,32 @@ export default function ProductPage({
               {product.featured && <span className="border-l border-stone-300 pl-2"><CustomerCopy id={"productExtra.1"} fallback={"Featured"}/></span>}
             </div>
             <h1 className="mt-4 font-serif text-[clamp(2rem,4vw,3.2rem)] font-normal leading-tight tracking-tight">{product.title}</h1>
-            {rating?.count > 0 && <div className="mt-3 flex items-center gap-2 text-sm">
-              <Star className="h-4 w-4 text-[#AC7D55]" fill="currentColor" strokeWidth={1.5}/>
-              <span className="font-semibold">{rating.average.toFixed(1)}</span>
-              <a href="#product-reviews" className="text-stone-500 underline underline-offset-2">{rating.count} verified reviews</a>
+            {rating?.count > 0 && <div className="mt-2 flex items-center gap-1.5 text-[11px] text-stone-600">
+              <span className="font-medium text-stone-900">{rating.average.toFixed(1)}</span>
+              <span className="inline-flex items-center gap-0.5 text-[#AC7D55]" aria-label={`${rating.average.toFixed(1)} out of 5`}>
+                {Array.from({length:5},(_,i)=><Flower2 key={i} className="h-3.5 w-3.5" fill={i < Math.round(rating.average) ? 'currentColor' : 'none'} strokeWidth={1.5}/>)}
+              </span>
+              <span aria-hidden="true" className="mx-1 text-stone-300">|</span>
+              <a href="#product-reviews" className="hover:underline underline-offset-2">{rating.count} {rating.count===1?'review':'reviews'}</a>
             </div>}
+            <div className="mt-4 border-b border-stone-200 pb-4">
+              <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+                {discount > 0 && <span className="text-2xl font-normal text-rose-700">-{discount}%</span>}
+                <span className="text-3xl font-medium tracking-tight text-stone-900">
+                  {chosenPrice ? `₹${chosenPrice.toLocaleString('en-IN')}` : 'Select a size'}
+                </span>
+              </div>
+              {originalPrice && originalPrice > (chosenPrice ?? 0) && chosenPrice && (
+                <p className="mt-1 text-xs text-stone-500">M.R.P.: <span className="line-through">₹{originalPrice.toLocaleString('en-IN')}</span></p>
+              )}
+              <p className="mt-1 text-sm text-stone-700">Inclusive of all taxes</p>
+            </div>
             <p className="mt-5 border-b border-stone-200 pb-5 text-3xl font-medium">
               {chosenPrice ? `₹${chosenPrice.toLocaleString('en-IN')}` : 'Select a size'}
               {originalPrice && originalPrice > (chosenPrice ?? 0) && chosenPrice && (
                 <span className="ml-3 text-base font-normal text-stone-400 line-through">₹{originalPrice.toLocaleString('en-IN')}</span>
               )}
             </p>
-            <div className="mt-3 flex flex-wrap gap-2 text-xs font-semibold">
-              {discount > 0 && <span className="rounded bg-rose-100 px-3 py-1.5 text-rose-800">{discount}% off</span>}
-
-            </div>
             <section className="mt-4 border border-stone-200 p-3" aria-label="Check courier delivery">
               <label className="block text-xs font-semibold text-stone-800" htmlFor="product-delivery-pin"><CustomerCopy id={"product.1"} fallback={"Check delivery PIN code"}/></label>
               <input id="product-delivery-pin" inputMode="numeric" maxLength={6} pattern="[0-9]{6}" value={deliveryPin}
@@ -190,14 +236,12 @@ export default function ProductPage({
                   <legend className="mb-2 text-xs font-semibold">Choose delivery method</legend>
                   {deliveryOptions.map(o=><label key={o.deliveryMode} className={`flex items-start gap-3 rounded-lg border p-3 cursor-pointer ${deliveryMode===o.deliveryMode?'border-current':'border-stone-300'}`}>
                     <input type="radio" name="product-delivery-mode" className="mt-1" checked={deliveryMode===o.deliveryMode} onChange={()=>setDeliveryMode(o.deliveryMode)}/>
-                    <span className="flex-1 min-w-0"><strong className="block text-sm">{o.deliveryMode==='local'?'Local Delivery':o.deliveryMode==='express'?'Express Delivery':'Standard Delivery'}</strong>
+                    <span className="flex-1 min-w-0"><strong className="block text-xs">{o.deliveryMode==='local'?'Local delivery':o.deliveryMode==='express'?'Express':'Delivery'}</strong>
                       <span className="mt-1 block text-sm font-semibold">{o.estimatedDeliveryDate?'Delivery within '+new Date(o.estimatedDeliveryDate+'T12:00:00Z').toLocaleDateString('en-IN',{weekday:'long',timeZone:'UTC'})+', '+new Date(o.estimatedDeliveryDate+'T12:00:00Z').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}):'Delivery date pending courier confirmation'}</span>
                       <span className="mt-0.5 block text-[11px] opacity-80">{destination?.pin===deliveryPin?destination.name+' – ':''}{deliveryPin}</span>
-                      <span className="mt-1 block text-[10px] opacity-80">{o.estimateStatus==='store_estimate'?`Store estimate · ${o.preparationDays} days preparation + ${o.transitDays} estimated transit days · not courier-confirmed`:o.deliveryMode==='local'?'Local delivery estimate':`Estimated delivery · ${o.preparationDays} preparation days`}</span>
                     </span>
                     <strong className="text-sm whitespace-nowrap">{o.customerDeliveryFee===0?'Free':`₹${o.customerDeliveryFee}`}</strong>
                   </label>)}
-                  <p className="text-[11px] opacity-80">Estimated arrival, not guaranteed. Prepaid orders may take longer if payment is delayed. Final cart charges are verified at checkout.</p>
                 </fieldset>:<p role="status" className="text-xs">{courierMessage||'Enter PIN to check delivery methods and charges.'}</p>}
               </div>
               <p className="mt-2 text-xs text-stone-500">Packed size: {parcel.parcelLengthCm || '—'} × {parcel.parcelWidthCm || '—'} × {parcel.parcelHeightCm || '—'} cm · {parcel.parcelWeightGrams || '—'} g</p>
@@ -209,23 +253,20 @@ export default function ProductPage({
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <h2 className="text-sm font-semibold text-stone-900"><CustomerCopy id={"product.2"} fallback={"Choose your size"}/></h2>
                 </div>
-                <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <div className="mt-3 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                   {PRODUCT_SIZE_KEYS.map(key => {
                     const option = options.find(x => x.size === key && x.available);
                     const chosenKey = selectedSize === key && Boolean(option);
                     return <button key={key} type="button" disabled={!option || product.inStock === false}
                       onClick={() => { setSelectedSize(key); setPhotoIndex(0); setShowFullImage(false); }}
                       aria-pressed={chosenKey}
-                      className={`min-h-[94px] border p-3 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-stone-800 ${chosenKey ? 'border-stone-900 bg-stone-900 text-white' : option ? 'border-stone-300 bg-white text-stone-900 hover:border-stone-900' : 'border-stone-200 bg-stone-100 text-stone-400 cursor-not-allowed'}`}>
+                      className={`min-h-[74px] border p-2.5 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-stone-800 ${chosenKey ? 'border-stone-900 bg-stone-900 text-white' : option ? 'border-stone-300 bg-white text-stone-900 hover:border-stone-900' : 'border-stone-200 bg-stone-100 text-stone-400 cursor-not-allowed'}`}>
                       <span className="block text-xs font-semibold">{option?.name || PRODUCT_SIZE_LABELS[key]}</span>
                       <span className="mt-1.5 block text-[11px]">{option ? `${option.flowerCount} flowers` : 'Not available'}</span>
                       {option && <span className="mt-2 block text-xs font-medium">₹{option.price.toLocaleString('en-IN')}</span>}
                     </button>;
                   })}
                 </div>
-                <p className="mt-2 text-xs leading-5 text-stone-500">
-                  Flower counts and prices are set by our studio for this design. Size choices can vary by product.
-                </p>
               </section>
             )}
             {!isBouquet && <p className="mt-6 text-xs text-stone-600">Includes {product.flowerCount} handmade {product.flowerCount === 1 ? 'piece' : 'pieces'}.</p>}
@@ -252,9 +293,7 @@ export default function ProductPage({
                 <ShoppingBag className="h-4 w-4"/> Add to bag
               </button>
             </div>
-            {onToggleWishlist&&<div className="mt-3"><WishlistButton saved={saved} disabled={wishlistBusy} label={product.title} onToggle={onToggleWishlist}/></div>}
             {notice && <p role="status" className="mt-3 text-sm text-stone-700">{notice}</p>}
-            <p className="mt-3 text-xs leading-6 text-stone-500"><CustomerCopy id={"productExtra.5"} fallback={"No payment online. Our team contacts you to confirm the order, delivery and final details."}/></p>
 
             <div className="mt-9 space-y-4 border-t border-stone-200 pt-6">
               <h2 className="font-serif text-xl"><CustomerCopy id={"product.5"} fallback={"About this piece"}/></h2>

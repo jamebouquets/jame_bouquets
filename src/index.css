@@ -1618,11 +1618,12 @@
 .jb-product-enter{animation:jb-product-pose .32s cubic-bezier(.18,.75,.25,1) both}
 @keyframes jb-product-pose{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
 .jb-cart-flight{position:fixed;z-index:2147483000;pointer-events:none;display:grid;place-items:center;width:72px;height:72px;border-radius:50%;overflow:hidden;background:#fff;border:2px solid #fff;box-shadow:0 3px 14px #0003;font-size:27px;line-height:1}.jb-cart-flight img{width:100%;height:100%;object-fit:cover}
-.jb-swipe-photo{transform:translateX(var(--jb-drag-x,0px));transition:transform .18s cubic-bezier(.2,.8,.2,1)}
-.jb-swipe-photo[data-swipe="1"]{animation:jb-swipe-next .34s cubic-bezier(.45,0,.25,1)}
-.jb-swipe-photo[data-swipe="-1"]{animation:jb-swipe-prev .34s cubic-bezier(.45,0,.25,1)}
-@keyframes jb-swipe-next{0%{opacity:.45;transform:translateX(22px) scale(.98)}78%{transform:translateX(-3px)}100%{opacity:1;transform:translateX(0)}}
-@keyframes jb-swipe-prev{0%{opacity:.45;transform:translateX(-22px) scale(.98)}78%{transform:translateX(3px)}100%{opacity:1;transform:translateX(0)}}
+.jb-swipe-photo{transform:translateX(var(--jb-drag-x,0px));transition:transform .26s cubic-bezier(.2,.8,.2,1)}
+.jb-swipe-photo[data-swipe="1"]{animation:jb-swipe-next .42s cubic-bezier(.22,.75,.25,1)}
+.jb-swipe-photo[data-swipe="-1"]{animation:jb-swipe-prev .42s cubic-bezier(.22,.75,.25,1)}
+@keyframes jb-swipe-next{0%{opacity:.55;transform:translateX(42px) scale(.985)}78%{transform:translateX(-3px)}100%{opacity:1;transform:translateX(0)}}
+@keyframes jb-swipe-prev{0%{opacity:.55;transform:translateX(-42px) scale(.985)}78%{transform:translateX(3px)}100%{opacity:1;transform:translateX(0)}}
+@media(prefers-reduced-motion:reduce){.jb-swipe-photo{animation:none!important;transition:none!important}}
 .jb-admin-tab-motion{animation:jb-admin-snap .17s cubic-bezier(.16,1,.3,1)}
 @keyframes jb-admin-snap{from{opacity:.7;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
 .jb-wishlist-dialog[open]{animation:jb-wishlist-in .24s cubic-bezier(.2,.7,.2,1)}
