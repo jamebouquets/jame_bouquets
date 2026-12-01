@@ -221,12 +221,6 @@ export default function ProductPage({
               )}
               <p className="mt-1 text-sm text-stone-700">Inclusive of all taxes</p>
             </div>
-            <p className="mt-5 border-b border-stone-200 pb-5 text-3xl font-medium">
-              {chosenPrice ? `₹${chosenPrice.toLocaleString('en-IN')}` : 'Select a size'}
-              {originalPrice && originalPrice > (chosenPrice ?? 0) && chosenPrice && (
-                <span className="ml-3 text-base font-normal text-stone-400 line-through">₹{originalPrice.toLocaleString('en-IN')}</span>
-              )}
-            </p>
             <section className="mt-4 border border-stone-200 p-3" aria-label="Check courier delivery">
               <div className="grid items-start gap-3 sm:grid-cols-[minmax(128px,0.58fr)_minmax(0,1fr)]">
                 <div>
