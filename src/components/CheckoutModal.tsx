@@ -532,8 +532,8 @@ export default function CheckoutModal({
       {step === 'confirmed' && submittedOrder && (
         <main className="mx-auto flex min-h-[calc(100dvh-64px)] w-full max-w-3xl flex-col items-center justify-center px-5 py-10 text-center">
           <img src="/order-confirmation.svg" alt="" className="h-56 w-64 max-w-full object-contain sm:h-64 sm:w-80"/>
-          <p className="mt-3 text-[10px] uppercase tracking-[0.25em] text-[#8a6670]">Order received</p>
-          <h1 className="mt-2 font-serif text-3xl sm:text-4xl">Your order is confirmed</h1>
+          <h1 className="mt-3 font-serif text-2xl sm:text-4xl">Order Placed Successfully</h1>
+          <p role="img" aria-label="Celebration" className="mt-2 text-2xl">🎉 🎉</p>
           <p className="mt-3 max-w-xl text-sm leading-6 text-stone-600">{submittedOrder.payment.method === 'COD' ? 'Your order is confirmed. Pay ' + money(submittedOrder.totalAmount) + ' when it is delivered.' : 'Our team will call you at ' + submittedOrder.customer.phone + ' to confirm your order and arrange payment manually. Do not share any OTPs.'}</p>
           <div className="mt-6 border-y border-stone-200 py-4 text-sm"><p>Order reference <strong>{submittedOrder.orderNumber}</strong></p><p className="mt-1">Total {money(submittedOrder.totalAmount)}</p></div>
           {addressNotice && <p role="status" className="mt-3 text-xs text-stone-600">{addressNotice}</p>}
