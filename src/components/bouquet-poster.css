@@ -1,0 +1,18 @@
+.bouquet-poster{--deep:#400719;--light:#834353;--ink:#fff7ef;position:relative;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at top left,var(--light),var(--deep) 72%);color:var(--ink);padding:clamp(22px,3vw,56px) 6vw 28px}
+.bouquet-poster[data-theme=winter]{--deep:#091a2b;--light:#345476}
+.bouquet-poster[data-theme=valentines]{--deep:#500c24;--light:#ad4456}
+.bouquet-poster[data-theme=eid]{--deep:#093b31;--light:#417564}
+.bouquet-poster[data-theme=puja]{--deep:#561817;--light:#99532f}
+.bouquet-poster[data-theme=winter]:before{content:"";position:absolute;inset:auto 0 0;height:25%;background:url(/poster/snow.webp) center bottom/100% 100%;mask-image:linear-gradient(transparent,#0009);z-index:-1}
+.poster-stage{position:relative;min-height:350px;height:min(65svh,61vw,780px);display:flex;align-items:center}
+.poster-stage h1{width:100%;color:inherit;line-height:.85;margin:0;font-family:Arial,Helvetica,sans-serif}
+.poster-stage h1 span{display:block;font-size:clamp(1rem,27vw,50rem);font-weight:1000;letter-spacing:-.065em}
+.poster-stage small{display:block;margin:.3em 0 0 .25em;font-family:Georgia,serif;font-size:clamp(22px,3.8vw,80px);font-weight:400;letter-spacing:.08em}
+.poster-flowers{position:absolute;bottom:0;left:61%;transform:translateX(-50%);height:100%;width:48%;object-fit:contain;filter:drop-shadow(14px 16px 12px #0005);pointer-events:none}
+.poster-links{position:relative;display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:18px}
+.poster-links :is(a,button){display:grid;place-items:center;min-height:44px;padding:9px clamp(14px,2vw,40px);border:1px solid #fff7ef80;border-radius:7px;background:var(--deep);color:var(--ink);font:500 15px/1.2 Arial,sans-serif;text-decoration:none}
+.poster-links a:first-child,.poster-links :is(a,button):hover{background:var(--ink);color:var(--deep)}
+.poster-offer{text-align:center;margin-top:14px}
+@media(max-width:640px){.poster-stage{height:clamp(310px,49svh,480px);min-height:0}.poster-flowers{width:60%;left:61%}.poster-links{display:grid;grid-template-columns:1fr 1fr}.poster-links :is(a,button){padding:10px 6px}}
+.jb-inline-search{width:min(40vw,550px)}
+@media(max-width:760px){.jb-nav-inner:has(.jb-inline-search){flex-wrap:wrap;padding-block:8px}.jb-inline-search{order:3;width:100%}}

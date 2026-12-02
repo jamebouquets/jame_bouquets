@@ -187,42 +187,28 @@ export default function Navbar({
             <Logo editableBrand size="md" logoUrl={storeSettings.logoUrl} fallbackLogoUrl="/favicon.png" brandName={storeSettings.storeName || "Jame Bouquets"} />
           </div>
 
-          {/* Desktop Navigation Links */}
-          <nav data-flow-box="navbar.links" className="hidden lg:flex min-w-0 flex-wrap items-center justify-center gap-x-5 gap-y-0 text-sm font-medium text-stone-600">
-            <button
-              data-flow-box="navbar.shop" id="nav-shop-btn"
-              onClick={()=>follow('navButton.0',onNavigateToShop)}
-              className="hover:text-rose-600 transition-colors py-2"
-            >
-              <CustomerCopy id="navButton.0" fallback={shopLabel}/>
-            </button>
-            <button
-              onClick={()=>follow('navButton.1',onNavigateToBuilder)}
-              className="hover:text-rose-700 transition-colors py-2"
-            >
-              <CustomerCopy id="navButton.1" fallback={navigationLabels?.custom || 'Custom Orders'}/>
-            </button>
-            <button
-              data-flow-box="navbar.track" id="nav-track-btn"
-              onClick={onOpenTracking}
-              className="hover:text-rose-600 transition-colors py-2 flex items-center gap-1.5"
-            >
-              <Package className="w-4 h-4 text-stone-400" />
-              <span><CustomerCopy id="navButton.2" fallback={navigationLabels?.track || 'Track Order'}/></span>
-            </button>
-            <button
-              data-flow-box="navbar.story" id="nav-story-btn"
-              onClick={()=>follow('navButton.3',onNavigateToStory)}
-              className="hover:text-rose-600 transition-colors py-2"
-            >
-              <CustomerCopy id="navButton.3" fallback={navigationLabels?.story || 'Our Craft'}/>
-            </button>
-            {navBoxes(false)}
-          </nav>
-
+      <div id="jb-search-panel" ref={searchRef} className="jb-inline-search relative min-w-0 text-stone-900">
+        <div className="flex items-center gap-2 rounded-lg border border-stone-300 bg-stone-50 px-3 py-2">
+          <Search className="w-4 h-4 shrink-0 text-stone-500"/>
+          <input ref={searchInput} type="search" role="combobox" aria-label="Search products" aria-autocomplete="list" aria-expanded={!!searchQuery.trim()} aria-controls="jb-search-results" aria-activedescendant={activeSuggestion>=0&&suggestions[activeSuggestion]?'jb-search-option-'+activeSuggestion:undefined} placeholder="Search products..." value={searchQuery} onFocus={()=>setShowSearchBar(true)} onChange={e=>{setSearchQuery(e.target.value);setShowSearchBar(true);}} className="min-w-0 flex-1 bg-transparent text-sm outline-none" onKeyDown={e=>{
+            if(e.key==='Escape'){e.preventDefault();closeSearch(true);searchToggle.current?.focus();}
+            else if(e.key==='ArrowDown'&&suggestions.length){e.preventDefault();setActiveSuggestion(i=>(i+1)%suggestions.length);}
+            else if(e.key==='ArrowUp'&&suggestions.length){e.preventDefault();setActiveSuggestion(i=>i<=0?suggestions.length-1:i-1);}
+            else if(e.key==='Enter'){e.preventDefault();if(activeSuggestion>=0&&suggestions[activeSuggestion])selectProduct(suggestions[activeSuggestion]);else if(searchQuery.trim()){closeSearch();onSearchSubmit?.();}}
+          }}/>
+          {searchQuery && <button type="button" aria-label="Close search" onClick={()=>{closeSearch(true);searchToggle.current?.focus();}} className="p-1 text-stone-500"><X size={18}/></button>}
+        </div>
+        {showSearchBar&&searchQuery.trim()&&<div className="absolute inset-x-0 top-full z-50 rounded-lg border bg-white p-3 shadow-lg"><div role="listbox" id="jb-search-results" aria-label="Suggested products" className="mt-2 max-h-[50vh] overflow-y-auto">
+          {suggestions.map((p,i)=><button key={p.id} id={'jb-search-option-'+i} role="option" aria-selected={i===activeSuggestion} type="button" onPointerEnter={()=>setActiveSuggestion(i)} onClick={()=>selectProduct(p)} className={'flex w-full items-center gap-3 rounded-md px-2 py-2 text-left '+(i===activeSuggestion?'bg-rose-50':'hover:bg-stone-50')}>
+            {p.imageUrl&&<OptimizedProductImage src={p.imageUrl} widthHint={120} decoding="async" alt="" className="h-12 w-12 shrink-0 rounded object-cover bg-stone-100"/>}
+            <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{p.title}</span><span className="block truncate text-xs text-stone-500">{p.category}{!p.inStock?' · Out of stock':''}</span></span><span className="text-xs font-semibold">₹{p.price}</span>
+          </button>)}
+          {!suggestions.length&&<p role="status" className="px-2 py-3 text-sm text-stone-500">No matching products.</p>}
+        </div><button type="button" onClick={()=>{closeSearch();onSearchSubmit?.();}} className="mt-2 w-full border-t border-stone-100 pt-3 text-left text-sm font-medium text-rose-700">See all results for “{searchQuery.trim()}”</button></div>}
+      </div>
           {/* Right Action Icons */}
           <div className="jb-nav-actions flex shrink-0 items-center gap-1 sm:gap-4">
-            <button ref={searchToggle} data-flow-box="navbar.search" id="search-toggle-btn" type="button" onClick={()=>{if(showSearchBar)closeSearch(true);else{setShowSearchBar(true);setMobileMenuOpen(false);setUserDropdownOpen(false);}}} aria-label="Search products" aria-expanded={showSearchBar} aria-controls="jb-search-panel" className="p-2 text-stone-600 hover:text-rose-600 hover:bg-stone-100 rounded-lg transition-colors"><Search className="w-5 h-5"/></button>
+
             {onOpenWishlist&&<button type="button" aria-label={'Open wishlist, '+wishlistCount+' saved items'} onClick={onOpenWishlist} className="relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-rose-700"><Heart size={20}/>{wishlistCount>0&&<span className="absolute right-0 top-0 rounded-full bg-rose-700 px-1 text-[10px] text-white">{wishlistCount}</span>}</button>}
             {/* Cart Button with Count Badge */}
             <button
@@ -291,11 +277,11 @@ export default function Navbar({
             ) : (
               <button
                 data-flow-box="navbar.sign-in" id="sign-in-btn"
-                onClick={() => onOpenAuth('login')}
+                onClick={() => onOpenAuth('register')}
                 className="hidden lg:flex items-center gap-1.5 text-xs font-medium text-stone-700 hover:text-stone-900 px-3 py-2 rounded-lg border border-stone-200 hover:border-stone-300 transition-colors"
               >
                 <UserIcon className="w-4 h-4 text-stone-500" />
-                <span><CustomerCopy id="navButton.4" fallback={navigationLabels?.signIn || 'Sign In'}/></span>
+                <span>Sign Up</span>
               </button>
             )}
 
@@ -340,25 +326,6 @@ export default function Navbar({
         </div>
       </div>
 
-      {showSearchBar&&<div id="jb-search-panel" ref={searchRef} className="absolute left-0 right-0 top-full z-50 mx-auto w-full max-w-xl bg-white text-stone-900 shadow-xl border border-stone-200 rounded-b-xl p-3 sm:p-4">
-        <div className="flex items-center gap-2 rounded-lg border border-stone-300 bg-stone-50 px-3 py-2">
-          <Search className="w-4 h-4 shrink-0 text-stone-500"/>
-          <input ref={searchInput} type="search" role="combobox" aria-label="Search products" aria-autocomplete="list" aria-expanded={!!searchQuery.trim()} aria-controls="jb-search-results" aria-activedescendant={activeSuggestion>=0&&suggestions[activeSuggestion]?'jb-search-option-'+activeSuggestion:undefined} placeholder="Search products..." value={searchQuery} onChange={e=>setSearchQuery(e.target.value)} className="min-w-0 flex-1 bg-transparent text-sm outline-none" onKeyDown={e=>{
-            if(e.key==='Escape'){e.preventDefault();closeSearch(true);searchToggle.current?.focus();}
-            else if(e.key==='ArrowDown'&&suggestions.length){e.preventDefault();setActiveSuggestion(i=>(i+1)%suggestions.length);}
-            else if(e.key==='ArrowUp'&&suggestions.length){e.preventDefault();setActiveSuggestion(i=>i<=0?suggestions.length-1:i-1);}
-            else if(e.key==='Enter'){e.preventDefault();if(activeSuggestion>=0&&suggestions[activeSuggestion])selectProduct(suggestions[activeSuggestion]);else if(searchQuery.trim()){closeSearch();onSearchSubmit?.();}}
-          }}/>
-          <button type="button" aria-label="Close search" onClick={()=>{closeSearch(true);searchToggle.current?.focus();}} className="p-1 text-stone-500"><X size={18}/></button>
-        </div>
-        {searchQuery.trim()&&<><div role="listbox" id="jb-search-results" aria-label="Suggested products" className="mt-2 max-h-[50vh] overflow-y-auto">
-          {suggestions.map((p,i)=><button key={p.id} id={'jb-search-option-'+i} role="option" aria-selected={i===activeSuggestion} type="button" onPointerEnter={()=>setActiveSuggestion(i)} onClick={()=>selectProduct(p)} className={'flex w-full items-center gap-3 rounded-md px-2 py-2 text-left '+(i===activeSuggestion?'bg-rose-50':'hover:bg-stone-50')}>
-            {p.imageUrl&&<OptimizedProductImage src={p.imageUrl} widthHint={120} decoding="async" alt="" className="h-12 w-12 shrink-0 rounded object-cover bg-stone-100"/>}
-            <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{p.title}</span><span className="block truncate text-xs text-stone-500">{p.category}{!p.inStock?' · Out of stock':''}</span></span><span className="text-xs font-semibold">₹{p.price}</span>
-          </button>)}
-          {!suggestions.length&&<p role="status" className="px-2 py-3 text-sm text-stone-500">No matching products.</p>}
-        </div><button type="button" onClick={()=>{closeSearch();onSearchSubmit?.();}} className="mt-2 w-full border-t border-stone-100 pt-3 text-left text-sm font-medium text-rose-700">See all results for “{searchQuery.trim()}”</button></>}
-      </div>}
       {/* Mobile Drawer Menu */}
       {mobileMenuOpen && (
         <div id="jb-mobile-menu" className="jb-mobile-menu lg:hidden border-b border-stone-200 px-4 pt-2 pb-6 space-y-3 shadow-lg">

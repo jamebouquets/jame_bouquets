@@ -56,6 +56,7 @@ import {
 } from './services/api';
 
 // Components
+import BouquetPoster from './components/BouquetPoster';
 import Navbar from './components/Navbar';
 import CustomerCopy from './components/CustomerCopy';
 import Hero from './components/Hero';
@@ -1107,7 +1108,7 @@ export default function App() {
             if (id === 'hero') return (
               <div key={id} data-studio-section="hero" data-flow-box="hero.section">
                 <div data-studio-section="banner" data-flow-box="banner.wrapper"><ThemeBanner theme={siteContent.theme} config={siteContent.themeBanners[siteContent.theme]} editorPreview={studioPreview}/></div>
-                <Hero
+                {new URLSearchParams(window.location.search).get("hero") === "classic" ? <Hero
                 content={siteContent.theme === 'valentines' ? siteContent.valentines.hero : siteContent.hero} headingScale={siteContent.appearance.headingScale} effects={siteContent.effects} theme={siteContent.theme}
                 photoUrl={siteContent.themeMedia[siteContent.theme]}
                 mobilePhotoUrl={siteContent.theme === 'valentines' ? siteContent.valentines.heroMobileImageUrl : siteContent.themeMobileMedia[siteContent.theme]}
@@ -1118,7 +1119,7 @@ export default function App() {
                 onExploreClick={() => scrollToSection('shop-section')}
                 featuredProduct={bouquets.find(product => product.featured && product.inStock && product.imageUrl) || null}
                 onFeaturedClick={navigateToProduct}
-                />
+                /> : <BouquetPoster theme={siteContent.theme} offer={siteContent.theme === "default" ? undefined : siteContent.offers[siteContent.theme]} onTrack={() => {setPreselectedTrackingId(undefined);setTrackingModalOpen(true);}}/>}
               </div>
             );
             if (id === 'collections') return (
