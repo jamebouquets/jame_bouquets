@@ -81,6 +81,6 @@
 .poster-flowers::before{left:46%;bottom:-1%;width:54%;height:6%;transform:rotate(-5deg);transform-origin:left center;background:radial-gradient(ellipse,#0a0b18b8,transparent 73%)}
 .poster-flowers::after{left:50%;bottom:-1%;transform:translateX(-50%);width:27%;height:3%;background:radial-gradient(ellipse,#070811d9,transparent 74%);z-index:-1}
 .poster-flowers[data-product=collection]::after{width:62%}
-.poster-flowers[data-product=sunflower-keychain] img{transform:translateY(-3%)}
-.poster-flowers[data-product=sunflower-keychain]::after{width:35%;height:4%;opacity:.48;filter:blur(2px)}
-.poster-flowers[data-product=sunflower-keychain]::before{opacity:.65;filter:blur(3px)}
+.poster-flowers[data-product=sunflower-keychain] img{transform:translateY(-3%) scale(.74);transform-origin:center bottom}
+.poster-flowers[data-product=sunflower-keychain]::after{width:26%;height:3%;opacity:.48;filter:blur(2px)}
+.poster-flowers[data-product=sunflower-keychain]::before{width:40%;opacity:.65;filter:blur(3px)}
