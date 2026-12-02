@@ -859,7 +859,7 @@ export default function App() {
     color: siteContent.appearance.text,
   } as CSSProperties;
 
-  const renderCatalogue=(featuredOnly:boolean)=>{const shown=featuredOnly?featuredProducts:catalogueProducts;return (<main key={featuredOnly?"shop":"catalog"} data-studio-section="shop" data-flow-box="shop.section" id="shop-section" className={`jb-shop-section customer-catalog relative isolate ${androidApp?"py-4 px-3 space-y-4":"py-16 px-4 sm:px-6 lg:px-8 space-y-10"}`}>
+  const renderCatalogue=(featuredOnly:boolean)=>{const shown=featuredOnly?featuredProducts:catalogueProducts;return (<main key={featuredOnly?"shop":"catalog"} data-studio-section="shop" data-flow-box="shop.section" id="shop-section" data-catalog-page={!featuredOnly&&!androidApp ? "all-products" : undefined} className={`jb-shop-section customer-catalog relative isolate ${androidApp?"py-4 px-3 space-y-4":"py-16 px-4 sm:px-6 lg:px-8 space-y-10"}`}>
             
             {/* Catalog Section Header */}
             <div className="catalog-heading flex flex-col gap-4">
@@ -873,9 +873,10 @@ export default function App() {
                 </p>
               </div>}
 
+                {!featuredOnly&&!androidApp&&<input type="search" aria-label="Search the catalogue" placeholder="Search products…" value={searchQuery} onChange={e=>setSearchQuery(e.target.value)} className="catalog-search"/>}
               {/* Product category filters */}
               {!featuredOnly&&<div className="catalog-controls flex flex-wrap items-center gap-2">
-                {!androidApp&&<input type="search" aria-label="Search the catalogue" placeholder="Search products…" value={searchQuery} onChange={e=>setSearchQuery(e.target.value)} className="catalog-search"/>}
+
                 {!androidApp&&<div className="jb-shop-filter-strip flex flex-wrap items-center gap-1.5 bg-stone-100/80 p-1.5 rounded-2xl border border-stone-200">
                   {['ALL', ...productCategories].map((cat) => (
                     <button
