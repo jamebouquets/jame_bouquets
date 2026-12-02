@@ -892,7 +892,12 @@ export default function App() {
                     </button>
                   ))}
                 </div>}
-                <label className="text-xs font-medium"><CustomerCopy id="catalog.sort" fallback="Sort by"/> <select aria-label="Sort by" value={sortBy} onChange={e=>setSortBy(e.target.value)} className="ml-1 rounded border bg-white px-2 py-2"><option value="featured">Featured first</option><option value="newest">Newest</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="name">Name: A–Z</option></select></label><label className="text-xs font-medium">Availability <select aria-label="Availability filter" value={availability} onChange={e=>setAvailability(e.target.value)} className="ml-1 rounded border bg-white px-2 py-2"><option value="all">All</option><option value="in">In stock</option><option value="out">Out of stock</option></select></label>
+                <div className={androidApp ? 'flex flex-wrap gap-2' : 'catalog-filter-wrap'}>
+                  {!androidApp && <button type="button" popoverTarget="catalog-filter-options" aria-label="Filter products" title="Filter products" className="catalog-filter-trigger"><Filter size={18} aria-hidden="true"/></button>}
+                  <div id="catalog-filter-options" popover={androidApp ? undefined : 'auto'} className={androidApp ? 'flex flex-wrap gap-2' : 'catalog-filter-menu'}>
+                    <label className="text-xs font-medium"><CustomerCopy id="catalog.sort" fallback="Sort by"/> <select aria-label="Sort by" value={sortBy} onChange={e=>setSortBy(e.target.value)} className="ml-1 rounded border bg-white px-2 py-2"><option value="featured">Featured first</option><option value="newest">Newest</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="name">Name: A–Z</option></select></label><label className="text-xs font-medium">Availability <select aria-label="Availability filter" value={availability} onChange={e=>setAvailability(e.target.value)} className="ml-1 rounded border bg-white px-2 py-2"><option value="all">All</option><option value="in">In stock</option><option value="out">Out of stock</option></select></label>
+                  </div>
+                </div>
               </div>}
             </div>
 
