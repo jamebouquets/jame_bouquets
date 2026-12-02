@@ -55,20 +55,12 @@ export default function BouquetCard({
   }, [bouquet.id, bouquet.parcelWeightGrams,bouquet.parcelLengthCm,bouquet.parcelWidthCm,bouquet.parcelHeightCm]);
   return (
     <div data-flow-box="product.card" data-preview-product={bouquet.id} onClick={event => { if ((event.target as HTMLElement).closest("button, a")) return; onSelect(bouquet); }} className="jb-product-card jb-motion-card group bg-white border border-stone-200/60 hover:border-stone-300 transition-all duration-300 flex flex-col overflow-hidden relative cursor-pointer no-underline">
-      {/* Labels sit above the image, never over the product photo. */}
-      <div className="relative flex min-h-9 items-center justify-between gap-1 border-b border-stone-100 bg-white px-2 py-1 sm:px-3">
-        {bouquet.featured && (
-          <span className="jb-featured-badge rounded-full bg-rose-600 px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-white sm:text-[10px]">Featured</span>
-        )}
-        {onToggleWishlist&&<WishlistButton compact saved={saved} disabled={wishlistBusy} label={bouquet.title} onToggle={onToggleWishlist}/>}
-        {discount > 0 && (
-          <span className="ml-auto flex h-8 w-8 shrink-0 flex-col items-center justify-center rounded-full bg-red-700 text-center text-[9px] font-extrabold leading-[1.05] text-white sm:h-9 sm:w-9 sm:text-[10px]">{discount}%<span className="text-[7px] uppercase sm:text-[8px]">off</span></span>
-        )}
-      </div>
       {/* Image container */}
       <div
         data-flow-box="product.card.image" className="jb-card-image relative aspect-square sm:aspect-[4/5] overflow-hidden bg-stone-100 cursor-pointer"
       >
+        {onToggleWishlist&&<div className="catalog-heart"><WishlistButton compact saved={saved} disabled={wishlistBusy} label={bouquet.title} onToggle={onToggleWishlist}/></div>}
+        {discount > 0 && <span className="catalog-discount">{discount}% off</span>}
         <OptimizedProductImage
           src={bouquet.imageUrl} widthHint={640} widths={[320,480,640,960]} sizes="(max-width: 639px) 48vw, (max-width: 1023px) 45vw, 25vw" decoding="async"
           alt={productImageAlt(bouquet, size ? startingOption?.name : undefined)}
@@ -93,11 +85,6 @@ export default function BouquetCard({
 
       </div>
 
-      {typeof bouquet.stockLeft === 'number' && (
-        <div role="status" className={`border-b px-2 py-1 text-[10px] font-bold sm:px-3 sm:text-xs ${bouquet.stockLeft < 3 ? 'border-red-700 bg-red-700 text-white' : 'border-stone-100 bg-stone-50 text-stone-700'}`}>
-          {bouquet.stockLeft < 3 ? 'Limited stock · ' : 'Stock left: '}{bouquet.stockLeft}{bouquet.stockLeft < 3 ? ' left' : ''}
-        </div>
-      )}
       {/* Details container */}
       <div data-flow-box="product.card.body" className="p-2 sm:p-3 flex-1 flex flex-col justify-between gap-2">
         <div>
@@ -150,6 +137,7 @@ export default function BouquetCard({
               <p className="mt-0.5 text-[10px] text-stone-600">Delivery Charge: <span className="line-through text-stone-400">₹{shipping.shippingCharge + 15}</span> <span className="font-semibold text-stone-900">₹{shipping.shippingCharge}</span></p>
             </div>}
           </div>
+          <p className="catalog-stock">{bouquet.inStock === false || bouquet.stockLeft === 0 ? 'Out of stock' : typeof bouquet.stockLeft === 'number' && bouquet.stockLeft < 3 ? 'Limited stock' : 'In stock'}</p>
           <div className="flex w-full gap-1.5">
             <button type="button" disabled={bouquet.inStock === false || bouquet.stockLeft === 0}
               onClick={event => { event.preventDefault(); event.stopPropagation(); onQuickBuy(bouquet); }}

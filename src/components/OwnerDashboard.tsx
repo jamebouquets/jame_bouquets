@@ -96,6 +96,7 @@ export default function OwnerDashboard({
   const [mobileNavOpen,setMobileNavOpen]=useState(false);
   const [activeTab, setActiveTab] = useState<'orders' | 'catalog' | 'stock' | 'customers' | 'coupons' | 'rewards' | 'rewardCustomers' | 'accountDeletion' | 'reviews' | 'blog' | 'about' | 'seoCollections' | 'customPricing' | 'settings'>('orders');
   const [statusFilter, setStatusFilter] = useState<'ALL' | OrderStatus>('ALL');
+  const [catalogSearch,setCatalogSearch]=useState('');
   const [orderSearch, setOrderSearch] = useState('');
   const [orderFrom, setOrderFrom] = useState('');
   const [orderTo, setOrderTo] = useState('');
@@ -365,7 +366,14 @@ export default function OwnerDashboard({
         <div key={activeTab} className="jb-admin-tab-motion">
         {activeTab === 'stock' && (
           <section className="space-y-4">
-            <h3 className="font-serif text-2xl">Stock Manager</h3>
+            <div className="flex items-center justify-between"><h3 className="font-serif text-2xl">Stock Manager</h3>              <button
+                id="post-new-bouquet-btn"
+                onClick={() => onOpenBouquetEditor()}
+                className="px-5 py-2.5 rounded-xl bg-stone-900 hover:bg-rose-700 text-white font-bold text-xs uppercase tracking-wider transition-colors shadow-md flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Add Product</span>
+              </button></div>
             <div className="overflow-x-auto rounded-xl border border-stone-200 bg-white">
               <table className="w-full min-w-[520px] text-left text-sm">
                 <thead className="bg-stone-100 text-xs uppercase"><tr><th className="p-3">Product name</th><th className="p-3">Category</th><th className="p-3">Stock</th><th className="p-3">Actions</th></tr></thead>
@@ -584,33 +592,26 @@ export default function OwnerDashboard({
                   Product Catalogue
                 </h3>
                 <p className="text-xs text-stone-500">
-                  Add products, select collections, set packaging contents and pricing.
+                  Browse products, check stock and edit product details.
                 </p>
               </div>
 
-              <button
-                id="post-new-bouquet-btn"
-                onClick={() => onOpenBouquetEditor()}
-                className="px-5 py-2.5 rounded-xl bg-stone-900 hover:bg-rose-700 text-white font-bold text-xs uppercase tracking-wider transition-colors shadow-md flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Add Product</span>
-              </button>
+              <input type="search" placeholder="Search products…" aria-label="Search admin products" className="rounded-full border px-4 py-2 text-sm" value={catalogSearch} onChange={e=>setCatalogSearch(e.target.value)}/>
             </div>
 
             {/* Catalog Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-              {bouquets.map((b) => (
+            <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
+              {bouquets.filter(b=>(b.title+' '+b.category).toLowerCase().includes(catalogSearch.trim().toLowerCase())).map((b) => (
                 <div
                   key={b.id}
                   className="bg-white rounded-2xl border border-stone-200 overflow-hidden shadow-xs flex flex-col justify-between"
                 >
-                  <div className="relative aspect-4/3 bg-stone-100">
+                  <div className="relative aspect-square m-2 mb-0 overflow-hidden rounded-xl bg-stone-50">
                     <img
                       src={b.imageUrl}
                       alt={b.title}
                       referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
+                      className="w-full h-full object-contain"
                     />
                     <div className="absolute top-2.5 right-2.5 flex items-center gap-1">
                       {isCloudinaryUrl(b.imageUrl) && (

@@ -859,10 +859,10 @@ export default function App() {
     color: siteContent.appearance.text,
   } as CSSProperties;
 
-  const renderCatalogue=(featuredOnly:boolean)=>{const shown=featuredOnly?featuredProducts:catalogueProducts;return (<main key={featuredOnly?"shop":"catalog"} data-studio-section="shop" data-flow-box="shop.section" id="shop-section" className={`jb-shop-section relative isolate max-w-7xl mx-auto ${androidApp?"py-4 px-3 space-y-4":"py-16 px-4 sm:px-6 lg:px-8 space-y-10"}`}>
+  const renderCatalogue=(featuredOnly:boolean)=>{const shown=featuredOnly?featuredProducts:catalogueProducts;return (<main key={featuredOnly?"shop":"catalog"} data-studio-section="shop" data-flow-box="shop.section" id="shop-section" className={`jb-shop-section customer-catalog relative isolate ${androidApp?"py-4 px-3 space-y-4":"py-16 px-4 sm:px-6 lg:px-8 space-y-10"}`}>
             
             {/* Catalog Section Header */}
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+            <div className="catalog-heading flex flex-col gap-4">
               {androidApp?<h2 className="text-lg font-semibold text-stone-900">{featuredOnly?"Featured products":appCategories.find(c=>c.id===selectedCategory)?.label||"All products"}</h2>:<div>
                 <p className="text-[10px] uppercase tracking-[0.28em] text-stone-500 mb-3"><RichText value={siteContent.shop.eyebrow} presentation={siteContent.textPresentations[siteContent.theme]['shop.eyebrow']} editorSlot="shop.eyebrow"/></p>
                 <h2 className="site-editable-heading font-serif font-normal text-stone-900" style={{ fontSize: `clamp(${2.2 * siteContent.appearance.headingScale}rem, ${4 * siteContent.appearance.headingScale}vw, ${3.2 * siteContent.appearance.headingScale}rem)` }}>
@@ -874,7 +874,8 @@ export default function App() {
               </div>}
 
               {/* Product category filters */}
-              {!featuredOnly&&<div className="flex flex-wrap items-center gap-2">
+              {!featuredOnly&&<div className="catalog-controls flex flex-wrap items-center gap-2">
+                {!androidApp&&<input type="search" aria-label="Search the catalogue" placeholder="Search products…" value={searchQuery} onChange={e=>setSearchQuery(e.target.value)} className="catalog-search"/>}
                 {!androidApp&&<div className="jb-shop-filter-strip flex flex-wrap items-center gap-1.5 bg-stone-100/80 p-1.5 rounded-2xl border border-stone-200">
                   {['ALL', ...productCategories].map((cat) => (
                     <button
