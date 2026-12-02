@@ -8,7 +8,7 @@
 .poster-stage h1{width:100%;color:inherit;line-height:.85;margin:0;font-family:Arial,Helvetica,sans-serif}
 .poster-stage h1 span{display:block;font-size:clamp(1rem,27vw,50rem);font-weight:1000;letter-spacing:-.065em}
 .poster-stage small{display:block;margin:.3em 0 0 .25em;font-family:Georgia,serif;font-size:clamp(22px,3.8vw,80px);font-weight:400;letter-spacing:.08em}
-.poster-flowers{position:absolute;bottom:0;left:61%;transform:translateX(-50%);height:100%;width:48%;object-fit:contain;filter:drop-shadow(14px 16px 12px #0005);pointer-events:none}
+.poster-flowers{position:absolute;bottom:0;left:61%;transform:translateX(-50%);height:100%;width:48%;object-fit:contain;pointer-events:none}
 .poster-links{position:relative;display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:18px}
 .poster-links :is(a,button){display:grid;place-items:center;min-height:44px;padding:9px clamp(14px,2vw,40px);border:1px solid #fff7ef80;border-radius:7px;background:var(--deep);color:var(--ink);font:500 15px/1.2 Arial,sans-serif;text-decoration:none}
 .poster-links a:first-child,.poster-links :is(a,button):hover{background:var(--ink);color:var(--deep)}
@@ -24,8 +24,7 @@
 .bouquet-poster[data-theme=winter] h1{text-align:center;align-self:center}
 .bouquet-poster[data-theme=winter] h1 span{font-size:min(26vw,38vh);letter-spacing:-.055em}
 .bouquet-poster[data-theme=winter] h1 small{position:relative;z-index:2;width:max-content;margin:.2em auto 0;color:#fff7ed;text-shadow:0 2px 9px #08111f;font:500 clamp(24px,4vw,62px)/1.1 Georgia,serif;letter-spacing:.075em}
-.bouquet-poster[data-theme=winter] .poster-flowers{left:62%;height:94%;width:43%;object-position:center bottom;filter:drop-shadow(-1px -2px 1px #e5f4ff66)}
-.bouquet-poster[data-theme=winter] .poster-stage:after{content:"";position:absolute;left:54%;bottom:-.7%;width:39%;height:7%;background:radial-gradient(ellipse at 25% 48%,#061023ee,transparent 50%),radial-gradient(ellipse at center,#152237a8,transparent 70%);transform:rotate(-4deg);transform-origin:left;pointer-events:none;z-index:-1}
+.bouquet-poster[data-theme=winter] .poster-flowers{left:62%;height:94%;width:43%;object-position:center bottom}
 .winter-flurries{pointer-events:none;position:absolute;inset:0;opacity:.6;background-image:radial-gradient(circle at 24% 8%,#fff 0 1px,transparent 2px),radial-gradient(circle at 78% 63%,#d2e4fa99 0 2px,transparent 3px);background-size:201px 173px,357px 311px}
 @media(prefers-reduced-motion:no-preference){.winter-flurries{animation:winter-drift 18s linear infinite}@keyframes winter-drift{to{background-position:201px 173px,0 311px}}}
 .bouquet-poster[data-theme=winter] .poster-links{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(3px,.7vw,12px);margin:0;padding:26px clamp(6px,2vw,32px) 34px;background:linear-gradient(transparent,var(--site-background,#faf8f5))}
@@ -75,3 +74,13 @@
 @media(prefers-reduced-motion:no-preference){
   .product-scroll .poster-stage .poster-flowers{transition:transform 540ms cubic-bezier(.22,.75,.2,1)}
 }
+
+/* Keep the short contact shadow and longer cast shadow attached to each moving product. */
+.poster-flowers img{position:relative;width:100%;height:100%;object-fit:contain;object-position:center bottom}
+.poster-flowers::before,.poster-flowers::after{content:"";position:absolute;pointer-events:none;border-radius:50%}
+.poster-flowers::before{left:46%;bottom:-1%;width:54%;height:6%;transform:rotate(-5deg);transform-origin:left center;background:radial-gradient(ellipse,#0a0b18b8,transparent 73%)}
+.poster-flowers::after{left:50%;bottom:-1%;transform:translateX(-50%);width:27%;height:3%;background:radial-gradient(ellipse,#070811d9,transparent 74%);z-index:-1}
+.poster-flowers[data-product=collection]::after{width:62%}
+.poster-flowers[data-product=sunflower-keychain] img{transform:translateY(-3%)}
+.poster-flowers[data-product=sunflower-keychain]::after{width:35%;height:4%;opacity:.48;filter:blur(2px)}
+.poster-flowers[data-product=sunflower-keychain]::before{opacity:.65;filter:blur(3px)}
