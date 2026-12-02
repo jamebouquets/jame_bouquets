@@ -30,25 +30,65 @@ export default function BouquetPoster({theme, offer}: { theme: ThemeId; offer?: 
     const element = track.current;
     if (!element) return;
     const panel = element.firstElementChild as HTMLElement;
-    let frame = 0;
-    const update = () => {
-      frame = 0;
+    let slide = 0;
+    let wheelLocked = false;
+    let wheelIdle = 0;
+    let touchStart: Touch | undefined;
+    let touchLocked = false;
+    const step = (direction: number) => {
+      const top = element.getBoundingClientRect().top;
       const inset = parseFloat(getComputedStyle(panel).top) || 0;
-      const distance = Math.max(1, element.offsetHeight - panel.offsetHeight);
-      const progress = Math.max(0, Math.min(1, (inset - element.getBoundingClientRect().top) / distance));
-      // Scroll chooses the destination; CSS completes the move even after input stops.
-      const slide = Math.round(progress * additionalProducts.length);
+      if (top > inset + 100 || top < inset - 12) return false;
+      const next = slide + direction;
+      if (next < 0 || next > additionalProducts.length) return false;
+      slide = next;
       element.style.setProperty('--slide', String(slide));
+      return true;
     };
-    const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
-    const observer = new ResizeObserver(schedule);
-    observer.observe(element);
-    window.addEventListener('scroll',schedule,{passive:true});
-    update();
+    const wheel = (event: WheelEvent) => {
+      if (event.ctrlKey || !event.cancelable || !event.deltaY || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+      if (!wheelLocked && !step(Math.sign(event.deltaY))) return;
+      event.preventDefault();
+      wheelLocked = true;
+      window.clearTimeout(wheelIdle);
+      wheelIdle = window.setTimeout(() => { wheelLocked = false; }, 160);
+    };
+    const start = (event: TouchEvent) => {
+      touchStart = event.touches.length === 1 ? event.touches[0] : undefined;
+      touchLocked = false;
+    };
+    const move = (event: TouchEvent) => {
+      if (!touchStart || event.touches.length !== 1 || !event.cancelable) return;
+      if (!touchLocked) {
+        const delta = touchStart.clientY - event.touches[0].clientY;
+        if (Math.abs(delta) < 3 || Math.abs(delta) < Math.abs(touchStart.clientX - event.touches[0].clientX)) return;
+        if (!step(Math.sign(delta))) return;
+        touchLocked = true;
+      }
+      event.preventDefault();
+    };
+    element.addEventListener('wheel', wheel, { passive: false });
+    element.addEventListener('touchstart', start, { passive: true });
+    element.addEventListener('touchmove', move, { passive: false });
+    // Restore the appropriate end of the sequence when returning to the hero.
+    const sync = () => {
+      const inset = parseFloat(getComputedStyle(panel).top) || 0;
+      const top = element.getBoundingClientRect().top;
+      if (top < inset - 12) {
+        slide = additionalProducts.length;
+        element.style.setProperty('--slide', String(slide));
+      } else if (top > inset + 12) {
+        slide = 0;
+        element.style.setProperty('--slide', '0');
+      }
+    };
+    window.addEventListener('scroll',sync,{passive:true});
     return () => {
-      observer.disconnect();
-      cancelAnimationFrame(frame);
-      window.removeEventListener('scroll',schedule);
+      clearTimeout(wheelIdle);
+      element.removeEventListener('wheel',wheel);
+      element.removeEventListener('touchstart',start);
+      element.removeEventListener('touchmove',move);
+      window.removeEventListener('scroll',sync);
     };
   }, []);
   return <div className="product-scroll" data-theme={theme} ref={track}>
