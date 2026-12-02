@@ -30,30 +30,25 @@ export default function BouquetPoster({theme, offer}: { theme: ThemeId; offer?: 
     const element = track.current;
     if (!element) return;
     const panel = element.firstElementChild as HTMLElement;
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
     let frame = 0;
     const update = () => {
       frame = 0;
       const inset = parseFloat(getComputedStyle(panel).top) || 0;
       const distance = Math.max(1, element.offsetHeight - panel.offsetHeight);
       const progress = Math.max(0, Math.min(1, (inset - element.getBoundingClientRect().top) / distance));
-      const phase = progress * additionalProducts.length;
-      // Pause briefly at each product before the next one enters.
-      const fraction = Math.max(0, Math.min(1, (phase % 1 - .18) / .64));
-      const slide = reduced.matches ? Math.round(phase) : Math.floor(phase) + fraction;
+      // Scroll chooses the destination; CSS completes the move even after input stops.
+      const slide = Math.round(progress * additionalProducts.length);
       element.style.setProperty('--slide', String(slide));
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
     const observer = new ResizeObserver(schedule);
     observer.observe(element);
     window.addEventListener('scroll',schedule,{passive:true});
-    reduced.addEventListener('change',schedule);
     update();
     return () => {
       observer.disconnect();
       cancelAnimationFrame(frame);
       window.removeEventListener('scroll',schedule);
-      reduced.removeEventListener('change',schedule);
     };
   }, []);
   return <div className="product-scroll" data-theme={theme} ref={track}>

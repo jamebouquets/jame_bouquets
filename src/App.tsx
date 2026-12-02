@@ -1069,7 +1069,7 @@ export default function App() {
               : <PromotionPopup key="promotion" config={siteContent.promotion} product={Boolean(productId)}/>
           )}
           {/* Header & Navigation */}
-          {!overlayNavigation && storefrontNavigation}
+          {overlayNavigation ? <div className="seasonal-hero-shell seasonal-fixed-nav">{storefrontNavigation}</div> : storefrontNavigation}
           {pro.pages.some(p=>p.enabled&&p.showInNav)&&<nav aria-label="Campaign pages" data-flow-box="navbar.campaigns" className="flex flex-wrap justify-center gap-4 border-b border-current/10 px-3 py-2 text-xs">{pro.pages.filter(p=>p.enabled&&p.showInNav).map(p=><a key={p.id} href={'/pages/'+p.slug} className="hover:underline">{p.title}</a>)}</nav>}
           {customOrdersOpen ? <CustomOrdersPage theme={siteContent.theme} pricing={storeSettings.customPricing} deliveryFee={storeSettings.customPricing?.deliveryFee ?? storeSettings.deliveryFee} user={activeUser} orders={orders} onBack={goHome} onSignIn={()=>setAuthModalOpen(true)} onSubmit={async payload=>{
             if(studioPreview)throw new Error('Preview cannot submit enquiries.');
@@ -1112,7 +1112,6 @@ export default function App() {
               <div key={id} data-studio-section="hero" data-flow-box="hero.section">
                 <div data-studio-section="banner" data-flow-box="banner.wrapper"><ThemeBanner theme={siteContent.theme} config={siteContent.themeBanners[siteContent.theme]} editorPreview={studioPreview}/></div>
                 <div className={overlayNavigation ? "seasonal-hero-shell" : undefined}>
-                {overlayNavigation && storefrontNavigation}
                 {new URLSearchParams(window.location.search).get("hero") === "classic" ? <Hero
                 content={siteContent.theme === 'valentines' ? siteContent.valentines.hero : siteContent.hero} headingScale={siteContent.appearance.headingScale} effects={siteContent.effects} theme={siteContent.theme}
                 photoUrl={siteContent.themeMedia[siteContent.theme]}
