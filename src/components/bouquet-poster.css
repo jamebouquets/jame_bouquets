@@ -38,3 +38,20 @@
 .site-shell[data-site-theme=winter] #jb-search-panel{position:absolute;top:100%;right:3%;z-index:5;width:min(94%,520px)}
 .site-shell[data-site-theme=winter] #jb-search-panel button{color:#18334a!important}
 @media(max-width:640px){.bouquet-poster[data-theme=winter] .poster-stage{height:clamp(320px,54svh,510px)}.bouquet-poster[data-theme=winter] .poster-flowers{width:60%;height:82%;left:62%}.bouquet-poster[data-theme=winter] .poster-links{padding-top:18px}.site-shell[data-site-theme=winter] .jb-nav-inner{flex-wrap:nowrap}.site-shell[data-site-theme=winter] .jb-nav-actions{gap:0}.site-shell[data-site-theme=winter] .jb-nav-brand .font-serif{font-size:1rem}}
+
+.seasonal-hero-shell{position:relative}
+.site-shell[data-site-theme] .seasonal-hero-shell > header.jb-nav-surface[data-nav-theme]{position:absolute;inset:0 0 auto;background:transparent!important;border:0!important;box-shadow:none!important;backdrop-filter:none}
+.seasonal-hero-shell > header > [aria-hidden=true],.seasonal-hero-shell > header > .pointer-events-none{display:none}
+.site-shell[data-site-theme] header[data-nav-theme] .jb-nav-brand .font-serif{font-family:"Helvetica Neue",system-ui,sans-serif;font-weight:300;letter-spacing:.025em}
+.site-shell .seasonal-hero-shell .jb-nav-brand .font-serif,.site-shell .seasonal-hero-shell .jb-nav-actions > button{color:#fff7ef!important}
+.seasonal-hero-shell .jb-nav-actions > button{background:transparent!important}
+.site-shell .seasonal-hero-shell #jb-search-panel{position:absolute;top:100%;right:3%;width:min(94%,520px);z-index:6}
+.seasonal-hero-shell .bouquet-poster[data-theme]{padding-top:76px}
+.seasonal-hero-shell .bouquet-poster .poster-stage{height:clamp(440px,74svh,860px)}
+.bouquet-poster .poster-stage h1{position:relative;z-index:0}
+.bouquet-poster .poster-stage .poster-flowers{z-index:1}
+.bouquet-poster[data-theme] .poster-links{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.bouquet-poster[data-theme] .poster-links :is(a,button){flex:0 0 auto;min-height:40px;padding:6px 14px;background:transparent;color:inherit;border:1px solid currentColor;font-size:13px}
+.bouquet-poster[data-theme] .poster-links :is(a,button):is(:hover,:focus-visible){background:var(--ink);color:var(--deep)}
+.bouquet-poster[data-theme=winter] .poster-links{color:#102234;padding-top:32px;background:linear-gradient(transparent,var(--site-background,#faf8f5) 48%)}
+@media(max-width:640px){.seasonal-hero-shell .bouquet-poster .poster-stage{height:clamp(350px,64svh,650px)}.bouquet-poster[data-theme] .poster-links{gap:4px}.bouquet-poster[data-theme] .poster-links :is(a,button){padding:5px 7px;font-size:12px}}

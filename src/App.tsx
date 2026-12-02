@@ -957,6 +957,50 @@ export default function App() {
   const landing=pro.pages.find(p=>p.slug===landingSlug&&(studioPreview||p.enabled));
   if (!publishedReady && !studioPreview && !editorRoute) return <div className="min-h-screen bg-[#FAF8F5]" role="status" aria-label="Loading Jame Bouquets"/>;
   if(studioPreview&&(!ownerChecked||!isOwner||!previewReady))return <div className="p-8 text-sm">{ownerChecked&&!isOwner?'Owner session required for preview.':'Preparing secure storefront preview…'}</div>;
+  const overlayNavigation = siteContent.theme !== 'default' && !androidApp && !customOrdersOpen && !landingSlug && !profileOpen && !productId && !allProducts && window.location.pathname === '/' && siteContent.sections.visible.hero && siteContent.sections.order.includes('hero');
+  const storefrontNavigation = (<Navbar
+            androidApp={androidApp&&!studioPreview}
+            appShop={allProducts||Boolean(productId)||customOrdersOpen}
+            appTracking={trackingModalOpen}
+            appProfile={profileOpen||authModalOpen}
+            theme={siteContent.theme}
+            themeExtras={siteContent.themeExtras[siteContent.theme]}
+            navigationLabels={siteContent.navigationLabels[siteContent.theme]}
+            cartCount={cart.reduce((sum, it) => sum + it.quantity, 0)}
+            onOpenCart={() => setCartDrawerOpen(true)}
+            wishlistCount={wishlist.ids.length} onOpenWishlist={studioPreview?undefined:()=>setWishlistOpen(true)}
+            onOpenTracking={() => {
+              setPreselectedTrackingId(undefined);
+              setTrackingModalOpen(true);
+            }}
+            onOpenAuth={(mode = 'login') => openAuth(mode)}
+            onOpenOwnerModal={() => {
+              if (isOwner) {
+                setIsOwnerView(true);
+              } else {
+                setOwnerLoginModalOpen(true);
+              }
+            }}
+            onNavigateToBuilder={navigateCustomOrders}
+            onNavigateToShop={()=>navigateCatalogue()}
+            onNavigateHome={goHome}
+            navigationBoxes={siteContent.navigationBoxes}
+            textLinks={siteContent.textLinks}
+            onNavigateToStory={() => scrollToSection('ribbon-story')}
+            activeUser={studioPreview?null:activeUser}
+            onOpenProfile={openProfile}
+            onLogoutUser={logoutProfileCustomer}
+            isOwner={studioPreview?false:isOwner}
+            onOpenOwnerDashboard={() => setIsOwnerView(true)}
+            storeSettings={storeSettings}
+            searchQuery={searchQuery}
+            setSearchQuery={setSearchQuery}
+            products={bouquets}
+            cartIconUrl={siteContent.cartIconUrl}
+            onSelectProduct={p=>{setSearchQuery('');navigateToProduct(p);}}
+            onSearchSubmit={()=>navigateCatalogue('ALL',true)}
+          />);
+
   return (
     <div className={`${editorRoute?'jb-editor-shell':'site-shell'} flex flex-col selection:bg-rose-100 selection:text-rose-900 ${editorRoute ? 'min-h-0' : 'min-h-screen'} ${androidApp&&!isOwnerView?'pb-24':''}`} style={editorRoute?undefined:storefrontStyle} data-studio-preview={studioPreview?'true':undefined} data-store-design={!editorRoute && siteContent.storeDesign.enabled ? "on" : "off"} data-site-theme={siteContent.theme} data-hover-lift={siteContent.effects.hoverLift ? "on" : "off"} data-festive-decor={siteContent.effects.enabled && siteContent.effects.illustrationEnabled ? "on" : "off"} data-illustration-placement={siteContent.effects.illustrationPlacement} data-festive-motion={siteContent.effects.enabled && siteContent.effects.artworkMotion ? "on" : "off"}>
       
@@ -1025,48 +1069,7 @@ export default function App() {
               : <PromotionPopup key="promotion" config={siteContent.promotion} product={Boolean(productId)}/>
           )}
           {/* Header & Navigation */}
-          <Navbar
-            androidApp={androidApp&&!studioPreview}
-            appShop={allProducts||Boolean(productId)||customOrdersOpen}
-            appTracking={trackingModalOpen}
-            appProfile={profileOpen||authModalOpen}
-            theme={siteContent.theme}
-            themeExtras={siteContent.themeExtras[siteContent.theme]}
-            navigationLabels={siteContent.navigationLabels[siteContent.theme]}
-            cartCount={cart.reduce((sum, it) => sum + it.quantity, 0)}
-            onOpenCart={() => setCartDrawerOpen(true)}
-            wishlistCount={wishlist.ids.length} onOpenWishlist={studioPreview?undefined:()=>setWishlistOpen(true)}
-            onOpenTracking={() => {
-              setPreselectedTrackingId(undefined);
-              setTrackingModalOpen(true);
-            }}
-            onOpenAuth={(mode = 'login') => openAuth(mode)}
-            onOpenOwnerModal={() => {
-              if (isOwner) {
-                setIsOwnerView(true);
-              } else {
-                setOwnerLoginModalOpen(true);
-              }
-            }}
-            onNavigateToBuilder={navigateCustomOrders}
-            onNavigateToShop={()=>navigateCatalogue()}
-            onNavigateHome={goHome}
-            navigationBoxes={siteContent.navigationBoxes}
-            textLinks={siteContent.textLinks}
-            onNavigateToStory={() => scrollToSection('ribbon-story')}
-            activeUser={studioPreview?null:activeUser}
-            onOpenProfile={openProfile}
-            onLogoutUser={logoutProfileCustomer}
-            isOwner={studioPreview?false:isOwner}
-            onOpenOwnerDashboard={() => setIsOwnerView(true)}
-            storeSettings={storeSettings}
-            searchQuery={searchQuery}
-            setSearchQuery={setSearchQuery}
-            products={bouquets}
-            cartIconUrl={siteContent.cartIconUrl}
-            onSelectProduct={p=>{setSearchQuery('');navigateToProduct(p);}}
-            onSearchSubmit={()=>navigateCatalogue('ALL',true)}
-          />
+          {!overlayNavigation && storefrontNavigation}
           {pro.pages.some(p=>p.enabled&&p.showInNav)&&<nav aria-label="Campaign pages" data-flow-box="navbar.campaigns" className="flex flex-wrap justify-center gap-4 border-b border-current/10 px-3 py-2 text-xs">{pro.pages.filter(p=>p.enabled&&p.showInNav).map(p=><a key={p.id} href={'/pages/'+p.slug} className="hover:underline">{p.title}</a>)}</nav>}
           {customOrdersOpen ? <CustomOrdersPage theme={siteContent.theme} pricing={storeSettings.customPricing} deliveryFee={storeSettings.customPricing?.deliveryFee ?? storeSettings.deliveryFee} user={activeUser} orders={orders} onBack={goHome} onSignIn={()=>setAuthModalOpen(true)} onSubmit={async payload=>{
             if(studioPreview)throw new Error('Preview cannot submit enquiries.');
@@ -1108,6 +1111,8 @@ export default function App() {
             if (id === 'hero') return (
               <div key={id} data-studio-section="hero" data-flow-box="hero.section">
                 <div data-studio-section="banner" data-flow-box="banner.wrapper"><ThemeBanner theme={siteContent.theme} config={siteContent.themeBanners[siteContent.theme]} editorPreview={studioPreview}/></div>
+                <div className={overlayNavigation ? "seasonal-hero-shell" : undefined}>
+                {overlayNavigation && storefrontNavigation}
                 {new URLSearchParams(window.location.search).get("hero") === "classic" ? <Hero
                 content={siteContent.theme === 'valentines' ? siteContent.valentines.hero : siteContent.hero} headingScale={siteContent.appearance.headingScale} effects={siteContent.effects} theme={siteContent.theme}
                 photoUrl={siteContent.themeMedia[siteContent.theme]}
@@ -1120,6 +1125,7 @@ export default function App() {
                 featuredProduct={bouquets.find(product => product.featured && product.inStock && product.imageUrl) || null}
                 onFeaturedClick={navigateToProduct}
                 /> : <BouquetPoster theme={siteContent.theme} offer={siteContent.theme === "default" ? undefined : siteContent.offers[siteContent.theme]} onTrack={() => {setPreselectedTrackingId(undefined);setTrackingModalOpen(true);}}/>}
+                </div>
               </div>
             );
             if (id === 'collections') return (
