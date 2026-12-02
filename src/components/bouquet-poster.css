@@ -84,3 +84,4 @@
 .poster-flowers[data-product=sunflower-keychain] img{transform:translateY(-3%) scale(.74);transform-origin:center bottom}
 .poster-flowers[data-product=sunflower-keychain]::after{width:26%;height:3%;opacity:.48;filter:blur(2px)}
 .poster-flowers[data-product=sunflower-keychain]::before{width:40%;opacity:.65;filter:blur(3px)}
+.poster-flowers .bouquet-turntable{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:center bottom;opacity:0;pointer-events:none}

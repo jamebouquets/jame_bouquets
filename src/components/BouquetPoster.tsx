@@ -1,3 +1,4 @@
+import BouquetTurntable from './BouquetTurntable';
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { ThemeId, SeasonalOffer } from '../../shared/siteEditor';
 import './bouquet-poster.css';
@@ -97,7 +98,7 @@ export default function BouquetPoster({theme, offer}: { theme: ThemeId; offer?: 
         {theme === 'winter' && <div className="winter-flurries" aria-hidden="true"/>}
         <h1 id="poster-title"><span>JAME</span><small>Bouquets</small></h1>
         {products.map(({image,description}, index) => <div key={image} className="poster-flowers" data-product={image} style={{'--order':index} as CSSProperties}
-          ><img src={'/poster/'+image+'.webp'} alt={description} fetchPriority={index === 0 ? 'high' : 'low'}/></div>)}
+           >{index === 0 ? <BouquetTurntable key={theme} src={'/poster/'+image+'.webp'} alt={description}/> : <img src={'/poster/'+image+'.webp'} alt={description} fetchPriority="low"/>}</div>)}
       </div>
       <nav aria-label="Explore Jame Bouquets" className="product-dock" data-active={highlight !== null}
         style={{'--item':highlight ?? 0} as CSSProperties}
