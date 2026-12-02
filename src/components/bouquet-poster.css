@@ -16,3 +16,25 @@
 @media(max-width:640px){.poster-stage{height:clamp(310px,49svh,480px);min-height:0}.poster-flowers{width:60%;left:61%}.poster-links{display:grid;grid-template-columns:1fr 1fr}.poster-links :is(a,button){padding:10px 6px}}
 .jb-inline-search{width:min(40vw,550px)}
 @media(max-width:760px){.jb-nav-inner:has(.jb-inline-search){flex-wrap:wrap;padding-block:8px}.jb-inline-search{order:3;width:100%}}
+
+/* The floor and bouquet share a baseline so their contact point survives a resize. */
+.bouquet-poster[data-theme=winter]{padding:0;background:#102034 url(/poster/winter-stage.webp) center / 100% 100% no-repeat}
+.bouquet-poster[data-theme=winter]:before{display:none}
+.bouquet-poster[data-theme=winter] .poster-stage{height:clamp(420px,68svh,760px);padding:0 5%;justify-content:center}
+.bouquet-poster[data-theme=winter] h1{text-align:center;align-self:center}
+.bouquet-poster[data-theme=winter] h1 span{font-size:min(26vw,38vh);letter-spacing:-.055em}
+.bouquet-poster[data-theme=winter] h1 small{position:relative;z-index:2;width:max-content;margin:.2em auto 0;color:#fff7ed;text-shadow:0 2px 9px #08111f;font:500 clamp(24px,4vw,62px)/1.1 Georgia,serif;letter-spacing:.075em}
+.bouquet-poster[data-theme=winter] .poster-flowers{left:62%;height:94%;width:43%;object-position:center bottom;filter:drop-shadow(-1px -2px 1px #e5f4ff66)}
+.bouquet-poster[data-theme=winter] .poster-stage:after{content:"";position:absolute;left:54%;bottom:-.7%;width:39%;height:7%;background:radial-gradient(ellipse at 25% 48%,#061023ee,transparent 50%),radial-gradient(ellipse at center,#152237a8,transparent 70%);transform:rotate(-4deg);transform-origin:left;pointer-events:none;z-index:-1}
+.winter-flurries{pointer-events:none;position:absolute;inset:0;opacity:.6;background-image:radial-gradient(circle at 24% 8%,#fff 0 1px,transparent 2px),radial-gradient(circle at 78% 63%,#d2e4fa99 0 2px,transparent 3px);background-size:201px 173px,357px 311px}
+@media(prefers-reduced-motion:no-preference){.winter-flurries{animation:winter-drift 18s linear infinite}@keyframes winter-drift{to{background-position:201px 173px,0 311px}}}
+.bouquet-poster[data-theme=winter] .poster-links{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(3px,.7vw,12px);margin:0;padding:26px clamp(6px,2vw,32px) 34px;background:linear-gradient(transparent,var(--site-background,#faf8f5))}
+.bouquet-poster[data-theme=winter] .poster-links :is(a,button){padding:5px 2px;min-height:44px;font-size:clamp(12px,1vw,15px);background:#142a3de8;color:#fff7ef;border:1px solid #bdcfd055;border-radius:5px}
+.bouquet-poster[data-theme=winter] .poster-links :is(a,button):hover{background:#304e64}
+.bouquet-poster[data-theme=winter] .poster-offer{background:var(--site-background,#faf8f5);color:var(--site-text,#24252a);margin:0;padding-bottom:12px}
+.site-shell[data-site-theme=winter] header.jb-nav-surface[data-nav-theme=winter]{background:linear-gradient(100deg,#36526ba8,#0c1c2cd9 65%),url(/poster/winter-stage.webp) center top/100% auto !important;border:0!important;box-shadow:none;backdrop-filter:blur(16px)}
+.site-shell[data-site-theme=winter] .jb-nav-surface :is(picture,.jb-nav-photo-scrim,.jb-navbar-festive-details){display:none}
+.site-shell[data-site-theme=winter] .jb-nav-brand .font-serif{font-family:Arial,Helvetica,sans-serif;font-weight:650;letter-spacing:-.045em}
+.site-shell[data-site-theme=winter] #jb-search-panel{position:absolute;top:100%;right:3%;z-index:5;width:min(94%,520px)}
+.site-shell[data-site-theme=winter] #jb-search-panel button{color:#18334a!important}
+@media(max-width:640px){.bouquet-poster[data-theme=winter] .poster-stage{height:clamp(320px,54svh,510px)}.bouquet-poster[data-theme=winter] .poster-flowers{width:60%;height:82%;left:62%}.bouquet-poster[data-theme=winter] .poster-links{padding-top:18px}.site-shell[data-site-theme=winter] .jb-nav-inner{flex-wrap:nowrap}.site-shell[data-site-theme=winter] .jb-nav-actions{gap:0}.site-shell[data-site-theme=winter] .jb-nav-brand .font-serif{font-size:1rem}}

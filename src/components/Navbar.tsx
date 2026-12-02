@@ -187,7 +187,7 @@ export default function Navbar({
             <Logo editableBrand size="md" logoUrl={storeSettings.logoUrl} fallbackLogoUrl="/favicon.png" brandName={storeSettings.storeName || "Jame Bouquets"} />
           </div>
 
-      <div id="jb-search-panel" ref={searchRef} className="jb-inline-search relative min-w-0 text-stone-900">
+      {(theme !== "winter" || showSearchBar) && <div id="jb-search-panel" ref={searchRef} className="jb-inline-search relative min-w-0 text-stone-900">
         <div className="flex items-center gap-2 rounded-lg border border-stone-300 bg-stone-50 px-3 py-2">
           <Search className="w-4 h-4 shrink-0 text-stone-500"/>
           <input ref={searchInput} type="search" role="combobox" aria-label="Search products" aria-autocomplete="list" aria-expanded={!!searchQuery.trim()} aria-controls="jb-search-results" aria-activedescendant={activeSuggestion>=0&&suggestions[activeSuggestion]?'jb-search-option-'+activeSuggestion:undefined} placeholder="Search products..." value={searchQuery} onFocus={()=>setShowSearchBar(true)} onChange={e=>{setSearchQuery(e.target.value);setShowSearchBar(true);}} className="min-w-0 flex-1 bg-transparent text-sm outline-none" onKeyDown={e=>{
@@ -205,10 +205,11 @@ export default function Navbar({
           </button>)}
           {!suggestions.length&&<p role="status" className="px-2 py-3 text-sm text-stone-500">No matching products.</p>}
         </div><button type="button" onClick={()=>{closeSearch();onSearchSubmit?.();}} className="mt-2 w-full border-t border-stone-100 pt-3 text-left text-sm font-medium text-rose-700">See all results for “{searchQuery.trim()}”</button></div>}
-      </div>
+      </div>}
           {/* Right Action Icons */}
           <div className="jb-nav-actions flex shrink-0 items-center gap-1 sm:gap-4">
 
+            {theme === "winter" && <button type="button" ref={searchToggle} aria-label="Search products" aria-controls="jb-search-panel" aria-expanded={showSearchBar} onClick={()=>showSearchBar ? closeSearch(true) : setShowSearchBar(true)} className="grid h-10 w-10 place-items-center"><Search size={20}/></button>}
             {onOpenWishlist&&<button type="button" aria-label={'Open wishlist, '+wishlistCount+' saved items'} onClick={onOpenWishlist} className="relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-rose-700"><Heart size={20}/>{wishlistCount>0&&<span className="absolute right-0 top-0 rounded-full bg-rose-700 px-1 text-[10px] text-white">{wishlistCount}</span>}</button>}
             {/* Cart Button with Count Badge */}
             <button

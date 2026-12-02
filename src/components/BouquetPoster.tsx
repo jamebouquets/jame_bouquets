@@ -16,6 +16,7 @@ export default function BouquetPoster({theme, onTrack, offer}: {
 }) {
   return <section className="bouquet-poster" data-theme={theme} aria-labelledby="poster-title">
     <div className="poster-stage">
+      {theme === 'winter' && <div className="winter-flurries" aria-hidden="true"/>}
       <h1 id="poster-title"><span>JAME</span><small>Bouquets</small></h1>
       <img className="poster-flowers" src={'/poster/'+theme+'.webp'} alt={descriptions[theme]} fetchPriority="high"/>
     </div>
