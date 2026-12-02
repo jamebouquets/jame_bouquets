@@ -1,3 +1,4 @@
+import {OAuth2Client} from 'google-auth-library';
 import {validSignupConsent,recordSignupConsent} from './shared/signupConsent';
 import {setAccountDeletion,processDueAccountDeletions,finalizeAccountDeletion,accountOrderFilter} from './server/mongodb';
 import {VIP_RANKS,DEFAULT_VIP_BADGES,resolveVipBadge,type VipBadgeVersion,type VipBadgeRule} from './shared/vipBadges';
@@ -41,6 +42,7 @@ import {
   getActiveMongoConfig,
   mongoGetCustomers,
   mongoSaveCustomer,
+  mongoCompleteBasicDetails,
   mongoUpdateCustomerProfile,
   mongoVerifyCustomerLogin,
   mongoResetCustomerPassword,
@@ -120,9 +122,9 @@ function parseCookies(req: express.Request) {
   }));
 }
 
-function setAuthCookie(res: express.Response, name: string, token: string, maxAgeSeconds: number) {
+function setAuthCookie(res: express.Response, name: string, token: string, maxAgeSeconds?: number) {
   const sameSite = isProduction ? 'SameSite=None; Secure' : 'SameSite=Lax';
-  res.setHeader('Set-Cookie', `${name}=${encodeURIComponent(token)}; Path=/; HttpOnly; Max-Age=${maxAgeSeconds}; ${sameSite}`);
+  res.setHeader('Set-Cookie', `${name}=${encodeURIComponent(token)}; Path=/; HttpOnly; ${maxAgeSeconds ? 'Max-Age='+maxAgeSeconds+'; ' : ''}${sameSite}`);
 }
 
 function clearAuthCookie(res: express.Response, name: string) {
@@ -859,19 +861,52 @@ async function startServer() {
     if(action==='ban'&&!permanent&&(!Number.isInteger(days)||days<1||days>3650))return res.status(400).json({success:false,error:'Choose 1–3650 days or permanent.'});
     try{const result=await mongoManageCustomer(req.params.id,action,action==='ban'?(permanent?'permanent':new Date(Date.now()+days*86400000).toISOString()):null,ADMIN_EMAIL);if(result===null)return res.sendStatus(503);if(!result)return res.status(404).json({success:false,error:'Customer not found.'});return res.json({success:true,user:action==='delete'?null:result});}catch{return res.status(500).json({success:false,error:'Account update failed.'});}
   });
+  const googleAudience=process.env.GOOGLE_CLIENT_ID?.trim();
+  const googleVerifier=new OAuth2Client();
+  app.get('/api/customers/google-config',(_req,res)=>res.json({clientId:googleAudience||''}));
+  app.post('/api/customers/google',requireClientHeader,async(req,res)=>{
+    if(!googleAudience)return res.status(503).json({error:'Google sign-in is awaiting setup.'});
+    if(!allowLoginAttempt(String(req.ip||'unknown'),10))return res.status(429).json({error:'Please try again later.'});
+    try {
+      const ticket=await googleVerifier.verifyIdToken({idToken:String(req.body?.credential||''),audience:googleAudience});
+      const identity=ticket.getPayload();
+      const email=identity?.email?.trim().toLowerCase();
+      if(!identity?.email_verified||!email||(!email.endsWith('@gmail.com')&&!identity.hd)||email===ADMIN_EMAIL)return res.status(403).json({error:'Use email verification for this account.'});
+      const user=await mongoFindCustomerByEmail(email);
+      if(!user)return res.json({success:true,email,verificationToken:signToken({role:'otp',email,verified:true},900)});
+      if(!user.isVerified||accountBanned(user.bannedUntil))return res.status(403).json({error:'Unable to sign in.'});
+      const ttl=req.body.rememberMe===true?2592000:86400;
+      setAuthCookie(res,CUSTOMER_COOKIE,signToken({role:'customer',email,sessionVersion:user.sessionVersion||''},ttl),req.body.rememberMe===true?ttl:undefined);
+      return res.json({success:true,user});
+    } catch {return res.status(401).json({error:'Google sign-in could not be verified.'});}
+  });
+  app.post('/api/customers/basic-details',requireClientHeader,async(req,res)=>{
+    const auth=await getCustomerAuth(req);
+    if(auth?.role!=='customer'||!auth.email)return res.sendStatus(401);
+    const {name,phone}=req.body||{};
+    const consent=recordSignupConsent(req.body?.consent);
+    if(!consent||typeof name!=='string'||name.trim().length<2||name.length>120||/[<>\x00-\x1f]/.test(name)||typeof phone!=='string'||!/^\+?[0-9]{10,15}$/.test(phone.trim()))return res.status(400).json({error:'Enter your full name, a valid phone number and confirm consent.'});
+    try {
+      const user=await mongoCompleteBasicDetails(auth.email,name.trim(),phone.trim(),consent);
+      if(!user)return res.status(409).json({error:'Your profile could not be completed. Sign in and try again.'});
+      return res.json({success:true,user});
+    }catch{return res.status(503).json({error:'Could not save details. Please retry.'});}
+  });
   app.post('/api/customers/register', requireClientHeader, async (req, res) => {
     try {
-      const { name, email, phone, address, password, verificationToken } = req.body || {};
+      const staged=req.body?.staged===true;
+      const { email, address, password, verificationToken } = req.body || {};
+      const name=staged?'Customer':req.body?.name, phone=staged?'':req.body?.phone;
       const signupConsent=recordSignupConsent(req.body?.consent);
       if(!signupConsent)return res.status(400).json({success:false,error:'Confirm that you are 18 or older and accept the current terms and privacy notice before registering.'});
-      if (!name || !email || !phone || !password || typeof verificationToken !== 'string') return res.status(400).json({ success: false, error: 'Name, email, phone, password and email verification are required.' });
+      if (!name || !email || (!staged && !phone) || !password || typeof verificationToken !== 'string') return res.status(400).json({ success: false, error: 'Name, email, phone, password and email verification are required.' });
       const otpAuth = verifyToken(verificationToken);
       const normalizedEmail = String(email).trim().toLowerCase();
       if (!otpAuth || otpAuth.role !== 'otp' || !otpAuth.verified || otpAuth.email !== normalizedEmail) return res.status(401).json({ success: false, error: 'Email verification is required before creating the account.' });
-      if (typeof name !== 'string' || name.trim().length < 2 || name.length > 120 || /[<>\x00-\x1f]/.test(name) || typeof email !== 'string' || email.length > 254 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(normalizedEmail) || typeof phone !== 'string' || !/^\+?[0-9]{10,15}$/.test(phone.trim()) || (address != null && (typeof address !== 'string' || address.length > 500 || /[<>\x00-\x1f]/.test(address))) || typeof password !== 'string' || password.length > 128) return res.status(400).json({ success: false, error: 'Invalid registration details.' });
+      if (typeof name !== 'string' || name.trim().length < 2 || name.length > 120 || /[<>\x00-\x1f]/.test(name) || typeof email !== 'string' || email.length > 254 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(normalizedEmail) || typeof phone !== 'string' || (!staged && !/^\+?[0-9]{10,15}$/.test(phone.trim())) || (address != null && (typeof address !== 'string' || address.length > 500 || /[<>\x00-\x1f]/.test(address))) || typeof password !== 'string' || password.length > 128) return res.status(400).json({ success: false, error: 'Invalid registration details.' });
       if (await mongoFindCustomerByEmail(normalizedEmail)) return res.status(409).json({ success: false, error: 'Unable to register. Please sign in or contact support.' });
-      if (String(password).length < 6) return res.status(400).json({ success: false, error: 'Password must be at least 6 characters.' });
-      const saved = await mongoSaveCustomer({ name: String(name).trim(), email: normalizedEmail, phone: String(phone).trim(), address: String(address || '').trim(), password, isVerified: true, signupConsent });
+      if (password.length < 8 || !/[a-z]/i.test(password) || !/[0-9]/.test(password) || !/[^a-z0-9\s]/i.test(password)) return res.status(400).json({ success: false, error: 'Use at least 8 characters with a letter, number and symbol.' });
+      const saved = await mongoSaveCustomer({ name: String(name).trim(), email: normalizedEmail, phone: String(phone).trim(), address: String(address || '').trim(), password, isVerified: true, signupConsent, needsBasicDetails:staged });
       if (!saved) return res.status(503).json({ success: false, connected: false, error: 'Database is unavailable. Please try again.' });
       const token = signToken({ role: 'customer', email: normalizedEmail,sessionVersion:saved.sessionVersion||'' }, 60 * 60 * 24 * 30);
       setAuthCookie(res, CUSTOMER_COOKIE, token, 60 * 60 * 24 * 30);
@@ -898,8 +933,10 @@ async function startServer() {
       const verification = await mongoVerifyCustomerLogin(email, password);
       if (verification === null) return res.status(503).json({ success: false, connected: false, error: 'Database is unavailable. Please try again.' });
       if (!verification.success) return res.status(401).json({ success: false, connected: true, error: 'Invalid email or password.' });
-      const token = signToken({ role: 'customer', email,sessionVersion:verification.user?.sessionVersion||'' }, 60 * 60 * 24 * 30);
-      setAuthCookie(res, CUSTOMER_COOKIE, token, 60 * 60 * 24 * 30);
+      const remember=req.body?.rememberMe!==false;
+      const ttl=remember?2592000:86400;
+      const token=signToken({role:'customer',email,sessionVersion:verification.user?.sessionVersion||''},ttl);
+      setAuthCookie(res,CUSTOMER_COOKIE,token,remember?ttl:undefined);
       return res.json({ success: true, connected: true, user: verification.user });
     } catch (err: any) { return res.status(500).json({ success: false, error: 'Request failed. Please try again.' }); }
   });

@@ -1,5 +1,7 @@
 {
   "rewrites": [
+    {"source":"/login","destination":"/app-shell.html"},
+    {"source":"/signup","destination":"/app-shell.html"},
     {
       "source": "/app",
       "destination": "/download-app.html"

@@ -513,6 +513,7 @@ export async function mongoFindCustomerByEmail(email: string) {
 }
 
 export async function mongoSaveCustomer(customerData: {
+  needsBasicDetails?:boolean;
   signupConsent?: import('../shared/signupConsent').SignupConsent;
   id?: string;
   name: string;
@@ -544,6 +545,7 @@ export async function mongoSaveCustomer(customerData: {
     phone: customerData.phone || '', address: customerData.address || '',
     passwordHash: passwordHash || '', sessionVersion:crypto.randomUUID(), isVerified: customerData.isVerified ?? true,
     createdAt: now, updatedAt: now,
+    ...(customerData.needsBasicDetails?{needsBasicDetails:true}:{}),
     ...(customerData.signupConsent?{signupConsent:customerData.signupConsent}:{}),
   };
   if(!client)throw Error('Database unavailable');
@@ -555,6 +557,25 @@ export async function mongoSaveCustomer(customerData: {
     await database.collection('Customerinfo').insertOne({...newCustomer},{session});
   }));
   return sanitizeCustomer(newCustomer);
+}
+
+export async function mongoCompleteBasicDetails(email:string,name:string,phone:string,consent:import('../shared/signupConsent').SignupConsent){
+  const database=await getMongoDb();
+  if(!database||!client)return null;
+  let result=null;
+  await client.withSession(session=>session.withTransaction(async()=>{
+    const filter={email,needsBasicDetails:true};
+    const current=await database.collection('customers').findOne({email},{session});
+    if(!current)return;
+    if(!current.needsBasicDetails){if(current.phone===phone&&current.name===name)result=sanitizeCustomer(current);return;}
+    const hashes=identityHashes({...current,email,phone});
+    const restricted=await database.collection('deleted_reward_identities').findOne({active:true,phoneHash:hashes.phoneHash},{session});
+    const patch={name,phone,signupConsent:consent,needsBasicDetails:false,updatedAt:new Date().toISOString(),...(restricted&&!current.rewardRestriction?{rewardRestriction:{reason:'identity_review_required'}}:{})};
+    const updated=await database.collection('customers').findOneAndUpdate(filter,{$set:patch},{session,returnDocument:'after'});
+    await database.collection('Customerinfo').updateOne(filter,{$set:patch},{session});
+    result=sanitizeCustomer(updated);
+  }));
+  return result;
 }
 
 export async function mongoResetCustomerPassword(email:string,password:string,expectedId:string){

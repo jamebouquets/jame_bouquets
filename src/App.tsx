@@ -237,8 +237,8 @@ export default function App() {
   const [preferredDeliveryMode,setPreferredDeliveryMode]=useState<DeliveryMode>('standard');
   const [preselectedTrackingId, setPreselectedTrackingId] = useState<string | undefined>(()=>{const value=new URLSearchParams(window.location.search).get('track');return value&&/^[A-Za-z0-9#_-]{1,120}$/.test(value)?value:undefined;});
   const [trackingModalOpen, setTrackingModalOpen] = useState(Boolean(preselectedTrackingId)&&!studioPreview&&!editorRoute);
-  const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [authInitialMode, setAuthInitialMode] = useState<'login' | 'register'>('login');
+  const [authModalOpen, setAuthModalOpen] = useState(() => ["/login","/signup"].includes(location.pathname));
+  const [authInitialMode, setAuthInitialMode] = useState<'login' | 'register'>(location.pathname==='/signup'?'register':'login');
   const [ownerLoginModalOpen, setOwnerLoginModalOpen] = useState(false);
   const signupPromptStartedAt = useRef(Date.now());
   const signupPromptDisplayed = useRef(false);
@@ -278,7 +278,7 @@ export default function App() {
   const [readyShipIntent,setReadyShipIntent]=useState(false);
   const [bouquetEditorOpen, setBouquetEditorOpen] = useState(false);
   const [bouquetToEdit, setBouquetToEdit] = useState<RibbonBouquet | null>(null);
-  const [policyOpen, setPolicyOpen] = useState<PolicyType | null>(null);
+  const [policyOpen, setPolicyOpen] = useState<PolicyType | null>(()=>{const p=new URLSearchParams(location.search).get("policy");return p==="terms"||p==="privacy"?p:null;});
 
   // Toast feedback
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -1255,7 +1255,7 @@ renderCatalogue(true)
           onOpenPolicy={setPolicyOpen}
           isOpen={authModalOpen}
           initialMode={authInitialMode}
-          onClose={() => { setAuthModalOpen(false); setAuthInitialMode('login'); }}
+          onClose={() => { setAuthModalOpen(false); setAuthInitialMode('login'); if(['/login','/signup'].includes(location.pathname))history.replaceState(null,'','/'); }}
           onAdminLoginSuccess={handleOwnerLoginSuccess}
           onLoginSuccess={async (u) => {
             setUser(u);
@@ -1266,7 +1266,7 @@ renderCatalogue(true)
           onRegisterSuccess={() => {
             signupPromptDisplayed.current = true;
             try { localStorage.setItem('jb-signup-prompt-shown-v1', '1'); } catch {}
-            showToast(`Account verified! You can now log in with your password.`);
+
           }}
         />
       )}
