@@ -29,8 +29,7 @@ export default function CollectionShowcase({ content, products, onCategoryClick,
         <div data-flow-box="collections.grid" className="category-grid">
           {cards.map((card) => {
             const count = products.filter(product => product.category === card.categoryKey).length;
-            const catalogueImage = products.find(product => product.category === card.categoryKey && product.imageUrl)?.imageUrl;
-            const imageUrl = card.imageUrl || catalogueImage || '';
+            const imageUrl = card.imageUrl;
             return (
               <button key={card.categoryKey} type="button" data-flow-box="collections.card" data-studio-action="catalog" data-editor-category={editorPreview ? card.categoryKey : undefined} onClick={() => onCategoryClick(card.categoryKey)}
                 className="category-tile" aria-label={`View ${card.title} collection`}>
@@ -38,7 +37,7 @@ export default function CollectionShowcase({ content, products, onCategoryClick,
                   <strong>{card.title}</strong>
                   <span>{card.countMode === 'custom' ? card.countLabel : `${count} ${count === 1 ? 'piece' : 'pieces'}`}</span>
                 </span>
-                {imageUrl && <OptimizedProductImage src={imageUrl} widthHint={640} widths={[320,480,640]} sizes="(max-width: 640px) 45vw, 27vw"
+                {imageUrl && <OptimizedProductImage src={imageUrl} widthHint={640} widths={[320,480,640]} sizes="(max-width: 640px) 45vw, 45vw"
                   alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" className="category-art" style={{objectPosition:card.imagePosition}}/>}
                 <ArrowUpRight className="category-open" aria-hidden="true"/>
               </button>
