@@ -88,7 +88,7 @@ export default function AuthModal({isOpen,initialMode='login',onClose,onLoginSuc
   const buttons={login:'Sign in',register:'Create account',otp:'Verify code',password:'Set password',details:'Submit',recover:''};
   return <dialog ref={dialog} className="ag-dialog" aria-label="Jame Bouquets account" onCancel={e=>{e.preventDefault();if(!busy)onClose();}}>
     <main className="ag-scene"><div className="ag-brand">Jame Bouquets</div><button className="ag-close" aria-label="Close" disabled={busy} onClick={onClose}><X size={20}/></button>
-    <section className="ag-art" aria-hidden="true"><img src="/poster/auth-roses.webp" alt=""/></section>
+    <section className="ag-art" aria-hidden="true"><div className="ag-flower"/></section>
     <section className="ag-panel" data-flow-box="auth.panel">{step==='recover'?<PasswordRecovery initialEmail={email} onBack={()=>change('login')} onDone={address=>{change('login');setEmail(address);setNotice('Password updated. Sign in to continue.');}}/>:<>
     <h1>{headings[step]}</h1>{notice&&<p role="status">{notice}</p>}
     <form onSubmit={submit}><fieldset disabled={busy}>
