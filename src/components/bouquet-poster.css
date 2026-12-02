@@ -84,3 +84,54 @@
 .poster-flowers[data-product=sunflower-keychain] img{transform:translateY(-3%) scale(.74);transform-origin:center bottom}
 .poster-flowers[data-product=sunflower-keychain]::after{width:26%;height:3%;opacity:.48;filter:blur(2px)}
 .poster-flowers[data-product=sunflower-keychain]::before{width:40%;opacity:.65;filter:blur(3px)}
+
+/* Portrait storefront: give the masthead and the product their own rows. */
+@media (max-width:640px) and (orientation:portrait) {
+  .product-scroll>.bouquet-poster[data-theme] {
+    padding-inline:0;
+    padding-bottom:max(12px,env(safe-area-inset-bottom));
+  }
+  .seasonal-hero-shell .product-scroll>.bouquet-poster[data-theme] {
+    padding-top:calc(68px + clamp(14px,3svh,28px));
+  }
+  .product-scroll .bouquet-poster[data-theme] .poster-stage {
+    display:grid;
+    grid-template: auto minmax(0,1fr) / minmax(0,1fr);
+    gap:clamp(9px,1.6svh,18px);
+    align-items:stretch;
+    padding:0;
+    width:100%;
+  }
+  .product-scroll .poster-stage #poster-title {
+    grid-area:1 / 1;
+    align-self:start;
+    text-align:center;
+  }
+  .product-scroll #poster-title span {
+    font-size:min(31vw,17svh);
+    line-height:.85;
+    letter-spacing:-.06em;
+  }
+  .product-scroll #poster-title small {
+    width:100%;
+    margin:6px auto 0;
+    font:400 clamp(19px,5.5vw,29px)/1.1 Georgia,serif;
+    letter-spacing:.12em;
+  }
+  .product-scroll .bouquet-poster[data-theme] .poster-flowers {
+    grid-area:2 / 1;
+    left:50%;
+    bottom:0;
+    width:88%;
+    height:100%;
+  }
+  .product-scroll .bouquet-poster[data-theme=winter] {
+    background-size:cover;
+    background-position:56% bottom;
+  }
+  .product-scroll .product-dock {
+    width:min(352px,calc(100% - 32px));
+    margin-top:clamp(10px,2svh,18px);
+  }
+  .product-scroll .product-dock a {min-height:44px;line-height:44px}
+}
