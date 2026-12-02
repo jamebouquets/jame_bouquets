@@ -1124,7 +1124,7 @@ export default function App() {
                 onExploreClick={() => scrollToSection('shop-section')}
                 featuredProduct={bouquets.find(product => product.featured && product.inStock && product.imageUrl) || null}
                 onFeaturedClick={navigateToProduct}
-                /> : <BouquetPoster theme={siteContent.theme} offer={siteContent.theme === "default" ? undefined : siteContent.offers[siteContent.theme]} onTrack={() => {setPreselectedTrackingId(undefined);setTrackingModalOpen(true);}}/>}
+                /> : <BouquetPoster theme={siteContent.theme} offer={siteContent.theme === "default" ? undefined : siteContent.offers[siteContent.theme]} />}
                 </div>
               </div>
             );
