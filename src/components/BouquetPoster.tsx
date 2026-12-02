@@ -60,8 +60,11 @@ export default function BouquetPoster({theme, offer}: { theme: ThemeId; offer?: 
     const move = (event: TouchEvent) => {
       if (!touchStart || event.touches.length !== 1 || !event.cancelable) return;
       if (!touchLocked) {
-        const delta = touchStart.clientY - event.touches[0].clientY;
-        if (Math.abs(delta) < 3 || Math.abs(delta) < Math.abs(touchStart.clientX - event.touches[0].clientX)) return;
+        const dx = touchStart.clientX - event.touches[0].clientX;
+        const dy = touchStart.clientY - event.touches[0].clientY;
+        const horizontal = Math.abs(dx) > Math.abs(dy);
+        const delta = horizontal ? dx : dy;
+        if (Math.abs(delta) < (horizontal ? 16 : 3)) return;
         if (!step(Math.sign(delta))) return;
         touchLocked = true;
       }
