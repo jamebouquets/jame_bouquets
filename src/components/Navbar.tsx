@@ -73,6 +73,8 @@ export default function Navbar({
   const shopLabel=navigationLabels?.shop&&navigationLabels.shop!=='Shop Products'?navigationLabels.shop:'All Products';
   const follow=(key:string,fallback:()=>void)=>{const link=safeTextLink(textLinks[key]);if(link)window.location.assign(link);else fallback();};
   const navBoxes=(mobile:boolean)=>navigationBoxes.map(box=>{const link=safeTextLink(box.link),classes=mobile?'block w-full py-2 text-left text-sm border-b border-stone-100':'shrink-0 py-2 text-sm';const content=<span data-studio-copy={box.id}><RichText value={box.text} presentation={box.presentation} inline/></span>;return link?<a key={box.id} href={link} className={classes} onClick={()=>setMobileMenuOpen(false)}>{content}</a>:<span key={box.id} className={classes}>{content}</span>;});
+  const [cinematicScrolled,setCinematicScrolled]=useState(false);
+  useEffect(()=>{const sync=()=>{const hero=document.querySelector('.site-shell[data-cinematic-overlay] .jb-cinematic');const nav=document.querySelector('.site-shell[data-cinematic-overlay] .jb-nav-surface');setCinematicScrolled(!!hero&&hero.getBoundingClientRect().bottom<=(nav?.getBoundingClientRect().height||72));};sync();window.addEventListener('scroll',sync,{passive:true});window.addEventListener('resize',sync);return()=>{window.removeEventListener('scroll',sync);window.removeEventListener('resize',sync)};},[]);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
   const [showSearchBar, setShowSearchBar] = useState(false);
@@ -140,7 +142,7 @@ export default function Navbar({
   </>;
 
   return (
-    <header className="jb-nav-surface sticky top-0 z-40 border-b border-stone-200/80 backdrop-blur-md transition-all" data-nav-theme={theme}>
+    <header className="jb-nav-surface sticky top-0 z-40 border-b border-stone-200/80 backdrop-blur-md transition-all" data-nav-theme={theme} data-cinematic-scrolled={cinematicScrolled?"true":undefined}>
       {themeExtras?.navImageUrl && (
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
           <picture>
