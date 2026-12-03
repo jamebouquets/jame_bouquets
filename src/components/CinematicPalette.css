@@ -24,3 +24,7 @@
 .site-shell[data-cinematic-overlay] .jb-nav-surface::before,.site-shell[data-cinematic-overlay] .jb-nav-surface::after{background:none!important;box-shadow:none!important;border:0!important;content:none!important}
 .site-shell[data-cinematic-overlay] .jb-cinematic{height:100svh;min-height:480px}
 .site-shell[data-cinematic-overlay] .jb-nav-surface[data-cinematic-scrolled=true]{background:color-mix(in srgb,var(--cin-dark) 90%,transparent)!important;backdrop-filter:blur(14px)!important;-webkit-backdrop-filter:blur(14px)!important}
+
+/* Light frosted glass, not a separate solid navigation strip. */
+.site-shell[data-site-theme="default"][data-cinematic-palette] header.jb-nav-surface{--jb-nav-bg:transparent!important;background:rgba(255,255,255,.035)!important;background-image:none!important;border:0!important;box-shadow:none!important;backdrop-filter:blur(6px)!important;-webkit-backdrop-filter:blur(6px)!important}
+.site-shell[data-site-theme="default"][data-cinematic-overlay] header.jb-nav-surface[data-cinematic-scrolled="true"]{background:color-mix(in srgb,var(--cin-dark) 18%,transparent)!important;backdrop-filter:blur(9px)!important;-webkit-backdrop-filter:blur(9px)!important}
