@@ -14,3 +14,7 @@
 .site-shell[data-cinematic-palette] .catalog-filter-menu{background:var(--cin-dark)!important;color:var(--cin-ink)!important}
 .site-shell[data-cinematic-palette] .catalog-filter-menu select{color:#292524}
 .site-shell[data-cinematic-palette] .catalog-search::placeholder{color:var(--cin-ink);opacity:.7}
+.site-shell[data-cinematic-palette] .jb-nav-surface{border:0!important;box-shadow:none!important;background:transparent!important;backdrop-filter:none!important}
+.site-shell[data-cinematic-palette] .jb-cinematic .jb-wash{background:transparent!important}
+.site-shell[data-cinematic-palette] .jb-cinematic{background:transparent!important}
+.site-shell[data-cinematic-palette] .jb-nav-surface{position:relative!important}
