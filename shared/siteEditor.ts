@@ -195,7 +195,7 @@ export function defaultCanvasObject(id:string,kind:CanvasKind,index=0):CanvasObj
     rects:{desktop:{x:8,y,w:kind==='image'?35:40,h:kind==='image'?45:18},tablet:{x:8,y,w:55,h:kind==='image'?40:18},phone:{x:8,y,w:84,h:kind==='image'?42:18}}};
 }
 export const defaultCanvasSection = ():CanvasSection=>({heights:{desktop:520,tablet:500,phone:460},objects:[]});
-export function isMovableTextSlot(slot:string):boolean {return TEXT_SLOTS.some(s=>s.id===slot)&&!slot.endsWith('.button')&&!slot.startsWith('footer.');}
+export function isMovableTextSlot(slot:string):boolean {return /^cinematic\.[0-2]\.(name|headline|emphasis|description|compositionLabel|composition|feelingLabel|feeling|watermark|buttonText|hint|image)$/.test(slot)||TEXT_SLOTS.some(s=>s.id===slot)&&!slot.endsWith('.button')&&!slot.startsWith('footer.');}
 export interface PageBlock {
   id: string;
   kind: BlockKind;
@@ -366,6 +366,7 @@ export interface NavigationLabels {
   shop: string; custom: string; track: string; story: string; signIn: string;
 }
 export const CUSTOMER_TEXT_FIELDS = [
+  ...[0,1,2].flatMap(i=>['name','headline','emphasis','description','compositionLabel','composition','feelingLabel','feeling','watermark','buttonText','hint'].map(k=>({id:`cinematic.${i}.${k}`,label:`Bouquet ${i+1} ${k}`,section:'cinematic'}))),
   {"id":"auth.heading.login","label":"Sign In to Your Account","section":"auth"},
   {"id":"auth.heading.register","label":"Create Customer Account","section":"auth"},
   {"id":"auth.heading.otp","label":"Verify Email with OTP","section":"auth"},
