@@ -116,7 +116,9 @@ function ModalLoading() {
 }
 export default function App() {
   // Core App State
-  const [cinematicIndex,setCinematicIndex]=useState(0);
+  const [cinematicState,setCinematicState]=useState({index:0,previous:0,revision:0});
+  const cinematicIndex=cinematicState.index;
+  const setCinematicIndex=(index:number)=>setCinematicState(s=>s.index===index?s:{index,previous:s.index,revision:s.revision+1});
   const [bouquets, setBouquets] = useState<RibbonBouquet[]>([]);
   const [catalogStatus, setCatalogStatus] = useState<'loading' | 'ready' | 'offline'>('loading');
   // Reveal after catalogue data renders, not after downloading large original photos.
@@ -1019,6 +1021,7 @@ export default function App() {
   return (
     <div className={`${editorRoute?'jb-editor-shell':'site-shell'} flex flex-col selection:bg-rose-100 selection:text-rose-900 ${editorRoute ? 'min-h-0' : 'min-h-screen'} ${androidApp&&!isOwnerView?'pb-24':''}`} style={editorRoute?undefined:storefrontStyle} data-studio-preview={studioPreview?'true':undefined} data-store-design={!editorRoute && siteContent.storeDesign.enabled ? "on" : "off"} data-cinematic-palette={cinematicPalette?'on':undefined} data-cinematic-overlay={cinematicOverlay?'on':undefined} data-site-theme={siteContent.theme} data-hover-lift={siteContent.effects.hoverLift ? "on" : "off"} data-festive-decor={siteContent.effects.enabled && siteContent.effects.illustrationEnabled ? "on" : "off"} data-illustration-placement={siteContent.effects.illustrationPlacement} data-festive-motion={siteContent.effects.enabled && siteContent.effects.artworkMotion ? "on" : "off"}>
       
+      {cinematicPalette&&!studioPreview&&cinematicState.revision>0&&<div key={'cinematic-flow-'+cinematicState.revision} className="jb-cinematic-color-flow" aria-hidden="true" style={{'--cin-previous-light':siteContent.cinematicScenes[cinematicState.previous]?.light||cinematicSlide.light,'--cin-previous-dark':siteContent.cinematicScenes[cinematicState.previous]?.dark||cinematicSlide.dark} as React.CSSProperties}/>}
       {!editorRoute&&<style>{'.site-shell{--studio-radius:'+pro.tokens.radius+'px;--studio-gap:'+pro.tokens.gap+'px;--studio-shadow:'+({none:'none',soft:'0 4px 18px #00000018',strong:'0 12px 32px #00000033'}[pro.tokens.shadow])+'}'+flowStyles(siteContent.flowLayouts,siteContent.studioThemes.active||siteContent.theme)}</style>}
       <CanvasOffsetContext.Provider value={{theme:siteContent.studioThemes.active||siteContent.theme,offsets:siteContent.canvasOffsets,links:siteContent.textLinks}}><CustomerTextContext.Provider value={{text:siteContent.customerText || {},styles:siteContent.customerTextStyles || {},links:siteContent.textLinks}}>
       {/* Toast Notification */}
