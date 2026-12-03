@@ -677,7 +677,13 @@ export function safeTextLink(value:unknown):string {
 export function isLinkableText(key:string):boolean {
   return isMovableTextSlot(key)||(key.startsWith('story.')&&CUSTOMER_TEXT_FIELDS.some(f=>f.id===key))||['custom.noPayment','custom.estimateNote','navButton.0','navButton.1','navButton.3'].includes(key);
 }
+export interface CinematicScene {name:string;imageUrl:string;light:string;dark:string;petal:string;ink:string;headline:string;emphasis:string;description:string;feeling:string;watermark:string;composition:string;compositionLabel:string;feelingLabel:string;buttonText:string;}
+export const DEFAULT_CINEMATIC_SCENES:CinematicScene[]=[{"name":"Eternal red","imageUrl":"https://res.cloudinary.com/ajq29txd/image/upload/v1796336753/red.webp","light":"#c42b63","dark":"#69072e","petal":"#ff5274","ink":"#fff5f4","headline":"LOVE IN FULL","emphasis":"bloom.","description":"Some feelings are too beautiful for words.","feeling":"Love.","watermark":"Eternal","composition":"Handmade satin roses","compositionLabel":"Composition","feelingLabel":"Feeling","buttonText":"DISCOVER THE COLLECTION ⟶"},{"name":"Royal purple","imageUrl":"https://res.cloudinary.com/ajq29txd/image/upload/v1796336849/purple.webp","light":"#8960cb","dark":"#3d176b","petal":"#c795ff","ink":"#fff6ff","headline":"BEAUTY IN THE","emphasis":"quiet.","description":"A moment of calm, wrapped in flowers.","feeling":"Wonder.","watermark":"Royal","composition":"Handmade satin roses","compositionLabel":"Composition","feelingLabel":"Feeling","buttonText":"DISCOVER THE COLLECTION ⟶"},{"name":"Magenta roses","imageUrl":"https://res.cloudinary.com/ajq29txd/image/upload/v1796336857/magenta.webp","light":"#fbe5e9","dark":"#dba0bd","petal":"#d82d76","ink":"#551333","headline":"SOFTNESS IN EVERY","emphasis":"petal.","description":"A little softness. A little magic.","feeling":"Affection.","watermark":"Softness","composition":"Handmade satin roses","compositionLabel":"Composition","feelingLabel":"Feeling","buttonText":"DISCOVER THE COLLECTION ⟶"}];
+export const DEFAULT_CINEMATIC_HINT='Swipe to view more';
+function sanitizeCinematicScenes(value:unknown):CinematicScene[]{const list=Array.isArray(value)?value:[];return DEFAULT_CINEMATIC_SCENES.map((fallback,i)=>{const item=list[i]||{};const result={...fallback};for(const key of ['name','headline','emphasis','description','feeling','watermark','composition','compositionLabel','feelingLabel','buttonText'] as const)result[key]=typeof item[key]==='string'?item[key].slice(0,350):fallback[key];for(const key of ['light','dark','petal','ink'] as const)result[key]=typeof item[key]==='string'&&/^#[0-9a-fA-F]{6}$/.test(item[key])?item[key]:fallback[key];result.imageUrl=safeEditorImage(item.imageUrl)||fallback.imageUrl;return result;});}
 export interface SiteContent {
+  cinematicScenes:CinematicScene[];
+  cinematicHint:string;
   navigationBoxes:NavTextBox[];
   textLinks:Record<string,string>;
   studioThemes: StudioThemeLibrary;
@@ -832,6 +838,8 @@ const defaultThemeBanners = () => Object.fromEntries(THEME_PRESETS.map(p => [p.i
     : p.id === 'valentines' ? '#4B1024' : '#292524',
 }])) as Record<ThemeId, ThemeBanner>;
 export const DEFAULT_SITE_CONTENT: SiteContent = {
+  cinematicScenes:DEFAULT_CINEMATIC_SCENES,
+  cinematicHint:DEFAULT_CINEMATIC_HINT,
   navigationBoxes: [],
   textLinks: {},
   studioThemes: {active:'',custom:[],archived:[],originals:{}},
@@ -1220,6 +1228,8 @@ export function sanitizeSiteContent(value: unknown, includeLibrary = true): Site
     },
     profileDesign: Object.fromEntries(Object.entries(raw.profileDesign&&typeof raw.profileDesign==='object'?raw.profileDesign:{}).filter(([id])=>ALL_THEME_IDS.includes(id as ThemeId)||/^theme-[a-zA-Z0-9-]{5,60}$/.test(id)).slice(0,20).map(([id,value])=>[id,sanitizeProfileDesign(value,ALL_THEME_IDS.includes(id as ThemeId)?id as ThemeId:theme)])),
     customerTextStyles: Object.fromEntries(Object.entries(raw.customerTextStyles && typeof raw.customerTextStyles === 'object' ? raw.customerTextStyles : {}).filter(([key,value]) => CUSTOMER_TEXT_FIELDS.some(field => field.id === key) && value && typeof value === 'object').map(([key,value]) => [key, {font: FONT_LABELS[(value as any).font as FontId] ? (value as any).font : 'inherit', size: numberRange((value as any).size,0,0,MAX_EDITOR_FONT_SIZE),responsiveSizes:sanitizeResponsiveSizes((value as any).responsiveSizes), align: ['left','center','right'].includes((value as any).align) ? (value as any).align : 'left',bold:(value as any).bold===true,italic:(value as any).italic===true,underline:(value as any).underline===true,strike:(value as any).strike===true,color:(value as any).color ? hex((value as any).color,'#292524') : '',lineHeight:numberRange((value as any).lineHeight,0,0,3),letterSpacing:numberRange((value as any).letterSpacing,0,-3,12),transform:['none','uppercase','lowercase','capitalize'].includes((value as any).transform) ? (value as any).transform : 'none'}])),
+    cinematicScenes:sanitizeCinematicScenes(raw.cinematicScenes),
+    cinematicHint:typeof raw.cinematicHint==='string'?raw.cinematicHint.slice(0,150):DEFAULT_CINEMATIC_HINT,
     customerText: Object.fromEntries(Object.entries(raw.customerText && typeof raw.customerText === 'object' ? raw.customerText : {}).filter(([key,value]) => CUSTOMER_TEXT_FIELDS.some(field => field.id === key) && typeof value === 'string').map(([key,value]) => [key, key==='navButton.0'&&value==='Shop Products'?'All Products':String(value).slice(0, 500)])),
     policyCopy: Object.fromEntries((['delivery','returns','privacy','terms'] as const).map(key => [key, typeof raw.policyCopy?.[key] === 'string' ? raw.policyCopy[key].slice(0, 6000) : ''])) as SiteContent['policyCopy'],
     theme, themeMedia, themeMobileMedia, heroCrop, textPresentations, winterAssetsReady: true,
