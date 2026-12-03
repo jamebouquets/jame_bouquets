@@ -57,6 +57,7 @@ import {
 
 // Components
 import BouquetPoster from './components/BouquetPoster';
+import CinematicHero from './components/CinematicHero';
 import Navbar from './components/Navbar';
 import CustomerCopy from './components/CustomerCopy';
 import Hero from './components/Hero';
@@ -1130,7 +1131,7 @@ export default function App() {
                 onExploreClick={() => scrollToSection('shop-section')}
                 featuredProduct={bouquets.find(product => product.featured && product.inStock && product.imageUrl) || null}
                 onFeaturedClick={navigateToProduct}
-                /> : <BouquetPoster theme={siteContent.theme} offer={siteContent.theme === "default" ? undefined : siteContent.offers[siteContent.theme]} />}
+                /> : siteContent.theme === "default" ? <CinematicHero onExplore={() => scrollToSection("shop-section")} /> : <BouquetPoster theme={siteContent.theme} offer={siteContent.offers[siteContent.theme]} />}
                 </div>
               </div>
             );
