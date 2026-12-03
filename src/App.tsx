@@ -58,6 +58,7 @@ import {
 // Components
 import BouquetPoster from './components/BouquetPoster';
 import CinematicHero from './components/CinematicHero';
+import './components/CinematicPalette.css';
 import Navbar from './components/Navbar';
 import CustomerCopy from './components/CustomerCopy';
 import Hero from './components/Hero';
@@ -115,6 +116,7 @@ function ModalLoading() {
 }
 export default function App() {
   // Core App State
+  const [cinematicIndex,setCinematicIndex]=useState(0);
   const [bouquets, setBouquets] = useState<RibbonBouquet[]>([]);
   const [catalogStatus, setCatalogStatus] = useState<'loading' | 'ready' | 'offline'>('loading');
   // Reveal after catalogue data renders, not after downloading large original photos.
@@ -823,7 +825,10 @@ export default function App() {
     return()=>{selection.dispose();window.removeEventListener('message',receive);events.forEach(type=>document.removeEventListener(type,select,true));};
   },[studioPreview,ownerChecked,isOwner,bouquets]);
   useEffect(()=>{if(studioPreview||editorRoute||!window.location.hash)return;const id=window.location.hash.slice(1);const timer=window.setTimeout(()=>document.getElementById(id)?.scrollIntoView({behavior:'smooth'}),250);return()=>window.clearTimeout(timer);},[studioPreview,editorRoute,allProducts,productId,siteContent,catalogStatus]);
+  const cinematicPalette=siteContent.theme==='default'&&!androidApp&&!editorRoute&&!isOwnerView&&!productId&&!profileOpen&&!customOrdersOpen&&!landingSlug&&new URLSearchParams(window.location.search).get('hero')!=='classic';
+  const cinematicColors=[['#c42b63','#69072e','#fff5f4'],['#8960cb','#3d176b','#fff6ff'],['#fbe5e9','#dba0bd','#551333']][cinematicIndex];
   const storefrontStyle = {
+    ...(cinematicPalette?{'--cin-light':cinematicColors[0],'--cin-dark':cinematicColors[1],'--cin-ink':cinematicColors[2]}:{}),
     ...storeDesignStyle(siteContent.storeDesign),
     '--font-serif': FONT_STACKS[siteContent.appearance.headingFont],
     '--font-sans': FONT_STACKS[siteContent.appearance.bodyFont],
@@ -1010,7 +1015,7 @@ export default function App() {
           />);
 
   return (
-    <div className={`${editorRoute?'jb-editor-shell':'site-shell'} flex flex-col selection:bg-rose-100 selection:text-rose-900 ${editorRoute ? 'min-h-0' : 'min-h-screen'} ${androidApp&&!isOwnerView?'pb-24':''}`} style={editorRoute?undefined:storefrontStyle} data-studio-preview={studioPreview?'true':undefined} data-store-design={!editorRoute && siteContent.storeDesign.enabled ? "on" : "off"} data-site-theme={siteContent.theme} data-hover-lift={siteContent.effects.hoverLift ? "on" : "off"} data-festive-decor={siteContent.effects.enabled && siteContent.effects.illustrationEnabled ? "on" : "off"} data-illustration-placement={siteContent.effects.illustrationPlacement} data-festive-motion={siteContent.effects.enabled && siteContent.effects.artworkMotion ? "on" : "off"}>
+    <div className={`${editorRoute?'jb-editor-shell':'site-shell'} flex flex-col selection:bg-rose-100 selection:text-rose-900 ${editorRoute ? 'min-h-0' : 'min-h-screen'} ${androidApp&&!isOwnerView?'pb-24':''}`} style={editorRoute?undefined:storefrontStyle} data-studio-preview={studioPreview?'true':undefined} data-store-design={!editorRoute && siteContent.storeDesign.enabled ? "on" : "off"} data-cinematic-palette={cinematicPalette?'on':undefined} data-site-theme={siteContent.theme} data-hover-lift={siteContent.effects.hoverLift ? "on" : "off"} data-festive-decor={siteContent.effects.enabled && siteContent.effects.illustrationEnabled ? "on" : "off"} data-illustration-placement={siteContent.effects.illustrationPlacement} data-festive-motion={siteContent.effects.enabled && siteContent.effects.artworkMotion ? "on" : "off"}>
       
       {!editorRoute&&<style>{'.site-shell{--studio-radius:'+pro.tokens.radius+'px;--studio-gap:'+pro.tokens.gap+'px;--studio-shadow:'+({none:'none',soft:'0 4px 18px #00000018',strong:'0 12px 32px #00000033'}[pro.tokens.shadow])+'}'+flowStyles(siteContent.flowLayouts,siteContent.studioThemes.active||siteContent.theme)}</style>}
       <CanvasOffsetContext.Provider value={{theme:siteContent.studioThemes.active||siteContent.theme,offsets:siteContent.canvasOffsets,links:siteContent.textLinks}}><CustomerTextContext.Provider value={{text:siteContent.customerText || {},styles:siteContent.customerTextStyles || {},links:siteContent.textLinks}}>
@@ -1131,7 +1136,7 @@ export default function App() {
                 onExploreClick={() => scrollToSection('shop-section')}
                 featuredProduct={bouquets.find(product => product.featured && product.inStock && product.imageUrl) || null}
                 onFeaturedClick={navigateToProduct}
-                /> : siteContent.theme === "default" ? <CinematicHero onExplore={() => scrollToSection("shop-section")} /> : <BouquetPoster theme={siteContent.theme} offer={siteContent.offers[siteContent.theme]} />}
+                /> : siteContent.theme === "default" ? <CinematicHero initialIndex={cinematicIndex} onScene={setCinematicIndex} onExplore={() => scrollToSection("shop-section")} /> : <BouquetPoster theme={siteContent.theme} offer={siteContent.offers[siteContent.theme]} />}
                 </div>
               </div>
             );
