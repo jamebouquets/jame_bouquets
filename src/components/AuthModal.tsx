@@ -62,6 +62,21 @@ export default function AuthModal({isOpen,initialMode='login',onClose,onLoginSuc
   const [step,setStep]=useState<Step>(initialMode),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[otp,setOtp]=useState(''),[proof,setProof]=useState('');
   const [name,setName]=useState(''),[phone,setPhone]=useState(''),[agree,setAgree]=useState(false),[remember,setRemember]=useState(false);
   const [owner,setOwner]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[cooldown,setCooldown]=useState(0);
+  const [existingEmail,setExistingEmail]=useState('');
+  const normalizedEmail=email.trim().toLowerCase();
+  const duplicate=step==='register'&&Boolean(existingEmail)&&existingEmail===normalizedEmail;
+  useEffect(()=>{
+    setExistingEmail('');
+    if(step!=='register'||!isOpen||! /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(normalizedEmail))return;
+    const controller=new AbortController();
+    const timer=setTimeout(async()=>{
+      try{
+        const response=await fetch(API_URL+'/api/customers/signup-email',{method:'POST',headers:{'Content-Type':'application/json','X-JG-Client':'1'},body:JSON.stringify({email:normalizedEmail}),signal:controller.signal});
+        if(response.ok&&(await response.json()).exists&&!controller.signal.aborted)setExistingEmail(normalizedEmail);
+      }catch{/* The signup endpoint also checks before issuing a verification code. */}
+    },400);
+    return()=>{clearTimeout(timer);controller.abort();};
+  },[normalizedEmail,step,isOpen]);
   const lock=useRef(false),dialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{const d=dialog.current;if(isOpen&&!d?.open)d?.showModal();return()=>d?.close();},[isOpen]);
   useEffect(()=>{if(cooldown){const id=setTimeout(()=>setCooldown(cooldown-1),1000);return()=>clearTimeout(id);}},[cooldown]);
@@ -103,14 +118,15 @@ export default function AuthModal({isOpen,initialMode='login',onClose,onLoginSuc
     <section className="ag-panel" data-flow-box="auth.panel">{step==='recover'?<PasswordRecovery initialEmail={email} onBack={()=>change('login')} onDone={address=>{change('login');setEmail(address);setNotice('Password updated. Sign in to continue.');}}/>:<>
     <h1>{headings[step]}</h1>{notice&&<p role="status">{notice}</p>}
     <form onSubmit={submit}><fieldset disabled={busy}>
-    {(step==='login'||step==='register')&&<label>Email<input type="email" required autoComplete="email" readOnly={!!proof} value={email} onChange={e=>setEmail(e.target.value)}/></label>}
+    {(step==='login'||step==='register')&&<label>Email<input type="email" aria-describedby={duplicate?"signup-email-alert":undefined} aria-invalid={duplicate} required autoComplete="email" readOnly={!!proof} value={email} onChange={e=>setEmail(e.target.value)}/></label>}
+    {duplicate&&<small id="signup-email-alert" className="ag-error" role="alert">An account with this email already exists. <button type="button" className="underline" onClick={()=>{change('login');if(location.pathname==='/signup')history.replaceState(history.state,'','/login');}}>Sign in</button></small>}
     {(step==='login'||step==='password')&&<label>Password<input type="password" required autoComplete={step==='login'?'current-password':'new-password'} minLength={step==='password'?8:1} maxLength={128} value={password} onChange={e=>setPassword(e.target.value)}/></label>}
     {step==='password'&&<p>Use at least 8 characters, including a letter, a number and a special character.</p>}
     {step==='login'&&<><div className="ag-row"><label className="ag-check"><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/>Remember me</label><button type="button" onClick={()=>change('recover')}>Forgot password?</button></div>{owner&&<label>Owner verification code<input required inputMode="numeric" value={otp} onChange={e=>setOtp(e.target.value)}/></label>}</>}
     {step==='otp'&&<><p>Enter the six-digit code sent to {email}.</p><label>Verification code<input autoComplete="one-time-code" required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={otp} onChange={e=>setOtp(e.target.value)}/></label><div className="ag-row"><button type="button" disabled={cooldown>0} onClick={()=>void run(sendCode)}>{cooldown?'Resend in '+cooldown+'s':'Resend code'}</button><button type="button" onClick={()=>change('register')}>Change email</button></div></>}
     {step==='details'&&<><label>Your full name<input required minLength={2} maxLength={120} autoComplete="name" value={name} onChange={e=>setName(e.target.value)}/></label><label>Phone number<input type="tel" pattern="[+]?[0-9]{10,15}" required autoComplete="tel" value={phone} onChange={e=>setPhone(e.target.value)}/></label></>}
     {(step==='register'||step==='details')&&policy}
-    {error&&<p className="ag-error" role="alert">{error}</p>}<button className="ag-primary" type="submit">{busy?'Please wait…':buttons[step]}</button>
+    {error&&<p className="ag-error" role="alert">{error}</p>}<button className="ag-primary" disabled={duplicate} type="submit">{busy?'Please wait…':buttons[step]}</button>
     {(step==='login'||step==='register')&&<GoogleButton onCredential={credential=>void run(async()=>{const data=await post('customers/google',{credential,rememberMe:remember,intent:step==='register'?'signup':'login'});if(data.user){signedIn(data);return;}if(!data.verificationToken||!data.email)throw Error('Unable to verify Google account.');setEmail(data.email);setProof(data.verificationToken);setPassword('');setStep(agree?'password':'register');})}/>}
     </fieldset></form>
     {(step==='login'||step==='register')&&<footer>{step==='login'?'Don’t have an account?':'Already have an account?'} <button disabled={busy} onClick={()=>change(step==='login'?'register':'login')}>{step==='login'?'Create a new account':'Sign in'}</button>{step==='login'&&!owner&&<button className="ag-owner" onClick={()=>setOwner(true)}>Owner sign-in</button>}</footer>}

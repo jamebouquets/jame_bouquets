@@ -673,6 +673,16 @@ async function startServer() {
   function existingSignup(res:express.Response,email?:string) {
     return res.status(409).json({success:false,code:'ACCOUNT_EXISTS',error:'An account with this email already exists. Please sign in.',email});
   }
+  app.post('/api/customers/signup-email',requireClientHeader,async(req,res)=>{
+    res.setHeader('Cache-Control','no-store');
+    if(!allowLoginAttempt('signup-check:'+String(req.ip||'unknown'),15))return res.sendStatus(429);
+    const email=typeof req.body?.email==='string'?req.body.email.trim().toLowerCase():'';
+    if(email.length>254||!/^\S+@[^@\s]+\.[^@\s]+$/.test(email))return res.sendStatus(400);
+    try {
+      const exists=email===ADMIN_EMAIL||Boolean(await mongoFindCustomerByEmail(email));
+      return res.json({exists});
+    }catch{return res.sendStatus(503);}
+  });
   app.post('/api/send-otp', async (req, res) => {
     try {
       if(!validSignupConsent(req.body?.consent))return res.status(400).json({success:false,error:'Confirm your age and accept the current terms and privacy notice before requesting a signup code.'});
