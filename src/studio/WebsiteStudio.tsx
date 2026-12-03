@@ -112,9 +112,9 @@ export default function WebsiteStudio({products,onPublished,onExit}:{products:Ri
     }catch(e){setError(e instanceof Error?e.message:'Unable to schedule publishing');}finally{lock.current=false;setBusy(false);}
   };
   const cancelSchedule=async()=>{if(lock.current||!data)return;lock.current=true;setBusy(true);setError('');try{const result=await apiCancelSiteSchedule(revision.current);revision.current=result.revision;setData(old=>old?{...old,revision:result.revision,scheduledPublishAt:null}:old);setNotice('Scheduled publish cancelled.');}catch(e){setError(e instanceof Error?e.message:'Unable to cancel schedule');}finally{lock.current=false;setBusy(false);}};
-  // Start a two-minute autosave window on the first unsaved change. Further edits do not restart it; save reads the latest draftRef.
+  // Start a seven-minute autosave window on the first unsaved change. Further edits do not restart it; save reads the latest draftRef.
   // Manual save cancels the pending timer through busy/dirty, and clean drafts are never saved again automatically.
-  useEffect(()=>{if(!dirty||busy||error||!data||crop)return;const id=window.setTimeout(()=>void save(false,true),120000);return()=>window.clearTimeout(id);},[dirty,busy,error,data,crop]);
+  useEffect(()=>{if(!dirty||busy||error||!data||crop)return;const id=window.setTimeout(()=>void save(false,true),420000);return()=>window.clearTimeout(id);},[dirty,busy,error,data,crop]);
   useEffect(()=>{const before=(e:BeforeUnloadEvent)=>{if(dirty||lock.current){e.preventDefault();e.returnValue='';}};window.addEventListener('beforeunload',before);return()=>window.removeEventListener('beforeunload',before);},[dirty]);
   const send=useCallback(()=>{frame.current?.contentWindow?.postMessage({type:'jb-studio-draft',content:draft,area:page,productId},location.origin);},[draft,page,productId]);
   useEffect(()=>{if(ready)send();},[ready,send]);
@@ -225,7 +225,7 @@ export default function WebsiteStudio({products,onPublished,onExit}:{products:Ri
     <header className="z-10 flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-3 py-2">
       <button className={btn} onClick={()=>{if(!dirty||window.confirm('Discard unsaved changes?'))onExit();}}><ArrowLeft size={14}/> Admin</button><strong className="mr-2 text-sm">Jame Bouquets Studio</strong>
       <div className="flex rounded-lg bg-slate-100 p-1"><button className={btn+(mode==='pages'?' !bg-violet-700 !text-white':' !border-transparent !bg-transparent')} onClick={()=>{setMode('pages');setInspector('layout');}}>Website Editor</button><button className={btn+(mode==='themes'?' !bg-violet-700 !text-white':' !border-transparent !bg-transparent')} onClick={()=>{setSelection(null);setMode('themes');setInspector('theme');setPage('home');}}><Palette size={14}/> Theme Manager</button></div>
-      <span className="mr-auto text-[11px] text-slate-500">{busy?'Saving…':dirty?'Unsaved changes · autosave every 2 min':'Draft saved'}</span>
+      <span className="mr-auto text-[11px] text-slate-500">{busy?'Saving…':dirty?'Unsaved changes · autosave every 7 min':'Draft saved'}</span>
       <button className={btn} disabled={busy||!undoRef.current.length} onClick={undo} title="Undo (Ctrl+Z / Cmd+Z)" aria-label="Undo"><Undo2 size={16}/></button><button className={btn} disabled={busy||!redoRef.current.length} onClick={redo} title="Redo (Ctrl+Y / Ctrl+Shift+Z / Cmd+Shift+Z)" aria-label="Redo"><Redo2 size={16}/></button>
       <button className={btn} onClick={()=>{setSelection(null);setFull(v=>!v);}}><Eye size={14}/>{full?'Exit preview':'Preview'}</button><button className={btn} disabled={busy||!dirty||!!crop} onClick={()=>void save()}><Save size={14}/> Save</button><button className="rounded-md bg-violet-700 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50" disabled={busy||!ready||!!crop} onClick={()=>{const warnings=studioWarnings(sanitizeStudioPro(draftRef.current.studioPro));if(window.confirm((warnings.length?'Publishing warnings:\n'+warnings.slice(0,8).join('\n')+'\n\n':'')+'Publish this design to the live shop?'))void save(true);}}><Check size={14} className="mr-1 inline"/>Publish</button>
     </header>
