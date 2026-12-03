@@ -826,7 +826,8 @@ export default function App() {
   },[studioPreview,ownerChecked,isOwner,bouquets]);
   useEffect(()=>{if(studioPreview||editorRoute||!window.location.hash)return;const id=window.location.hash.slice(1);const timer=window.setTimeout(()=>document.getElementById(id)?.scrollIntoView({behavior:'smooth'}),250);return()=>window.clearTimeout(timer);},[studioPreview,editorRoute,allProducts,productId,siteContent,catalogStatus]);
   const cinematicPalette=siteContent.theme==='default'&&!androidApp&&!editorRoute&&!isOwnerView&&!productId&&!profileOpen&&!customOrdersOpen&&!(studioPreview?previewLanding:window.location.pathname.startsWith('/pages/'))&&new URLSearchParams(window.location.search).get('hero')!=='classic';
-  const cinematicColors=[['#c42b63','#69072e','#fff5f4'],['#8960cb','#3d176b','#fff6ff'],['#fbe5e9','#dba0bd','#551333']][cinematicIndex];
+  const cinematicSlide=siteContent.cinematicScenes[cinematicIndex]||siteContent.cinematicScenes[0];
+  const cinematicColors=[cinematicSlide.light,cinematicSlide.dark,cinematicSlide.ink];
   const storefrontStyle = {
     ...(cinematicPalette?{'--cin-light':cinematicColors[0],'--cin-dark':cinematicColors[1],'--cin-ink':cinematicColors[2]}:{}),
     ...storeDesignStyle(siteContent.storeDesign),
@@ -1136,7 +1137,7 @@ export default function App() {
                 onExploreClick={() => scrollToSection('shop-section')}
                 featuredProduct={bouquets.find(product => product.featured && product.inStock && product.imageUrl) || null}
                 onFeaturedClick={navigateToProduct}
-                /> : siteContent.theme === "default" ? <CinematicHero initialIndex={cinematicIndex} onScene={setCinematicIndex} onExplore={() => scrollToSection("shop-section")} /> : <BouquetPoster theme={siteContent.theme} offer={siteContent.offers[siteContent.theme]} />}
+                /> : siteContent.theme === "default" ? <CinematicHero scenes={siteContent.cinematicScenes} hint={siteContent.cinematicHint} initialIndex={cinematicIndex} onScene={setCinematicIndex} onExplore={() => scrollToSection("shop-section")} /> : <BouquetPoster theme={siteContent.theme} offer={siteContent.offers[siteContent.theme]} />}
                 </div>
               </div>
             );
