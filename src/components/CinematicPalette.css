@@ -17,4 +17,10 @@
 .site-shell[data-cinematic-palette] .jb-nav-surface{border:0!important;box-shadow:none!important;background:transparent!important;backdrop-filter:none!important}
 .site-shell[data-cinematic-palette] .jb-cinematic .jb-wash{background:transparent!important}
 .site-shell[data-cinematic-palette] .jb-cinematic{background:transparent!important}
-.site-shell[data-cinematic-palette] .jb-nav-surface{position:relative!important}
+
+
+/* Fixed transparent navigation overlays the full-height cinematic scene; catalog keeps normal sticky flow. */
+.site-shell[data-cinematic-overlay] .jb-nav-surface{position:fixed!important;inset:0 0 auto!important;width:100%;z-index:40;border:0!important;box-shadow:none!important;background:transparent!important;background-image:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.site-shell[data-cinematic-overlay] .jb-nav-surface::before,.site-shell[data-cinematic-overlay] .jb-nav-surface::after{background:none!important;box-shadow:none!important;border:0!important;content:none!important}
+.site-shell[data-cinematic-overlay] .jb-cinematic{height:100svh;min-height:480px}
+.site-shell[data-cinematic-overlay] .jb-nav-surface[data-cinematic-scrolled=true]{background:color-mix(in srgb,var(--cin-dark) 90%,transparent)!important;backdrop-filter:blur(14px)!important;-webkit-backdrop-filter:blur(14px)!important}
