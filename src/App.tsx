@@ -829,9 +829,15 @@ export default function App() {
   useEffect(()=>{if(studioPreview||editorRoute||!window.location.hash)return;const id=window.location.hash.slice(1);const timer=window.setTimeout(()=>document.getElementById(id)?.scrollIntoView({behavior:'smooth'}),250);return()=>window.clearTimeout(timer);},[studioPreview,editorRoute,allProducts,productId,siteContent,catalogStatus]);
   const cinematicPalette=siteContent.theme==='default'&&!androidApp&&!editorRoute&&!isOwnerView&&!productId&&!profileOpen&&!customOrdersOpen&&!(studioPreview?previewLanding:window.location.pathname.startsWith('/pages/'))&&new URLSearchParams(window.location.search).get('hero')!=='classic';
   const cinematicSlide=siteContent.cinematicScenes[cinematicIndex]||siteContent.cinematicScenes[0];
-  const cinematicColors=[cinematicSlide.light,cinematicSlide.dark,cinematicSlide.ink];
+  const cinLuminance=(hex:string)=>{const rgb=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4));return .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2];};
+  const cinContrast=(a:string,b:string)=>{const x=cinLuminance(a),y=cinLuminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);};
+  const cinCandidates=[cinematicSlide.ink,'#ffffff','#170b20'];
+  const cinScore=(v:string)=>Math.min(cinContrast(v,cinematicSlide.light),cinContrast(v,cinematicSlide.dark));
+  const cinInk=cinScore(cinematicSlide.ink)>=4.5?cinematicSlide.ink:cinCandidates.reduce((a,b)=>cinScore(a)>=cinScore(b)?a:b);
+  const cinOnInk=cinContrast('#ffffff',cinInk)>=cinContrast('#170b20',cinInk)?'#ffffff':'#170b20';
+  const cinematicColors=[cinematicSlide.light,cinematicSlide.dark,cinInk];
   const storefrontStyle = {
-    ...(cinematicPalette?{'--cin-light':cinematicColors[0],'--cin-dark':cinematicColors[1],'--cin-ink':cinematicColors[2]}:{}),
+    ...(cinematicPalette?{'--cin-light':cinematicColors[0],'--cin-dark':cinematicColors[1],'--cin-ink':cinematicColors[2],'--cin-on-ink':cinOnInk,'--cin-card':cinematicColors[1]}:{}),
     ...storeDesignStyle(siteContent.storeDesign),
     '--font-serif': FONT_STACKS[siteContent.appearance.headingFont],
     '--font-sans': FONT_STACKS[siteContent.appearance.bodyFont],
@@ -868,7 +874,7 @@ export default function App() {
     color: siteContent.appearance.text,
   } as CSSProperties;
 
-  const renderCatalogue=(featuredOnly:boolean)=>{const shown=featuredOnly?featuredProducts:catalogueProducts;return (<main key={featuredOnly?"shop":"catalog"} data-studio-section="shop" data-flow-box="shop.section" id="shop-section" data-catalog-page={!featuredOnly&&!androidApp ? "all-products" : undefined} className={`jb-shop-section customer-catalog relative isolate ${androidApp?"py-4 px-3 space-y-4":"py-16 px-4 sm:px-6 lg:px-8 space-y-10"}`}>
+  const renderCatalogue=(featuredOnly:boolean)=>{const shown=featuredOnly?featuredProducts:catalogueProducts;return (<main key={featuredOnly?"shop":"catalog"} data-studio-section="shop" data-flow-box="shop.section" id="shop-section" data-cinematic-shop={cinematicPalette?"on":undefined} data-catalog-page={!featuredOnly&&!androidApp ? "all-products" : undefined} className={`jb-shop-section customer-catalog relative isolate ${androidApp?"py-4 px-3 space-y-4":"py-16 px-4 sm:px-6 lg:px-8 space-y-10"}`}>
             
             {/* Catalog Section Header */}
             <div className="catalog-heading flex flex-col gap-4">
@@ -1021,7 +1027,7 @@ export default function App() {
   return (
     <div className={`${editorRoute?'jb-editor-shell':'site-shell'} flex flex-col selection:bg-rose-100 selection:text-rose-900 ${editorRoute ? 'min-h-0' : 'min-h-screen'} ${androidApp&&!isOwnerView?'pb-24':''}`} style={editorRoute?undefined:storefrontStyle} data-studio-preview={studioPreview?'true':undefined} data-store-design={!editorRoute && siteContent.storeDesign.enabled ? "on" : "off"} data-cinematic-palette={cinematicPalette?'on':undefined} data-cinematic-overlay={cinematicOverlay?'on':undefined} data-site-theme={siteContent.theme} data-hover-lift={siteContent.effects.hoverLift ? "on" : "off"} data-festive-decor={siteContent.effects.enabled && siteContent.effects.illustrationEnabled ? "on" : "off"} data-illustration-placement={siteContent.effects.illustrationPlacement} data-festive-motion={siteContent.effects.enabled && siteContent.effects.artworkMotion ? "on" : "off"}>
       
-      {cinematicPalette&&!studioPreview&&cinematicState.revision>0&&<div key={'cinematic-flow-'+cinematicState.revision} className="jb-cinematic-color-flow" aria-hidden="true" style={{'--cin-previous-light':siteContent.cinematicScenes[cinematicState.previous]?.light||cinematicSlide.light,'--cin-previous-dark':siteContent.cinematicScenes[cinematicState.previous]?.dark||cinematicSlide.dark} as React.CSSProperties}/>}
+      {cinematicPalette&&!studioPreview&&cinematicState.revision>0&&<div key={'cinematic-flow-'+cinematicState.revision} className="jb-cinematic-color-flow" aria-hidden="true" style={{'--cin-previous-light':siteContent.cinematicScenes[cinematicState.previous]?.light||cinematicSlide.light,'--cin-previous-dark':siteContent.cinematicScenes[cinematicState.previous]?.dark||cinematicSlide.dark} as CSSProperties}/>}
       {!editorRoute&&<style>{'.site-shell{--studio-radius:'+pro.tokens.radius+'px;--studio-gap:'+pro.tokens.gap+'px;--studio-shadow:'+({none:'none',soft:'0 4px 18px #00000018',strong:'0 12px 32px #00000033'}[pro.tokens.shadow])+'}'+flowStyles(siteContent.flowLayouts,siteContent.studioThemes.active||siteContent.theme)}</style>}
       <CanvasOffsetContext.Provider value={{theme:siteContent.studioThemes.active||siteContent.theme,offsets:siteContent.canvasOffsets,links:siteContent.textLinks}}><CustomerTextContext.Provider value={{text:siteContent.customerText || {},styles:siteContent.customerTextStyles || {},links:siteContent.textLinks}}>
       {/* Toast Notification */}
