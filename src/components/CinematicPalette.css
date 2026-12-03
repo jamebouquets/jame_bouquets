@@ -35,3 +35,28 @@
 .jb-cinematic-color-flow{position:fixed;inset:-22vh 0 0;z-index:-1;pointer-events:none;background:radial-gradient(ellipse at 50% 18%,var(--cin-previous-light),var(--cin-previous-dark) 85%);animation:jb-palette-flow 1.2s cubic-bezier(.4,0,.2,1) both;will-change:transform,opacity;mask-image:linear-gradient(to bottom,transparent 0%,#000 18%,#000 100%);-webkit-mask-image:linear-gradient(to bottom,transparent 0%,#000 18%,#000 100%)}
 @keyframes jb-palette-flow{0%{transform:translateY(0);opacity:1}100%{transform:translateY(100%);opacity:1;visibility:hidden}}
 @media(prefers-reduced-motion:reduce){.jb-cinematic-color-flow{display:none!important}}
+
+/* The homepage featured catalogue has no data-catalog-page attribute, so
+   explicitly scope the cinematic treatment to both product grids. */
+.site-shell[data-cinematic-palette] :is(#shop-section,[data-cinematic-shop]){background:transparent!important;background-image:none!important;color:var(--cin-ink)!important;--site-text:var(--cin-ink)!important;--site-accent:var(--cin-ink)!important;--site-button:var(--cin-ink)!important;--site-button-text:var(--cin-on-ink)!important}
+.site-shell[data-cinematic-palette] :is(#shop-section,[data-cinematic-shop]) :is(.jb-catalog-grid,.catalog-heading){background:transparent!important;background-image:none!important;color:var(--cin-ink)!important}
+.site-shell[data-cinematic-palette] :is(#shop-section,[data-cinematic-shop]) .jb-product-card{background:color-mix(in srgb,var(--cin-card) 84%,var(--cin-ink) 16%)!important;background-image:none!important;color:var(--cin-ink)!important;border-color:color-mix(in srgb,var(--cin-ink) 30%,transparent)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.site-shell[data-cinematic-palette] :is(#shop-section,[data-cinematic-shop]) :is(.jb-card-image,[data-flow-box="product.card.body"],[data-flow-box="product.card.price-actions"]){background:transparent!important;background-image:none!important;border-color:color-mix(in srgb,var(--cin-ink) 25%,transparent)!important}
+.site-shell[data-cinematic-palette] :is(.jb-cinematic,.catalog-heading,.category-intro,.category-caption,.jb-product-card,.jb-nav-surface,[data-studio-section="story"],[data-studio-section="reviews"],footer) :is([data-editor-slot],[data-studio-copy],[data-editor-slot] span,[data-studio-copy] span,.site-body-copy,.site-editable-heading,.jb-card-title,.catalog-stock,.line-through,[class*="text-stone-"],[class*="text-gray-"],[class*="text-neutral-"]){color:var(--cin-ink)!important}
+.site-shell[data-cinematic-palette] .jb-cinematic{color:var(--cin-ink)!important}
+.site-shell[data-cinematic-palette] .jb-cinematic :is(.jb-copy,.jb-detail,.jb-controls) :is(h1,p,small,button,span){color:var(--cin-ink)!important}
+.site-shell[data-cinematic-palette] :is(#shop-section,[data-cinematic-shop]) :is(.jb-card-buy,.jb-filter-selected){background:var(--cin-ink)!important;color:var(--cin-on-ink)!important;border-color:var(--cin-ink)!important}
+.site-shell[data-cinematic-palette] :is(#shop-section,[data-cinematic-shop]) :is(.jb-card-buy,.jb-filter-selected) *{color:var(--cin-on-ink)!important}
+.site-shell[data-cinematic-palette] [data-flow-box="product.card.price-actions"] button:not(.jb-card-buy){background:transparent!important;border-color:var(--cin-ink)!important;color:var(--cin-ink)!important}
+.site-shell[data-cinematic-palette] :is(#shop-section,[data-cinematic-shop]) a[href="/all-products"]{color:var(--cin-ink)!important;border-color:var(--cin-ink)!important;background:transparent!important}
+.site-shell[data-cinematic-palette] :is(#shop-section,[data-cinematic-shop]) a[href="/all-products"]:hover{background:var(--cin-ink)!important;color:var(--cin-on-ink)!important}
+.site-shell[data-cinematic-palette] :is(#shop-section,[data-cinematic-shop]) a[href="/all-products"]:hover *{color:var(--cin-on-ink)!important}
+.site-shell[data-cinematic-palette] .jb-product-card .catalog-discount{background:#8c1538!important;color:#fff!important}
+.site-shell[data-cinematic-palette] .jb-product-card .catalog-heart button{background:#fff!important;color:#681334!important}
+.site-shell[data-cinematic-palette] .jb-product-card .catalog-heart button svg{color:#681334!important}
+.site-shell[data-cinematic-palette] .jb-product-card .jb-card-image .bg-white\/95{background:#fff!important;color:#292524!important}
+.site-shell[data-cinematic-palette] .jb-nav-surface :is(input,button:not([disabled])){border-color:color-mix(in srgb,var(--cin-ink) 35%,transparent)}
+.site-shell[data-cinematic-palette] .jb-nav-surface input::placeholder{color:var(--cin-ink)!important;opacity:.8}
+.site-shell[data-cinematic-palette] :is(#shop-section,[data-cinematic-shop]) :is([role="status"],[role="alert"],.bg-white.rounded-3xl){background:var(--cin-card)!important;color:var(--cin-ink)!important;border-color:color-mix(in srgb,var(--cin-ink) 30%,transparent)!important}
+.site-shell[data-cinematic-palette] :is(#shop-section,[data-cinematic-shop]) :is([role="status"],[role="alert"],.bg-white.rounded-3xl) :is(p,h3){color:var(--cin-ink)!important}
+.site-shell[data-cinematic-palette] .catalog-filter-menu select{background:#fff!important;color:#292524!important}
