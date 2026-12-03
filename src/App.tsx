@@ -972,7 +972,7 @@ export default function App() {
   if (!publishedReady && !studioPreview && !editorRoute) return <div className="min-h-screen bg-[#FAF8F5]" role="status" aria-label="Loading Jame Bouquets"/>;
   if(studioPreview&&(!ownerChecked||!isOwner||!previewReady))return <div className="p-8 text-sm">{ownerChecked&&!isOwner?'Owner session required for preview.':'Preparing secure storefront preview…'}</div>;
   const overlayNavigation = siteContent.theme !== 'default' && !androidApp && !customOrdersOpen && !landingSlug && !profileOpen && !productId && !allProducts && window.location.pathname === '/' && siteContent.sections.visible.hero && siteContent.sections.order.includes('hero');
-  const cinematicOverlay = cinematicPalette && !allProducts && !landingSlug && siteContent.sections.visible.hero && siteContent.sections.order[0] === 'hero' && (window.location.pathname === '/' || studioPreview && !previewLanding);
+  const cinematicOverlay = cinematicPalette && !allProducts && !landingSlug && siteContent.sections.visible.hero && siteContent.sections.order.find(id=>siteContent.sections.visible[id]) === 'hero' && (window.location.pathname === '/' || studioPreview && !previewLanding);
   const storefrontNavigation = (<Navbar
             androidApp={androidApp&&!studioPreview}
             appShop={allProducts||Boolean(productId)||customOrdersOpen}
