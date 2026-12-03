@@ -28,3 +28,10 @@
 /* Light frosted glass, not a separate solid navigation strip. */
 .site-shell[data-site-theme="default"][data-cinematic-palette] header.jb-nav-surface{--jb-nav-bg:transparent!important;background:rgba(255,255,255,.035)!important;background-image:none!important;border:0!important;box-shadow:none!important;backdrop-filter:blur(6px)!important;-webkit-backdrop-filter:blur(6px)!important}
 .site-shell[data-site-theme="default"][data-cinematic-overlay] header.jb-nav-surface[data-cinematic-scrolled="true"]{background:color-mix(in srgb,var(--cin-dark) 18%,transparent)!important;backdrop-filter:blur(9px)!important;-webkit-backdrop-filter:blur(9px)!important}
+
+/* One viewport-sized layer reveals the new palette from top to bottom.
+   Animate transform rather than the background of every card or section. */
+.site-shell[data-cinematic-palette]{isolation:isolate}
+.jb-cinematic-color-flow{position:fixed;inset:-22vh 0 0;z-index:-1;pointer-events:none;background:radial-gradient(ellipse at 50% 18%,var(--cin-previous-light),var(--cin-previous-dark) 85%);animation:jb-palette-flow 1.2s cubic-bezier(.4,0,.2,1) both;will-change:transform,opacity;mask-image:linear-gradient(to bottom,transparent 0%,#000 18%,#000 100%);-webkit-mask-image:linear-gradient(to bottom,transparent 0%,#000 18%,#000 100%)}
+@keyframes jb-palette-flow{0%{transform:translateY(0);opacity:1}100%{transform:translateY(100%);opacity:1;visibility:hidden}}
+@media(prefers-reduced-motion:reduce){.jb-cinematic-color-flow{display:none!important}}
