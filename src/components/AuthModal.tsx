@@ -23,9 +23,13 @@ interface AuthModalProps {
 
 type Step='login'|'register'|'otp'|'password'|'details'|'recover';
 type Reply={user?:UserAccount & {needsBasicDetails?:boolean};role?:string;email?:string;verificationToken?:string};
+class AccountExists extends Error {
+  constructor(message:string,readonly email?:string){super(message);}
+}
 async function post(path:string,body:object):Promise<Reply>{
   const res=await fetch(API_URL+'/api/'+path,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json','X-JG-Client':'1'},body:JSON.stringify(body)});
   const data=await res.json().catch(()=>({}));
+  if(res.status===409 && data.code==="ACCOUNT_EXISTS")throw new AccountExists(data.error,data.email);
   if(!res.ok||data.success===false)throw Error(data.error||'Request failed. Please try again.');
   return data;
 }
@@ -63,7 +67,14 @@ export default function AuthModal({isOpen,initialMode='login',onClose,onLoginSuc
   useEffect(()=>{if(cooldown){const id=setTimeout(()=>setCooldown(cooldown-1),1000);return()=>clearTimeout(id);}},[cooldown]);
   function change(next:Step){setStep(next);setError('');setNotice('');setPassword('');setOtp('');setProof('');setAgree(false);setOwner(false);}
   const consent={adult:agree,privacyAccepted:agree,termsAccepted:agree,version:SIGNUP_CONSENT_VERSION};
-  async function run(task:()=>Promise<void>){if(lock.current)return;lock.current=true;setBusy(true);setError('');try{await task();}catch(e){setError(e instanceof Error?e.message:'Please try again.');}finally{lock.current=false;setBusy(false);}}
+  async function run(task:()=>Promise<void>){if(lock.current)return;lock.current=true;setBusy(true);setError('');try{await task();}catch(e){
+    if(e instanceof AccountExists){
+      change('login');
+      if(e.email)setEmail(e.email);
+      if(location.pathname==='/signup')history.replaceState(history.state,'','/login');
+      setNotice(e.message);
+    }else setError(e instanceof Error?e.message:'Please try again.');
+  }finally{lock.current=false;setBusy(false);}}
   function signedIn(data:Reply){
     if(data.role==='admin'){onAdminLoginSuccess();onClose();return;}
     if(!data.user)throw Error('Could not sign in.');
@@ -100,7 +111,7 @@ export default function AuthModal({isOpen,initialMode='login',onClose,onLoginSuc
     {step==='details'&&<><label>Your full name<input required minLength={2} maxLength={120} autoComplete="name" value={name} onChange={e=>setName(e.target.value)}/></label><label>Phone number<input type="tel" pattern="[+]?[0-9]{10,15}" required autoComplete="tel" value={phone} onChange={e=>setPhone(e.target.value)}/></label></>}
     {(step==='register'||step==='details')&&policy}
     {error&&<p className="ag-error" role="alert">{error}</p>}<button className="ag-primary" type="submit">{busy?'Please wait…':buttons[step]}</button>
-    {(step==='login'||step==='register')&&<GoogleButton onCredential={credential=>void run(async()=>{const data=await post('customers/google',{credential,rememberMe:remember});if(data.user){signedIn(data);return;}if(!data.verificationToken||!data.email)throw Error('Unable to verify Google account.');setEmail(data.email);setProof(data.verificationToken);setPassword('');setStep(agree?'password':'register');})}/>}
+    {(step==='login'||step==='register')&&<GoogleButton onCredential={credential=>void run(async()=>{const data=await post('customers/google',{credential,rememberMe:remember,intent:step==='register'?'signup':'login'});if(data.user){signedIn(data);return;}if(!data.verificationToken||!data.email)throw Error('Unable to verify Google account.');setEmail(data.email);setProof(data.verificationToken);setPassword('');setStep(agree?'password':'register');})}/>}
     </fieldset></form>
     {(step==='login'||step==='register')&&<footer>{step==='login'?'Don’t have an account?':'Already have an account?'} <button disabled={busy} onClick={()=>change(step==='login'?'register':'login')}>{step==='login'?'Create a new account':'Sign in'}</button>{step==='login'&&!owner&&<button className="ag-owner" onClick={()=>setOwner(true)}>Owner sign-in</button>}</footer>}
     {step==='password'&&<button disabled={busy} onClick={()=>change('register')}>Start again</button>}</>}</section></main></dialog>;

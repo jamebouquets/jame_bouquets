@@ -670,16 +670,12 @@ async function startServer() {
 
   // OTP Email Verification Endpoints
   // 1. Send OTP to customer's email address
+  function existingSignup(res:express.Response,email?:string) {
+    return res.status(409).json({success:false,code:'ACCOUNT_EXISTS',error:'An account with this email already exists. Please sign in.',email});
+  }
   app.post('/api/send-otp', async (req, res) => {
     try {
       if(!validSignupConsent(req.body?.consent))return res.status(400).json({success:false,error:'Confirm your age and accept the current terms and privacy notice before requesting a signup code.'});
-      if (!AGENTMAIL_API_KEY || !AGENTMAIL_INBOX_ID) {
-        return res.status(500).json({
-          success: false,
-          error: 'Email verification service is not configured. Please set AGENTMAIL_API_KEY and AGENTMAIL_INBOX_ID in the Render environment variables.',
-        });
-      }
-
       const { email, name } = req.body;
       if (!email || typeof email !== 'string' || !email.includes('@')) {
         return res.status(400).json({ success: false, error: 'A valid email address is required.' });
@@ -693,6 +689,14 @@ async function startServer() {
       if (recentIp.length >= 10) return res.status(429).json({ success: false, error: 'Too many verification requests from this network. Please try again later.' });
       recentIp.push(nowMs);
       otpIpLog.set(ipKey, recentIp);
+      if (await mongoFindCustomerByEmail(normalizedEmail)) return existingSignup(res);
+      if (!AGENTMAIL_API_KEY || !AGENTMAIL_INBOX_ID) {
+        return res.status(500).json({
+          success: false,
+          error: 'Email verification service is not configured. Please set AGENTMAIL_API_KEY and AGENTMAIL_INBOX_ID in the Render environment variables.',
+        });
+      }
+
       const recent = (otpRequestLog.get(normalizedEmail) || []).filter(t => nowMs - t < 15 * 60 * 1000);
       if (recent.length >= 3) return res.status(429).json({ success: false, error: 'Too many verification requests. Please try again later.' });
       recent.push(nowMs);
@@ -875,6 +879,7 @@ async function startServer() {
       const user=await mongoFindCustomerByEmail(email);
       if(!user)return res.json({success:true,email,verificationToken:signToken({role:'otp',email,verified:true},900)});
       if(!user.isVerified||accountBanned(user.bannedUntil))return res.status(403).json({error:'Unable to sign in.'});
+      if(req.body.intent==='signup')return existingSignup(res,email);
       const ttl=req.body.rememberMe===true?2592000:86400;
       setAuthCookie(res,CUSTOMER_COOKIE,signToken({role:'customer',email,sessionVersion:user.sessionVersion||''},ttl),req.body.rememberMe===true?ttl:undefined);
       return res.json({success:true,user});
@@ -904,7 +909,7 @@ async function startServer() {
       const normalizedEmail = String(email).trim().toLowerCase();
       if (!otpAuth || otpAuth.role !== 'otp' || !otpAuth.verified || otpAuth.email !== normalizedEmail) return res.status(401).json({ success: false, error: 'Email verification is required before creating the account.' });
       if (typeof name !== 'string' || name.trim().length < 2 || name.length > 120 || /[<>\x00-\x1f]/.test(name) || typeof email !== 'string' || email.length > 254 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(normalizedEmail) || typeof phone !== 'string' || (!staged && !/^\+?[0-9]{10,15}$/.test(phone.trim())) || (address != null && (typeof address !== 'string' || address.length > 500 || /[<>\x00-\x1f]/.test(address))) || typeof password !== 'string' || password.length > 128) return res.status(400).json({ success: false, error: 'Invalid registration details.' });
-      if (await mongoFindCustomerByEmail(normalizedEmail)) return res.status(409).json({ success: false, error: 'Unable to register. Please sign in or contact support.' });
+      if (await mongoFindCustomerByEmail(normalizedEmail)) return existingSignup(res);
       if (password.length < 8 || !/[a-z]/i.test(password) || !/[0-9]/.test(password) || !/[^a-z0-9\s]/i.test(password)) return res.status(400).json({ success: false, error: 'Use at least 8 characters with a letter, number and symbol.' });
       const saved = await mongoSaveCustomer({ name: String(name).trim(), email: normalizedEmail, phone: String(phone).trim(), address: String(address || '').trim(), password, isVerified: true, signupConsent, needsBasicDetails:staged });
       if (!saved) return res.status(503).json({ success: false, connected: false, error: 'Database is unavailable. Please try again.' });
@@ -912,7 +917,7 @@ async function startServer() {
       setAuthCookie(res, CUSTOMER_COOKIE, token, 60 * 60 * 24 * 30);
       return res.json({ success: true, connected: true, user: saved });
     } catch (err: any) {
-      if (err?.code === 11000) return res.status(409).json({ success: false, error: 'An account with this email already exists.' });
+      if (err?.code === 11000) return existingSignup(res);
       return res.status(500).json({ success: false, error: 'Request failed. Please try again.' });
     }
   });
