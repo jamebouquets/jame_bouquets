@@ -63,7 +63,7 @@ export default function BouquetEditorModal({
         parcel: Object.fromEntries(parcelFields.map(([field]) => [
           field, String(row?.parcel?.[field] ?? (row ? bouquetToEdit?.[field] : undefined) ?? ''),
         ])) as ParcelFields,
-        images: row?.images?.length ? row.images : row && bouquetToEdit?.imageUrl ? [bouquetToEdit.imageUrl] : [],
+        images: row?.images?.length ? row.images : legacyCover && !bouquetToEdit?.sizeOptions?.length && bouquetToEdit?.imageUrl ? [bouquetToEdit.imageUrl] : [],
       }];
     })) as Record<ProductSizeKey, { enabled: boolean; name: string; flowers: string; price: string; originalPrice: string; images: string[]; parcel: ParcelFields }>;
   });
@@ -77,7 +77,7 @@ export default function BouquetEditorModal({
   // Cloudinary upload status
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const [cropRatio, setCropRatio] = useState<1 | 0.8>(0.8);
+  const [cropRatio, setCropRatio] = useState<1 | 0.8>(1);
   const [cropQueue, setCropQueue] = useState<ProductCropTask[]>([]);
   const activeCrop = cropQueue[0];
 
@@ -150,20 +150,22 @@ export default function BouquetEditorModal({
         originalPrice: row.originalPrice ? Number(row.originalPrice) : undefined,
         images: row.images, available: true,
       };
-      if (!isValidProductSizeOption(option) || !option.images.length) {
-        setSaveError(`Check the name, flower count, prices and photos for ${row.name || PRODUCT_SIZE_LABELS[size]}. A strikethrough price must exceed the selling price.`);
+      if (!isValidProductSizeOption(option)) {
+        setSaveError(`Check the name, flower count, prices for ${row.name || PRODUCT_SIZE_LABELS[size]}. A strikethrough price must exceed the selling price.`);
         return;
       }
       sizeOptions.push(option);
     }
     const defaultOption = sizeOptions.find(item => item.size === 'M') || sizeOptions[0];
     if (!defaultOption) { setSaveError('Enable at least one product size.'); return; }
+    const coverPhoto=defaultOption.images?.[0] || sizeOptions.find(option=>option.images?.length)?.images?.[0];
+    if(!coverPhoto){setSaveError('Upload at least one photo for any enabled size. Other sizes can reuse it.');return;}
     const saved: RibbonBouquet = {
       id: bouquetToEdit?.id || `bouq-${Date.now()}`,
       title: title.trim(),
       price: defaultOption.price,
       originalPrice: defaultOption.originalPrice,
-      imageUrl: defaultOption.images![0],
+      imageUrl: coverPhoto,
       stockLeft: Number(stockLeft),
       ...defaultOption.parcel,
       description: description.trim(),
@@ -249,7 +251,7 @@ export default function BouquetEditorModal({
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-stone-200 bg-white p-3">
               <div>
                 <p className="text-xs font-semibold text-stone-800">Product photo crop shape</p>
-                <p className="mt-1 text-[11px] text-stone-500">Every new photo opens in the crop tool before it is added.</p>
+                <p className="mt-1 text-[11px] text-stone-500">Every new photo opens in the crop tool. Sizes without photos automatically use another size’s photos.</p>
               </div>
               <div role="group" aria-label="Product image crop preset" className="flex gap-2">
                 <button type="button" disabled={isUploading || cropQueue.length > 0} aria-pressed={cropRatio === 1}
