@@ -1,3 +1,4 @@
+import {carrierOrderStatus} from '../shared/accountOrderRules.js';
 import crypto from 'node:crypto';
 import type { Collection } from 'mongodb';
 import type { Request, Response } from 'express';
@@ -53,7 +54,7 @@ export async function applyTrackingEvent(orders:Collection,order:any,event:Track
   const result=await orders.updateOne({_id:order._id,status:order.status,'courierShipment.provider':'shadowfax','courierShipment.environment':s.environment,'courierShipment.waybill':s.waybill,
     'courierShipment.trackingEventAt':s.trackingEventAt??{$exists:false}},
     {$set:{'courierShipment.trackingCode':event.code,'courierShipment.trackingStatus':event.label,'courierShipment.trackingEventAt':event.at,
-      ...(date?{'courierShipment.promisedDeliveryDate':date}:{}),...(event.code==='delivered'?{status:'Delivered',deliveredAt:event.at}:event.code==='cancelled_by_customer'?{status:'Cancelled'}:{}),
+      ...(date?{'courierShipment.promisedDeliveryDate':date}:{}),...(event.code==='delivered'?{status:'Delivered',deliveredAt:event.at}:carrierOrderStatus(event.code)?{status:carrierOrderStatus(event.code)}:{}),
       updatedAt:new Date().toISOString()},
       $push:{'courierShipment.trackingHistory':{$each:[event],$slice:-60}}} as any);
   return result.modifiedCount===1;
