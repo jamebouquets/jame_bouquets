@@ -1,6 +1,6 @@
 import type { ProductSizeKey, ProductSizeOption } from '../shared/productSizes';
 
-export type OrderStatus = 'Pending' | 'Confirmed' | 'Order Placed' | 'Ready for Ship' | 'Delivered' | 'Cancelled';
+export type OrderStatus = import('../shared/accountOrderRules').FulfilmentStatus;
 
 export interface RibbonBouquet {
   id: string;
@@ -79,6 +79,9 @@ export interface CustomOrderDetails {
 export interface Order {
   rewardGift?:{versionId:string;tierId:string;productId:string;title:string;size?:string};
   cancelledBy?:'customer'|'admin';cancelledAt?:string;cancellationReason?:string;refundPending?:boolean;stockReserved?:boolean;
+  deliveredAt?:string;
+  paymentProgress?:import('../shared/accountOrderRules').PaymentProgress;
+  exchangeRequest?:{reason:string;details:string;status:import('../shared/accountOrderRules').ExchangeStatus;requestedAt:string;updatedAt?:string};
   returnRequest?:{reason:string;details:string;status:string;requestedAt:string};
   deliveryMode?: import('../shared/deliveryModes').DeliveryMode;
   shippingEstimate?: {deliveryMode?:import('../shared/deliveryModes').DeliveryMode;preparationDays?:number;transitDays?:number|null;estimatedDeliveryDate?:string|null;estimatedDispatchDate?:string;shippingCharge:number;localDelivery?:boolean;parcel?:import('../shared/parcelShipping').Parcel;chargeableWeightGrams:number;quotedAt:string};
