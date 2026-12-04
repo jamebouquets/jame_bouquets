@@ -8,7 +8,7 @@
 .site-shell[data-cinematic-palette] .jb-card-image{background:transparent!important}
 .site-shell[data-cinematic-palette] footer{background:var(--cin-dark)!important;color:var(--cin-ink)!important}
 .site-shell[data-cinematic-palette] footer :is(h2,h3,p,a){color:var(--cin-ink)!important}
-.site-shell[data-cinematic-palette] .jb-nav-surface :is([role="dialog"],.bg-white,.bg-stone-50){background:var(--cin-dark)!important;color:var(--cin-ink)!important}
+
 .site-shell[data-cinematic-palette] .jb-cinematic{height:calc(100svh - var(--cin-nav-height,72px))}
 .site-shell[data-cinematic-palette] [data-studio-section]{scroll-margin-top:80px}
 .site-shell[data-cinematic-palette] .catalog-filter-menu{background:var(--cin-dark)!important;color:var(--cin-ink)!important}
@@ -60,3 +60,21 @@
 .site-shell[data-cinematic-palette] :is(#shop-section,[data-cinematic-shop]) :is([role="status"],[role="alert"],.bg-white.rounded-3xl){background:var(--cin-card)!important;color:var(--cin-ink)!important;border-color:color-mix(in srgb,var(--cin-ink) 30%,transparent)!important}
 .site-shell[data-cinematic-palette] :is(#shop-section,[data-cinematic-shop]) :is([role="status"],[role="alert"],.bg-white.rounded-3xl) :is(p,h3){color:var(--cin-ink)!important}
 .site-shell[data-cinematic-palette] .catalog-filter-menu select{background:#fff!important;color:#292524!important}
+
+/* Keep account controls and popovers on their original light neutral surface.
+   Only navigation elements directly on the homepage backdrop inherit scene ink. */
+.site-shell[data-cinematic-palette] header.jb-nav-surface button[aria-label^="Open wishlist"]{color:var(--cin-ink)!important}
+.site-shell[data-cinematic-palette] header.jb-nav-surface button[aria-label^="Open wishlist"] svg{color:var(--cin-ink)!important;stroke:currentColor}
+.site-shell[data-cinematic-palette] header.jb-nav-surface button[aria-label^="Open wishlist"] span{background:var(--cin-ink)!important;color:var(--cin-on-ink)!important}
+.site-shell[data-cinematic-palette] header.jb-nav-surface :is(.jb-account-pill,#mobile-menu-toggle[aria-controls="jb-mobile-menu"]){background:#f7f2ef!important;color:#34242a!important;border-color:#e7ddd8!important}
+.site-shell[data-cinematic-palette] header.jb-nav-surface :is(.jb-account-pill,#mobile-menu-toggle[aria-controls="jb-mobile-menu"]) :is(span,div,svg){color:#34242a!important}
+.site-shell[data-cinematic-palette] header.jb-nav-surface :is(.jb-customer-dropdown,#jb-mobile-menu,#jb-search-panel>div.bg-white){--cin-ink:#34242a!important;--cin-on-ink:#fff7ef!important;--jb-nav-bg:#fffaf7!important;--jb-nav-text:#34242a!important;--jb-nav-accent:#8c1538!important;--site-text:#34242a!important;--site-accent:#8c1538!important;background:#fffaf7!important;background-image:none!important;color:#34242a!important;border-color:#e7ddd8!important}
+.site-shell[data-cinematic-palette] header.jb-nav-surface :is(.jb-customer-dropdown,#jb-mobile-menu,#jb-search-panel>div.bg-white) :is(p,span,a,button,label,[data-studio-copy],[data-studio-copy] span){color:#34242a!important}
+.site-shell[data-cinematic-palette] header.jb-nav-surface :is(.jb-customer-dropdown,#jb-mobile-menu) :is(.bg-white,.bg-stone-50){background:#fffaf7!important}
+.site-shell[data-cinematic-palette] header.jb-nav-surface :is(.jb-customer-dropdown,#jb-mobile-menu) :is(button,a):hover{background:#f4e9e5!important;color:#8c1538!important}
+.site-shell[data-cinematic-palette] header.jb-nav-surface :is(.jb-customer-dropdown,#jb-mobile-menu) button.text-red-600,.site-shell[data-cinematic-palette] header.jb-nav-surface :is(.jb-customer-dropdown,#jb-mobile-menu) button.text-red-600 span{color:#a1263e!important}
+.site-shell[data-cinematic-palette] header.jb-nav-surface #jb-search-panel>div:first-child{background:color-mix(in srgb,var(--cin-dark) 12%,transparent)!important;color:var(--cin-ink)!important}
+.site-shell[data-cinematic-palette] header.jb-nav-surface #jb-search-panel>div:first-child :is(svg,input){color:var(--cin-ink)!important}
+.site-shell[data-cinematic-palette] :is(.category-showcase,.category-caption,[data-studio-section="story"],[data-studio-section="reviews"],footer) :is(h1,h2,h3,h4,p,a,small,label,[data-editor-slot],[data-studio-copy]){color:var(--cin-ink)!important}
+.site-shell[data-cinematic-palette] :is(.category-showcase,.category-caption,[data-studio-section="story"],[data-studio-section="reviews"],footer) :is([data-editor-slot],[data-studio-copy]) span{color:inherit!important}
+.site-shell[data-cinematic-palette] nav[aria-label="Gift guides"] a{color:var(--cin-ink)!important}
