@@ -16,6 +16,7 @@ import type { ThemeId, ThemeExtras, NavigationLabels } from '../../shared/siteEd
 interface NavbarProps {
   androidApp?: boolean;
   appShop?: boolean;
+  hideSearch?: boolean;
   appTracking?: boolean;
   appProfile?: boolean;
   theme?: ThemeId;
@@ -48,7 +49,7 @@ interface NavbarProps {
 }
 
 export default function Navbar({
-  androidApp = false, appShop = false, appTracking = false, appProfile = false,
+  androidApp = false, appShop = false, appTracking = false, appProfile = false, hideSearch = false,
   theme = 'default',
   themeExtras,
   navigationLabels,
@@ -88,6 +89,7 @@ export default function Navbar({
   useEffect(()=>{setActiveSuggestion(-1);},[searchQuery]);
   useEffect(()=>{if(!showSearchBar)return;searchInput.current?.focus();const outside=(e:PointerEvent)=>{if(e.target instanceof Node&&!searchRef.current?.contains(e.target)&&!searchToggle.current?.contains(e.target)){setShowSearchBar(false);setSearchQuery('');}};document.addEventListener('pointerdown',outside);return()=>document.removeEventListener('pointerdown',outside);},[showSearchBar,setSearchQuery]);
 
+  useEffect(()=>{if(hideSearch)setShowSearchBar(false);},[hideSearch]);
   const [vip,setVip]=useState<{userId:string;badge:VipBadge}|null>(null);
   const [failedAvatar,setFailedAvatar]=useState('');
   const [failedBadge,setFailedBadge]=useState('');
@@ -189,7 +191,7 @@ export default function Navbar({
             <Logo editableBrand showSubtitle={false} size="md" logoUrl={storeSettings.logoUrl} fallbackLogoUrl="/favicon.png" brandName={storeSettings.storeName || "Jame Bouquets"} />
           </div>
 
-      {(theme === "default" || showSearchBar) && <div id="jb-search-panel" ref={searchRef} className="jb-inline-search relative min-w-0 text-stone-900">
+      {!hideSearch && showSearchBar && <div id="jb-search-panel" ref={searchRef} role="dialog" aria-label="Search products" className="jb-search-popup text-stone-900">
         <div className="flex items-center gap-2 rounded-lg border border-stone-300 bg-stone-50 px-3 py-2">
           <Search className="w-4 h-4 shrink-0 text-stone-500"/>
           <input ref={searchInput} type="search" role="combobox" aria-label="Search products" aria-autocomplete="list" aria-expanded={!!searchQuery.trim()} aria-controls="jb-search-results" aria-activedescendant={activeSuggestion>=0&&suggestions[activeSuggestion]?'jb-search-option-'+activeSuggestion:undefined} placeholder="Search products..." value={searchQuery} onFocus={()=>setShowSearchBar(true)} onChange={e=>{setSearchQuery(e.target.value);setShowSearchBar(true);}} className="min-w-0 flex-1 bg-transparent text-sm outline-none" onKeyDown={e=>{
@@ -198,7 +200,7 @@ export default function Navbar({
             else if(e.key==='ArrowUp'&&suggestions.length){e.preventDefault();setActiveSuggestion(i=>i<=0?suggestions.length-1:i-1);}
             else if(e.key==='Enter'){e.preventDefault();if(activeSuggestion>=0&&suggestions[activeSuggestion])selectProduct(suggestions[activeSuggestion]);else if(searchQuery.trim()){closeSearch();onSearchSubmit?.();}}
           }}/>
-          {searchQuery && <button type="button" aria-label="Close search" onClick={()=>{closeSearch(true);searchToggle.current?.focus();}} className="p-1 text-stone-500"><X size={18}/></button>}
+          {<button type="button" aria-label="Close search" onClick={()=>{closeSearch(true);searchToggle.current?.focus();}} className="p-1 text-stone-500"><X size={18}/></button>}
         </div>
         {showSearchBar&&searchQuery.trim()&&<div className="absolute inset-x-0 top-full z-50 rounded-lg border bg-white p-3 shadow-lg"><div role="listbox" id="jb-search-results" aria-label="Suggested products" className="mt-2 max-h-[50vh] overflow-y-auto">
           {suggestions.map((p,i)=><button key={p.id} id={'jb-search-option-'+i} role="option" aria-selected={i===activeSuggestion} type="button" onPointerEnter={()=>setActiveSuggestion(i)} onClick={()=>selectProduct(p)} className={'flex w-full items-center gap-3 rounded-md px-2 py-2 text-left '+(i===activeSuggestion?'bg-rose-50':'hover:bg-stone-50')}>
@@ -211,7 +213,7 @@ export default function Navbar({
           {/* Right Action Icons */}
           <div className="jb-nav-actions flex shrink-0 items-center gap-1 sm:gap-4">
 
-            {theme !== "default" && <button type="button" ref={searchToggle} aria-label="Search products" aria-controls="jb-search-panel" aria-expanded={showSearchBar} onClick={()=>showSearchBar ? closeSearch(true) : setShowSearchBar(true)} className="grid h-10 w-10 place-items-center"><Search size={20}/></button>}
+            {!hideSearch && <button type="button" ref={searchToggle} aria-label="Search products" aria-controls="jb-search-panel" aria-expanded={showSearchBar} onClick={()=>showSearchBar ? closeSearch(true) : setShowSearchBar(true)} className="jb-search-icon grid h-10 w-10 place-items-center rounded-full"><Search size={20}/></button>}
             {onOpenWishlist&&<button type="button" aria-label={'Open wishlist, '+wishlistCount+' saved items'} onClick={onOpenWishlist} className="relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-rose-700"><Heart size={20}/>{wishlistCount>0&&<span className="absolute right-0 top-0 rounded-full bg-rose-700 px-1 text-[10px] text-white">{wishlistCount}</span>}</button>}
             {/* Cart Button with Count Badge */}
             <button
