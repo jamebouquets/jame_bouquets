@@ -142,6 +142,8 @@ export interface Coupon {
   discountValue: number;
   expiresAt: string;
   applicableProductIds: string[];
+  freeDelivery?: boolean;
+  freeDeliveryPinCodes?: string[]; // Empty means all serviceable PIN codes.
   usageLimitPerCustomer?: number;
   firstOrderOnly?: boolean;
   active: boolean;
