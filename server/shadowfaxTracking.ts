@@ -40,7 +40,7 @@ export function trackingEvent(body:any) {
 type TrackingEvent=NonNullable<ReturnType<typeof trackingEvent>>;
 export function canAdvance(order:any,event:TrackingEvent):boolean {
   const s=order?.courierShipment;
-  return Boolean(s)&&!['Delivered','Cancelled'].includes(order.status)&&!terminalTracking.includes(s.trackingCode)&&(!s.trackingEventAt||event.at>s.trackingEventAt);
+  return Boolean(s)&&order.status!=='Cancelled'&&!terminalTracking.includes(s.trackingCode)&&(!s.trackingEventAt||event.at>s.trackingEventAt)&&(order.status!=='Delivered'||event.code==='delivered'||!terminalTracking.includes(event.code));
 }
 function promisedDate(value:unknown):string|null {
   if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}(?:$|T| )/.test(value))return null;
@@ -54,7 +54,7 @@ export async function applyTrackingEvent(orders:Collection,order:any,event:Track
   const result=await orders.updateOne({_id:order._id,status:order.status,'courierShipment.provider':'shadowfax','courierShipment.environment':s.environment,'courierShipment.waybill':s.waybill,
     'courierShipment.trackingEventAt':s.trackingEventAt??{$exists:false}},
     {$set:{'courierShipment.trackingCode':event.code,'courierShipment.trackingStatus':event.label,'courierShipment.trackingEventAt':event.at,
-      ...(date?{'courierShipment.promisedDeliveryDate':date}:{}),...(event.code==='delivered'?{status:'Delivered',deliveredAt:event.at}:carrierOrderStatus(event.code)?{status:carrierOrderStatus(event.code)}:{}),
+      ...(date?{'courierShipment.promisedDeliveryDate':date}:{}),...(event.code==='delivered'?{status:'Delivered',deliveredAt:event.at}:order.status!=='Delivered'&&carrierOrderStatus(event.code)?{status:carrierOrderStatus(event.code)}:{}),
       updatedAt:new Date().toISOString()},
       $push:{'courierShipment.trackingHistory':{$each:[event],$slice:-60}}} as any);
   return result.modifiedCount===1;
@@ -94,7 +94,7 @@ export function startShadowfaxReconciliation(getOrders:()=>Promise<Collection|nu
     try{
       const orders=await getOrders();if(!orders)return;
       for(const {environment,token} of configured){
-        const batch=await orders.find({'courierShipment.provider':'shadowfax','courierShipment.environment':environment,'courierShipment.waybill':{$type:'string'},status:{$nin:['Delivered','Cancelled']},'courierShipment.trackingCode':{$nin:terminalTracking},
+        const batch=await orders.find({'courierShipment.provider':'shadowfax','courierShipment.environment':environment,'courierShipment.waybill':{$type:'string'},status:{$ne:'Cancelled'},'courierShipment.trackingCode':{$nin:terminalTracking},
           $or:[{'courierShipment.trackingCheckedAt':{$exists:false}},{'courierShipment.trackingCheckedAt':{$lt:new Date(Date.now()-15*60000).toISOString()}}]}).sort({'courierShipment.trackingCheckedAt':1}).limit(20).toArray();
         for(let order of batch){
           const awb=safeId(order.courierShipment.waybill);if(!awb)continue;
