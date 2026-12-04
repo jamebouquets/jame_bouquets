@@ -560,7 +560,7 @@ export async function apiResetPassword(email:string,otp:string,password:string){
 
 export async function apiManageCustomer(id:string,payload:{action:'delete'|'ban'|'unban';confirmation:string;days?:number;permanent?:boolean}){return parseResponse<{success:boolean;user:UserAccount|null}>(await fetch(API_URL+'/api/admin/customers/'+encodeURIComponent(id)+'/manage',{method:'POST',headers:jsonHeaders,credentials:'include',body:JSON.stringify(payload)}));}
 export async function apiDeleteOrder(id:string,confirmation:string){return parseResponse<{success:boolean}>(await fetch(API_URL+'/api/admin/orders/'+encodeURIComponent(id),{method:'DELETE',headers:jsonHeaders,credentials:'include',body:JSON.stringify({confirmation})}));}
-export async function apiCustomerOrderAction(id:string,action:'cancel'|'return',reason:string,details=''){return parseResponse<{success:boolean;order:Order}>(await fetch(API_URL+'/api/customers/orders/'+encodeURIComponent(id)+'/'+action,{method:'POST',headers:jsonHeaders,credentials:'include',body:JSON.stringify({reason,details})}));}
+export async function apiCustomerOrderAction(id:string,action:'cancel'|'exchange',reason:string,details=''){return parseResponse<{success:boolean;order:Order}>(await fetch(API_URL+'/api/customers/orders/'+encodeURIComponent(id)+'/'+action,{method:'POST',headers:jsonHeaders,credentials:'include',body:JSON.stringify({reason,details})}));}
 
 export async function apiAvatar(image?:string){return parseResponse<{url:string}>(await fetch(API_URL+'/api/customers/avatar',{method:'POST',credentials:'include',headers:jsonHeaders,body:JSON.stringify(image?{image}:{remove:true})}));}
 
@@ -586,3 +586,5 @@ export type ProductOffer=Pick<Coupon,'code'|'discountType'|'discountValue'|'appl
 export async function apiProductOffers(){return parseResponse<{offers:ProductOffer[]}>(await fetch(API_URL+'/api/customers/product-offers',{headers:jsonHeaders,credentials:'include',cache:'no-store'}));}
 
 export async function apiGetAppDownloads(){const res=await fetch(API_URL+'/api/admin/app-downloads',{credentials:'include',cache:'no-store'});return parseResponse<{total:number;recent:{id:string;version:string;at:string;customer:string}[]}>(res);}
+
+export async function apiOrderProgress(id:string,kind:'payment'|'exchange',status:string){return parseResponse<{success:boolean;order:Order}>(await fetch(API_URL+'/api/admin/orders/'+encodeURIComponent(id)+'/progress',{method:'PATCH',headers:jsonHeaders,credentials:'include',body:JSON.stringify({kind,status})}));}
