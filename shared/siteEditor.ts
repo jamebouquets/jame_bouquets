@@ -366,6 +366,9 @@ export interface NavigationLabels {
   shop: string; custom: string; track: string; story: string; signIn: string;
 }
 export const CUSTOMER_TEXT_FIELDS = [
+  {id:'cinematic.nav.products',label:'Hero Products button',section:'cinematic'},
+  {id:'cinematic.nav.about',label:'Hero About Us button',section:'cinematic'},
+  {id:'cinematic.nav.custom',label:'Hero Custom Order button',section:'cinematic'},
   ...[0,1,2].flatMap(i=>['name','headline','emphasis','description','compositionLabel','composition','feelingLabel','feeling','watermark','buttonText','hint'].map(k=>({id:`cinematic.${i}.${k}`,label:`Bouquet ${i+1} ${k}`,section:'cinematic'}))),
   {"id":"auth.heading.login","label":"Sign In to Your Account","section":"auth"},
   {"id":"auth.heading.register","label":"Create Customer Account","section":"auth"},
