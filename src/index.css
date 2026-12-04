@@ -1801,3 +1801,12 @@ html.jb-studio-document,html.jb-studio-document body,html.jb-studio-document #ro
 @supports not (top:anchor(bottom)){.catalog-filter-menu:popover-open{right:16px;top:20vh}}
 @media(min-width:1120px){#shop-section[data-catalog-page] .jb-catalog-grid{grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}}
 @media(max-width:699px){#shop-section[data-catalog-page] .catalog-heading{grid-template-columns:minmax(0,1fr) minmax(132px,47%)}}
+
+/* Default cinematic palette: override the legacy full-bleed burgundy shop layer at its source. */
+.site-shell[data-cinematic-palette] #shop-section.customer-catalog{--category-ground:var(--cin-dark)!important;background:transparent!important;background-image:none!important;color:var(--cin-ink)!important}
+.site-shell[data-cinematic-palette] #shop-section.customer-catalog::before,.site-shell[data-cinematic-palette] #shop-section.customer-catalog::after{content:none!important;display:none!important;background:none!important;box-shadow:none!important}
+.site-shell[data-cinematic-palette] #shop-section.customer-catalog [data-flow-box="product.card.body"]{color:var(--cin-ink)!important}
+.site-shell[data-cinematic-palette] #shop-section.customer-catalog .jb-product-card{background:color-mix(in srgb,var(--cin-dark) 84%,var(--cin-ink) 16%)!important;border-color:color-mix(in srgb,var(--cin-ink) 30%,transparent)!important}
+.site-shell[data-cinematic-palette] #shop-section.customer-catalog .jb-card-buy,.site-shell[data-cinematic-palette] #shop-section.customer-catalog .jb-card-buy:enabled:hover{background:var(--cin-ink)!important;color:var(--cin-on-ink)!important}
+.site-shell[data-cinematic-palette] #shop-section.customer-catalog [data-flow-box="product.card.price-actions"] button:not(.jb-card-buy){color:var(--cin-ink)!important;border-color:var(--cin-ink)!important}
+.site-shell[data-cinematic-palette] #shop-section.customer-catalog [data-flow-box="product.card.price-actions"] button:not(.jb-card-buy):enabled:hover{background:var(--cin-ink)!important;color:var(--cin-on-ink)!important}
