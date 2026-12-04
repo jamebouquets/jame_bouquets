@@ -32,7 +32,7 @@ export default function CheckoutModal({
   const [couponText, setCouponText] = useState('');
   const [couponError, setCouponError] = useState('');
   const [couponBusy, setCouponBusy] = useState(false);
-  const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discount: number; email: string; items: string; freeDelivery?:boolean; pin?:string; mode?:string } | null>(null);
+  const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discount: number; email: string; items: string; freeDelivery?:boolean; sellingAt?:number|null; pin?:string; mode?:string } | null>(null);
   const [areaConfirmed, setAreaConfirmed] = useState(false);
   const [noPreferredDate, setNoPreferredDate] = useState(false);
   const [saveAddress, setSaveAddress] = useState(false);
@@ -141,7 +141,7 @@ export default function CheckoutModal({
   const minimumDeliveryDate = validShipping?.earliestDeliveryDate || validShipping?.estimatedDeliveryDate || null;
   const discount = validCoupon?.discount || 0;
   const configuredCodFee = Math.max(0, Number(storeSettings.codHandlingCharge || 0));
-  const codFee = paymentMethod === 'COD' ? configuredCodFee : 0;
+  const codFee = paymentMethod === 'COD' && validCoupon?.sellingAt==null ? configuredCodFee : 0;
   const finalTotal = deliveryFee === null ? 0 : Math.max(0, subtotal - discount) + deliveryFee + codFee;
 
   const update = (key: keyof CustomerDetails, value: string) => {
@@ -204,7 +204,7 @@ export default function CheckoutModal({
         items: cartItems.map(item => ({ productId: item.bouquet.id, quantity: item.quantity, selectedSize: item.selectedSize })),
       });
       if (!result.success || (!result.discountAmount&&!result.freeDelivery)) throw new Error(result.error || 'This offer is not available for your order.');
-      setAppliedCoupon({ code, discount: result.discountAmount||0, email: effectiveEmail, items: cartKey, freeDelivery:result.freeDelivery===true, pin:customer.pincode, mode:deliveryMode });
+      setAppliedCoupon({ code, discount: result.discountAmount||0, email: effectiveEmail, items: cartKey, freeDelivery:result.freeDelivery===true, sellingAt:result.sellingAt, pin:customer.pincode, mode:deliveryMode });
     } catch (err: any) {
       setCouponError(err.message || 'Could not check this offer.');
     } finally {
