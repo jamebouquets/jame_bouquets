@@ -138,7 +138,7 @@ export interface Coupon {
   redeemedCustomerEmail?:string;
   id: string;
   code: string;
-  discountType: 'PERCENT' | 'AMOUNT';
+  discountType: 'PERCENT' | 'AMOUNT' | 'SELL_AT';
   discountValue: number;
   expiresAt: string;
   applicableProductIds: string[];
