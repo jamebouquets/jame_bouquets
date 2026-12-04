@@ -1,3 +1,4 @@
+import {orderStatusLabel} from '../../shared/accountOrderRules';
 import type { Order } from '../types';
 
 function trackingDate(value: string) {
@@ -16,13 +17,13 @@ export default function CarrierTracking({ order }: { order: Order }) {
   const complete = order.status === 'Delivered' || order.status === 'Cancelled';
   const orderStage = order.status === 'Pending' ? 'Preparing your order' :
     order.status === 'Ready for Ship' && shipment?.waybill ? 'Awaiting courier pickup or first scan' : order.status;
-  const status = complete ? order.status : shipment?.trackingStatus || orderStage;
+  const status = orderStatusLabel(order.status);
 
   return (
     <section className="space-y-2 rounded-2xl border border-stone-200 bg-stone-50 p-4" aria-label="Delivery tracking">
       <h3 className="text-[11px] font-bold uppercase tracking-wider text-stone-500">Delivery tracking</h3>
       <p className="text-base font-semibold text-stone-900" aria-live="polite">{status}</p>
-      {shipment?.waybill && <p className="text-xs text-stone-600">{courier ? `${courier} AWB` : 'Tracking number'}{' '}
+      {order.paymentProgress&&<p className="text-xs text-stone-600">Payment: {order.paymentProgress}</p>}{order.exchangeRequest&&<p className="text-xs font-medium text-rose-700">{order.exchangeRequest.status}</p>}{shipment?.trackingStatus&&!complete&&<p className="text-xs text-stone-600">Courier: {shipment.trackingStatus}</p>}{shipment?.waybill && <p className="text-xs text-stone-600">{courier ? `${courier} AWB` : 'Tracking number'}{' '}
         <span className="font-mono">{shipment.waybill}</span>
       </p>}
       {eta && !complete && <p className="text-xs text-stone-600">
