@@ -789,6 +789,9 @@ export default function App() {
         if(name&&areas[name]){navigate(areas[name]);return;}
         if(copy==='navButton.4'||copy==='tracking.signIn'){navigate('auth');return;}
         if(copy==='navButton.2'||copy==='footer.track'){navigate('tracking');return;}
+        if(copy==='cinematic.nav.products'){navigate('catalog');return;}
+        if(copy==='cinematic.nav.custom'){navigate('custom-orders');return;}
+        if(copy==='cinematic.nav.about'){document.getElementById('ribbon-story')?.scrollIntoView({block:'start'});return;}
         if(copy==='navButton.0'||copy==='footer.browse'){navigate('catalog');return;}
         if(copy==='navButton.3'||copy==='footer.aboutLink'){document.getElementById('ribbon-story')?.scrollIntoView({block:'start'});return;}
         if(action&&(name==='mobile-menu-toggle'||name==='search-toggle-btn'||name==='local')){
@@ -1147,7 +1150,7 @@ export default function App() {
                 onExploreClick={() => scrollToSection('shop-section')}
                 featuredProduct={bouquets.find(product => product.featured && product.inStock && product.imageUrl) || null}
                 onFeaturedClick={navigateToProduct}
-                /> : siteContent.theme === "default" ? <CinematicHero scenes={siteContent.cinematicScenes} hint={siteContent.cinematicHint} initialIndex={cinematicIndex} onScene={setCinematicIndex} onExplore={() => scrollToSection("shop-section")} /> : <BouquetPoster theme={siteContent.theme} offer={siteContent.offers[siteContent.theme]} />}
+                /> : siteContent.theme === "default" ? <CinematicHero studioPreview={studioPreview} onProducts={()=>navigateCatalogue()} onAbout={()=>scrollToSection("ribbon-story")} onCustom={navigateCustomOrders} scenes={siteContent.cinematicScenes} hint={siteContent.cinematicHint} initialIndex={cinematicIndex} onScene={setCinematicIndex} onExplore={() => scrollToSection("shop-section")} /> : <BouquetPoster theme={siteContent.theme} offer={siteContent.offers[siteContent.theme]} />}
                 </div>
               </div>
             );
