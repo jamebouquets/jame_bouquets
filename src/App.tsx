@@ -232,7 +232,8 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [allProducts,setAllProducts]=useState(()=>window.location.pathname.replace(/\/$/,'')==='/all-products');
   const [customOrdersOpen,setCustomOrdersOpen]=useState(()=>window.location.pathname.replace(/\/$/,'')==='/custom-orders');
-  const [sortBy,setSortBy]=useState('featured');
+  const [sortBy,setSortBy]=useState('default');
+  const [catalogueSeed,setCatalogueSeed]=useState(()=>Math.floor(Math.random()*2147483647));
   const [availability,setAvailability]=useState('all');
 
   // Modals & Drawers
@@ -338,7 +339,7 @@ export default function App() {
     if(window.location.pathname!=='/all-products')window.history.pushState({},'','/all-products');
     setProfileOpen(false);setCustomOrdersOpen(false);setProductId(null);setAllProducts(true);setIsOwnerView(false);setSelectedCategory(category);
     if(!preserveSearch)setSearchQuery('');
-    setAvailability('all');window.scrollTo({top:0,behavior:'smooth'});
+    setAvailability('all');setSortBy('default');setCatalogueSeed(Math.floor(Math.random()*2147483647));window.scrollTo({top:0,behavior:'smooth'});
   };
   const navigateHome = (category?: string) => {navigateCatalogue(category||'ALL');};
   const navigateCustomOrders=()=>{
@@ -732,8 +733,10 @@ export default function App() {
     return matchesCategory && matchesAllTerms;
   });
 
-  const catalogueProducts=filteredBouquets.filter(p=>availability==='all'||(availability==='in'?p.inStock:!p.inStock)).sort((a,b)=>sortBy==='price-low'?a.price-b.price:sortBy==='price-high'?b.price-a.price:sortBy==='name'?a.title.localeCompare(b.title):sortBy==='newest'?(Date.parse(b.createdAt)||0)-(Date.parse(a.createdAt)||0):Number(!!b.featured)-Number(!!a.featured));
-  const featuredProducts=productListings.filter(p=>p.featured);
+  const randomRank=(p:{id:string;listingSize?:ProductSizeKey})=>{let h=2166136261^catalogueSeed;for(const ch of p.id+':'+(p.listingSize||'')){h=Math.imul(h^ch.charCodeAt(0),16777619);}h^=h>>>16;h=Math.imul(h,0x45d9f3b);h^=h>>>16;return h>>>0;};
+  const shuffleCatalogue=sortBy==='default'&&selectedCategory==='ALL'&&availability==='all'&&!searchQuery.trim()&&!androidApp;
+  const catalogueProducts=filteredBouquets.filter(p=>availability==='all'||(availability==='in'?p.inStock:!p.inStock)).sort((a,b)=>sortBy==='price-low'?a.price-b.price:sortBy==='price-high'?b.price-a.price:sortBy==='name'?a.title.localeCompare(b.title):sortBy==='newest'?(Date.parse(b.createdAt)||0)-(Date.parse(a.createdAt)||0):shuffleCatalogue?randomRank(a)-randomRank(b):Number(!!b.featured)-Number(!!a.featured));
+  const featuredProducts=bouquets.filter(p=>p.featured).flatMap(p=>{const variants=productListings.filter(v=>v.id===p.id);const chosen=variants.find(v=>v.listingSize===p.featuredSize)||variants[0];return chosen?[chosen]:[];});
   // Navigation scroll helpers
   const scrollToSection = (id: string) => {
     if (productId || allProducts) {
@@ -913,7 +916,7 @@ export default function App() {
                 <div className={androidApp ? 'flex flex-wrap gap-2' : 'catalog-filter-wrap'}>
                   {!androidApp && <button type="button" popoverTarget="catalog-filter-options" aria-label="Filter products" title="Filter products" className="catalog-filter-trigger"><Filter size={18} aria-hidden="true"/></button>}
                   <div id="catalog-filter-options" popover={androidApp ? undefined : 'auto'} className={androidApp ? 'flex flex-wrap gap-2' : 'catalog-filter-menu'}>
-                    <label className="text-xs font-medium"><CustomerCopy id="catalog.sort" fallback="Sort by"/> <select aria-label="Sort by" value={sortBy} onChange={e=>setSortBy(e.target.value)} className="ml-1 rounded border bg-white px-2 py-2"><option value="featured">Featured first</option><option value="newest">Newest</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="name">Name: A–Z</option></select></label><label className="text-xs font-medium">Availability <select aria-label="Availability filter" value={availability} onChange={e=>setAvailability(e.target.value)} className="ml-1 rounded border bg-white px-2 py-2"><option value="all">All</option><option value="in">In stock</option><option value="out">Out of stock</option></select></label>
+                    <label className="text-xs font-medium"><CustomerCopy id="catalog.sort" fallback="Sort by"/> <select aria-label="Sort by" value={sortBy} onChange={e=>setSortBy(e.target.value)} className="ml-1 rounded border bg-white px-2 py-2"><option value="default">Default</option><option value="featured">Featured first</option><option value="newest">Newest</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="name">Name: A–Z</option></select></label><label className="text-xs font-medium">Availability <select aria-label="Availability filter" value={availability} onChange={e=>setAvailability(e.target.value)} className="ml-1 rounded border bg-white px-2 py-2"><option value="all">All</option><option value="in">In stock</option><option value="out">Out of stock</option></select></label>
                   </div>
                 </div>
               </div>}
@@ -950,7 +953,7 @@ export default function App() {
                 {!featuredOnly&&<button
                   onClick={() => {
                     setSelectedCategory('ALL');
-                    setSearchQuery('');setAvailability('all');
+                    setSearchQuery('');setAvailability('all');setSortBy('default');
                   }}
                   className="mt-4 px-5 py-2 rounded-xl bg-stone-900 text-white text-xs font-semibold"
                 >
