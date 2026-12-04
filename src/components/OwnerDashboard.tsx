@@ -1,3 +1,4 @@
+import {FULFILMENT_STATUSES,orderStatusLabel,PREPARATION_STATUSES} from '../../shared/accountOrderRules';
 import AppDownloadsCard from './AppDownloadsCard';
 import {AccountDeletionManager,RewardCustomerList} from './RewardRestrictions';
 import RewardManager from './RewardManager';
@@ -433,7 +434,7 @@ export default function OwnerDashboard({
               
               {/* Status Pills */}
               <div className="flex flex-wrap gap-1.5">
-                {(['ALL', 'Pending', 'Confirmed', 'Order Placed', 'Ready for Ship', 'Delivered', 'Cancelled'] as const).map((filter) => (
+                {(['ALL', ...FULFILMENT_STATUSES] as const).map((filter) => (
                   <button
                     key={filter}
                     onClick={() => setStatusFilter(filter)}
@@ -546,12 +547,7 @@ export default function OwnerDashboard({
                                 onChange={(e) => onUpdateOrderStatus(order.id, e.target.value as OrderStatus)}
                                 className={`text-xs font-bold py-1.5 px-2.5 rounded-xl border focus:outline-none focus:ring-2 focus:ring-rose-500 cursor-pointer ${getStatusBadge(order.status)}`}
                               >
-                                <option value="Order Placed">Order Placed</option>
-                                <option value="Pending">Pending</option>
-                                <option value="Confirmed">Confirmed</option>
-                                <option value="Ready for Ship" disabled={!['Order Placed','Pending','Confirmed','Ready for Ship'].includes(order.status)||order.payment.method!=='COD'&&order.payment.paymentStatus!=='Verified'}>Ready for Ship</option>
-                                <option value="Delivered">Delivered</option>
-                                <option value="Cancelled">Cancelled</option>
+                                {FULFILMENT_STATUSES.map(status=><option key={status} value={status} disabled={status==='Ready for Ship'&&(!PREPARATION_STATUSES.includes(order.status)&&order.status!=='Ready for Ship'||order.payment.method!=='COD'&&order.payment.paymentStatus!=='Verified')}>{orderStatusLabel(status)}</option>)}
                               </select>
                             </div>
                           </td>
@@ -567,7 +563,7 @@ export default function OwnerDashboard({
                               <Eye className="w-3.5 h-3.5" />
                               <span>View Details</span>
                             </button>
-                            {order.rewardGift&&<p className="mt-1 text-xs text-emerald-700">Free reward: {order.rewardGift.title}</p>}{order.refundPending&&<p className="mt-1 text-xs text-red-700">Refund review required</p>}{order.returnRequest&&<p className="mt-1 text-xs text-amber-700" title={order.returnRequest.details}>Return requested: {order.returnRequest.reason}</p>}
+                            {order.rewardGift&&<p className="mt-1 text-xs text-emerald-700">Free reward: {order.rewardGift.title}</p>}{order.refundPending&&<p className="mt-1 text-xs text-red-700">Refund review required</p>}{order.exchangeRequest&&<p className="mt-1 text-xs text-amber-700">{order.exchangeRequest.status}</p>}{order.paymentProgress&&<p className="mt-1 text-xs text-stone-600">{order.paymentProgress}</p>}{order.returnRequest&&<p className="mt-1 text-xs text-amber-700" title={order.returnRequest.details}>Previous issue: {order.returnRequest.reason}</p>}
                             <button type="button" className="ml-2 text-xs text-red-700 underline" onClick={async()=>{const confirmation=prompt('Type DELETE ORDER to permanently remove this order from the active list.');if(confirmation!=='DELETE ORDER')return;try{await apiDeleteOrder(order.id,confirmation);onOrderDeleted(order.id);}catch(e){alert(e instanceof Error?e.message:'Could not delete order.');}}}>Delete</button>
                           </td>
 
