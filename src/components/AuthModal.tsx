@@ -114,7 +114,7 @@ export default function AuthModal({isOpen,initialMode='login',onClose,onLoginSuc
   const buttons={login:'Sign in',register:'Create account',otp:'Verify code',password:'Set password',details:'Submit',recover:''};
   return <dialog ref={dialog} className="ag-dialog" aria-label="Jame Bouquets account" onCancel={e=>{e.preventDefault();if(!busy)onClose();}}>
     <main className="ag-scene"><div className="ag-brand">Jame Bouquets</div><button className="ag-close" aria-label="Close" disabled={busy} onClick={onClose}><X size={20}/></button>
-    <section className="ag-art" aria-hidden="true"><div className="ag-flower"/></section>
+    <section className="ag-art" aria-hidden="true" onPointerMove={e=>{if(e.pointerType!=='mouse')return;const el=e.currentTarget,r=el.getBoundingClientRect();el.style.setProperty('--ag-ry',((e.clientX-r.left)/r.width-.5)*12+'deg');el.style.setProperty('--ag-rx',(.5-(e.clientY-r.top)/r.height)*8+'deg');}} onPointerLeave={e=>{e.currentTarget.style.setProperty('--ag-ry','0deg');e.currentTarget.style.setProperty('--ag-rx','0deg');}}><div className="ag-floor-shadow"/><div className="ag-bouquet-perspective"><div className="ag-flower"><img src="https://res.cloudinary.com/ajq29txd/image/upload/v1796336753/red.webp" alt="" draggable={false} decoding="async"/></div></div></section>
     <section className="ag-panel" data-flow-box="auth.panel">{step==='recover'?<PasswordRecovery initialEmail={email} onBack={()=>change('login')} onDone={address=>{change('login');setEmail(address);setNotice('Password updated. Sign in to continue.');}}/>:<>
     <h1>{headings[step]}</h1>{notice&&<p role="status">{notice}</p>}
     <form onSubmit={submit}><fieldset disabled={busy}>
