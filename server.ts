@@ -330,12 +330,20 @@ function couponApplicableBase(coupon: any, items: any[]) {
 
   return base;
 }
+function fixedSellingPrice(coupon:any,items:any[]){
+  if(coupon?.discountType!=='SELL_AT')return null;
+  const value=Number(coupon.discountValue);
+  const base=couponApplicableBase(coupon,items);
+  // Restrict to one eligible item to prevent unlimited merchandise at a single fixed order price.
+  if(items.length!==1||items[0].quantity!==1||!Number.isFinite(value)||value<=0||value>base||base<=0)return null;
+  return Math.round(value*100)/100;
+}
 function calculateCouponDiscount(coupon:any,items:any[]){
   const base=couponApplicableBase(coupon,items);
   if (base <= 0) return 0;
   const value = Number(coupon.discountValue || 0);
   if (!Number.isFinite(value) || value <= 0) return 0;
-  const discount = coupon.discountType === 'PERCENT' ? base * value / 100 : value;
+  const discount = coupon.discountType === 'SELL_AT' ? base-(fixedSellingPrice(coupon,items)??base) : coupon.discountType === 'PERCENT' ? base * value / 100 : value;
   return Math.min(Math.max(0, Math.round(discount * 100) / 100), base);
 }
 
@@ -1909,7 +1917,7 @@ async function startServer() {
     try{
       const c=req.body||{},prefix=normalizeCouponPrefix(c.prefix),count=Number(c.quantity),value=Number(c.discountValue);
       if(!prefix||!Number.isInteger(count)||count<1||count>MAX_COUPON_BATCH)return res.status(400).json({success:false,error:'Use a 2–10 character letter/number prefix and generate 1–100 codes.'});
-      if(!['PERCENT','AMOUNT'].includes(c.discountType)||!Number.isFinite(value)||value<0||(value===0&&c.freeDelivery!==true)||(c.discountType==='PERCENT'&&value>100))return res.status(400).json({success:false,error:'Invalid discount.'});
+      if(!['PERCENT','AMOUNT','SELL_AT'].includes(c.discountType)||!Number.isFinite(value)||value<0||(value===0&&(c.freeDelivery!==true||c.discountType==='SELL_AT'))||(c.discountType==='PERCENT'&&value>100))return res.status(400).json({success:false,error:'Invalid discount.'});
       const expiry=String(c.expiresAt||'');
       if(!validCouponExpiry(expiry,indiaTodayPlusDays(0)))return res.status(400).json({success:false,error:'Choose a valid expiry date today or later.'});
       const ids=Array.isArray(c.applicableProductIds)?[...new Set<string>(c.applicableProductIds.filter((x:unknown)=>typeof x==='string'&&x.length>0&&x.length<=160))].slice(0,500):[];
@@ -1932,8 +1940,8 @@ async function startServer() {
       const code = String(c.code || '').trim().toUpperCase();
       const value = Number(c.discountValue);
       if (!/^[A-Z0-9_-]{3,30}$/.test(code)) return res.status(400).json({ success: false, error: 'Coupon code must be 3-30 letters, numbers, hyphens or underscores.' });
-      if (!['PERCENT','AMOUNT'].includes(c.discountType)) return res.status(400).json({ success: false, error: 'Invalid discount type.' });
-      if (!Number.isFinite(value) || value < 0 || (value===0&&c.freeDelivery!==true) || (c.discountType === 'PERCENT' && value > 100)) return res.status(400).json({ success: false, error: 'Invalid discount value.' });
+      if (!['PERCENT','AMOUNT','SELL_AT'].includes(c.discountType)) return res.status(400).json({ success: false, error: 'Invalid discount type.' });
+      if (!Number.isFinite(value) || value < 0 || (value===0&&(c.freeDelivery!==true||c.discountType==='SELL_AT')) || (c.discountType === 'PERCENT' && value > 100)) return res.status(400).json({ success: false, error: 'Invalid discount value.' });
       if (!validCouponExpiry(c.expiresAt,indiaTodayPlusDays(0))) return res.status(400).json({ success: false, error: 'Expiry date must be today or later.' });
       const rawUsageLimit = c.usageLimitPerCustomer;
       const hasUsageLimit = rawUsageLimit !== undefined && rawUsageLimit !== null && String(rawUsageLimit).trim() !== '';
@@ -1959,7 +1967,7 @@ async function startServer() {
         updatedAt: new Date().toISOString(),
       };
       coupon.singleUse=c.singleUse===true;
-      coupon.publicOffer=c.publicOffer===true&&!coupon.singleUse;
+      coupon.publicOffer=c.publicOffer===true&&!coupon.singleUse&&coupon.discountType!=='SELL_AT';
       if (usageLimit !== undefined&&!coupon.singleUse) coupon.usageLimitPerCustomer = usageLimit;
       const existing=await mongoFindCoupon(code);
       if(existing&&existing.id!==coupon.id)return res.status(409).json({success:false,error:'This code already exists. Edit or activate its existing card.'});
@@ -2014,10 +2022,12 @@ async function startServer() {
       if (!database) return res.status(503).json({ success: false, error: 'Database is unavailable.' });
       const pricedItems = await resolveCouponItems(items, database);
       const discountAmount = calculateCouponDiscount(coupon, pricedItems);
-      const freeDelivery=couponFreeDelivery(coupon,req.body?.pincode,req.body?.deliveryMode)&&couponApplicableBase(coupon,pricedItems)>0;
+      const sellingAt=fixedSellingPrice(coupon,pricedItems);
+      if(coupon.discountType==='SELL_AT'&&(sellingAt===null||items.length!==1||Number(items[0].quantity)!==1||req.body?.deliveryMode==='express'))return res.status(400).json({success:false,error:'Selling-at coupons require one eligible item, quantity one, and standard or local delivery.'});
+      const freeDelivery=sellingAt!==null||(couponFreeDelivery(coupon,req.body?.pincode,req.body?.deliveryMode)&&couponApplicableBase(coupon,pricedItems)>0);
       if (discountAmount <= 0&&!freeDelivery) return res.status(400).json({ success: false, error: 'This coupon does not apply to the selected products or delivery PIN code.' });
       const {redeemedCustomerEmail,redeemedCustomerId,redeemedOrderId,redeemedOrderNumber,...publicCoupon}=coupon;
-      return res.json({ success: true, coupon:publicCoupon, discountAmount, freeDelivery });
+      return res.json({ success: true, coupon:publicCoupon, discountAmount, freeDelivery, sellingAt });
     } catch (err: any) { return res.status(500).json({ success: false, error: 'Request failed. Please try again.' }); }
   });
 
@@ -2199,7 +2209,7 @@ async function startServer() {
       const paymentMethod=body.payment?.method??'PREPAID';
       if(!['PREPAID','COD','CONTACT_LATER'].includes(paymentMethod))return res.status(400).json({success:false,error:'Select prepaid or cash on delivery.'});
       const configuredCodFee=Number(shippingSettings.codHandlingCharge||0);
-      const codHandlingCharge=paymentMethod==='COD'&&Number.isInteger(configuredCodFee)&&configuredCodFee>=0?configuredCodFee:0;
+      let codHandlingCharge=paymentMethod==='COD'&&Number.isInteger(configuredCodFee)&&configuredCodFee>=0?configuredCodFee:0;
       let discountAmount = 0;
       const couponCode = String(body.couponCode || '').trim().toUpperCase();
       let couponDoc: any = null;
@@ -2215,7 +2225,10 @@ async function startServer() {
         if (couponDoc.usageLimitPerCustomer) { const uses = await mongoCountCustomerCouponUses(couponCode, customerEmail); if (uses === null || uses >= Number(couponDoc.usageLimitPerCustomer)) return res.status(400).json({ success: false, error: 'Coupon usage limit reached for this customer.' }); }
         const couponItems = normalizedItems.map(item => ({ productId: item.bouquet.id, quantity: item.quantity, price: item.bouquet.price, selectedSize: item.selectedSize }));
         discountAmount = calculateCouponDiscount(couponDoc, couponItems);
-        freeCouponDelivery=couponFreeDelivery(couponDoc,String(c.pincode),deliveryMode)&&couponApplicableBase(couponDoc,couponItems)>0;
+        const sellingAt=fixedSellingPrice(couponDoc,couponItems);
+        if(couponDoc.discountType==='SELL_AT'&&(sellingAt===null||deliveryMode==='express'))return res.status(400).json({success:false,error:'Selling-at coupons require one eligible item, quantity one, and standard or local delivery.'});
+        if(sellingAt!==null)codHandlingCharge=0;
+        freeCouponDelivery=sellingAt!==null||(couponFreeDelivery(couponDoc,String(c.pincode),deliveryMode)&&couponApplicableBase(couponDoc,couponItems)>0);
         if (discountAmount <= 0&&!freeCouponDelivery) return res.status(400).json({ success: false, error: 'This coupon does not apply to the selected products or delivery PIN code.' });
       }
       const freeDeliveryThreshold = Number(shippingSettings.freeDeliveryThreshold || 0);
