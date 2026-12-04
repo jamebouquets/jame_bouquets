@@ -309,7 +309,8 @@ function calculateCouponDiscount(coupon: any, items: any[]) {
   // have already had their prices resolved from the database.
   const applicable = items.filter((item: any) => {
     const id = String(item?.bouquet?.id || item?.productId || '').trim();
-    return id && (applicableIds.length === 0 || applicableIds.some((allowed: string) => allowed === id));
+    const size = item?.selectedSize || item?.bouquet?.selectedSize;
+    return id && (applicableIds.length === 0 || applicableIds.includes(id) || (isProductSize(size) && applicableIds.includes(id+'::'+size)));
   });
 
   const base = applicable.reduce((sum: number, item: any) => {
@@ -346,7 +347,7 @@ async function resolveCouponItems(items: any[], database: any) {
         ? productSizeFor(product as any, size) : null;
       if (hasProductSizes({ category: product.category, sizeOptions: product.sizeOptions }) && !variant) continue;
       pricedItems.push({
-        productId: String(product.id || productId), quantity,
+        productId: String(product.id || productId), quantity, selectedSize: variant?.size,
         price: variant ? variant.price : Number(product.price || 0),
       });
     }
@@ -2194,7 +2195,7 @@ async function startServer() {
         if(uniqueCouponUnavailable(couponDoc))return res.status(409).json({success:false,error:'This single-use coupon has already been redeemed.'});
         if (couponDoc.firstOrderOnly && await mongoHasCustomerOrder(customerEmail)) return res.status(400).json({ success: false, error: 'This coupon is only valid on your first order.' });
         if (couponDoc.usageLimitPerCustomer) { const uses = await mongoCountCustomerCouponUses(couponCode, customerEmail); if (uses === null || uses >= Number(couponDoc.usageLimitPerCustomer)) return res.status(400).json({ success: false, error: 'Coupon usage limit reached for this customer.' }); }
-        const couponItems = normalizedItems.map(item => ({ productId: item.bouquet.id, quantity: item.quantity, price: item.bouquet.price }));
+        const couponItems = normalizedItems.map(item => ({ productId: item.bouquet.id, quantity: item.quantity, price: item.bouquet.price, selectedSize: item.selectedSize }));
         discountAmount = calculateCouponDiscount(couponDoc, couponItems);
         if (discountAmount <= 0) return res.status(400).json({ success: false, error: 'This coupon does not apply to the selected products.' });
       }
