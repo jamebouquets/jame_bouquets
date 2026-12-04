@@ -72,6 +72,7 @@ export default function BouquetEditorModal({
   const [category, setCategory] = useState<RibbonBouquet['category']>(bouquetToEdit?.category || 'Ribbon Bouquets');
   const [whatsInsideText, setWhatsInsideText] = useState((bouquetToEdit?.whatsInside || []).join('\n'));
   const [featured, setFeatured] = useState(bouquetToEdit?.featured ?? true);
+  const [featuredSize,setFeaturedSize]=useState<ProductSizeKey>(bouquetToEdit?.featuredSize || PRODUCT_SIZE_KEYS.find(k=>sizeRows[k].enabled) || 'S');
   const [inStock, setInStock] = useState(bouquetToEdit?.inStock ?? true);
 
   // Cloudinary upload status
@@ -177,6 +178,7 @@ export default function BouquetEditorModal({
       category: category.trim() || 'Other',
       whatsInside: whatsInsideText.split('\n').map(item => item.trim()).filter(Boolean),
       featured,
+      featuredSize: sizeOptions.find(o=>o.size===featuredSize)?.size || sizeOptions[0].size,
       inStock,
       createdAt: bouquetToEdit?.createdAt || new Date().toISOString(),
     };
@@ -425,6 +427,7 @@ export default function BouquetEditorModal({
                 Featured on Homepage
               </label>
             </div>
+            {featured&&<label className="block text-xs font-medium text-stone-700 mt-3">Homepage display size<select className={fieldClass} value={sizeRows[featuredSize].enabled?featuredSize:PRODUCT_SIZE_KEYS.find(k=>sizeRows[k].enabled)||''} onChange={e=>setFeaturedSize(e.target.value as ProductSizeKey)}>{PRODUCT_SIZE_KEYS.filter(k=>sizeRows[k].enabled).map(k=><option key={k} value={k}>{sizeRows[k].name||PRODUCT_SIZE_LABELS[k]}</option>)}</select><span className="block mt-1 text-stone-500">Only this size appears on the homepage. All enabled sizes remain in All Products.</span></label>}
           </div>
 
           {saveError && <p role="alert" className="text-sm text-red-700">{saveError}</p>}
