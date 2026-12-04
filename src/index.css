@@ -1848,3 +1848,12 @@ html.jb-studio-document,html.jb-studio-document body,html.jb-studio-document #ro
 @media(max-width:699px){.site-shell #shop-section[data-catalog-page] .catalog-heading{grid-template-columns:minmax(0,1fr) minmax(120px,48%);gap:10px}.site-shell #shop-section[data-catalog-page] .jb-shop-filter-strip{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.site-shell #shop-section[data-catalog-page] .jb-catalog-grid{gap:9px}.site-shell #shop-section[data-catalog-page] .jb-card-title{font-size:13px!important}.site-shell #shop-section[data-catalog-page] .jb-card-image{margin:6px 6px 0}.site-shell #shop-section[data-catalog-page] [data-flow-box="product.card.body"]{padding:8px}.site-shell #shop-section[data-catalog-page] .jb-shop-filter{padding:8px 10px}}
 
 @media(max-width:699px){.site-shell #shop-section.customer-catalog[data-catalog-page]{padding-inline:16px}}
+
+/* Search is opened on demand rather than occupying the navigation row. */
+.site-shell .jb-nav-inner .jb-search-popup{position:absolute;z-index:60;right:clamp(12px,3vw,32px);top:calc(100% + 10px);width:min(440px,calc(100vw - 24px));padding:12px;background:#fff!important;color:#292524!important;border:1px solid #e7e5e4;border-radius:18px;box-shadow:0 14px 50px #0002;animation:jb-search-in .2s ease-out}
+.site-shell .jb-search-popup input,.site-shell .jb-search-popup button,.site-shell .jb-search-popup span{color:#292524!important}
+.site-shell .jb-search-popup input{background:transparent!important}
+.site-shell .jb-search-popup > div:first-child{border-radius:12px;background:#f7f7f7;border-color:#ececec}
+.site-shell .jb-search-popup > div:nth-child(2){position:static!important;border:0;padding:4px 0 0;box-shadow:none}
+@keyframes jb-search-in{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.site-shell .jb-nav-inner .jb-search-popup{animation:none}}
