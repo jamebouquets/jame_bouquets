@@ -88,3 +88,12 @@ export function customSizeMap(value: unknown): Record<ProductSizeKey, number> {
   return validateCustomSizeFlowers(value) ? Object.fromEntries(PRODUCT_SIZE_KEYS.map(k => [k, value[k]])) as Record<ProductSizeKey, number>
     : { ...DEFAULT_CUSTOM_SIZE_FLOWERS };
 }
+
+/** Size photos are optional: prefer selected size, then first populated size in S/M/L/XL order, then legacy cover. */
+export function productPhotosFor(product: {price:number;flowerCount:number;sizeOptions?:unknown;category?:string;imageUrl?:string}, size?:unknown):string[]{
+  const options=normalizeProductSizes(product);
+  const own=options.find(o=>o.size===size)?.images?.filter(validProductImage)||[];
+  if(own.length)return own;
+  const shared=options.find(o=>o.images?.some(validProductImage))?.images?.filter(validProductImage)||[];
+  return shared.length?shared:product.imageUrl&&validProductImage(product.imageUrl)?[product.imageUrl]:[];
+}
