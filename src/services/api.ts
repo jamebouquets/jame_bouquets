@@ -244,6 +244,7 @@ export function normalizeCatalogProducts(value: unknown): RibbonBouquet[] {
       sizeOptions: Array.isArray(item.sizeOptions) ? item.sizeOptions : undefined,
       inStock: item.inStock !== false,
       featured: item.featured === true,
+      featuredSize: ['S','M','L','XL'].includes(item.featuredSize) ? item.featuredSize : undefined,
       createdAt: typeof item.createdAt === 'string' ? item.createdAt : '',
     }];
   });
