@@ -1816,7 +1816,7 @@ html.jb-studio-document,html.jb-studio-document body,html.jb-studio-document #ro
 .site-shell #shop-section.customer-catalog .jb-card-image img.jb-card-photo{display:block;width:100%!important;height:100%!important;object-fit:cover!important;object-position:center}
 
 /* Standalone catalogue: clean neutral editorial grid; homepage and app remain unchanged. */
-.site-shell #shop-section.customer-catalog[data-catalog-page]{--category-ground:#fff!important;background:#fff!important;background-image:none!important;color:#202124!important;padding:clamp(18px,2.1vw,34px) clamp(16px,4vw,64px);min-height:calc(100svh - 80px)}
+.site-shell #shop-section.customer-catalog[data-catalog-page]{--category-ground:#fff!important;background:#fff!important;background-image:none!important;color:#202124!important;padding:clamp(18px,2.1vw,34px) clamp(16px,5.5vw,88px);min-height:calc(100svh - 80px)}
 .site-shell #shop-section.customer-catalog[data-catalog-page]::before{background:#fff!important;box-shadow:0 0 0 100vmax #fff}
 .site-shell #shop-section[data-catalog-page] .catalog-heading{grid-template-columns:minmax(0,1fr) minmax(160px,290px);gap:14px 20px;margin-bottom:18px}
 .site-shell #shop-section[data-catalog-page] .catalog-heading h2{font:500 clamp(22px,2vw,28px)/1.2 system-ui,sans-serif!important;letter-spacing:-.04em;color:#202124!important}
