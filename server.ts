@@ -5,7 +5,7 @@ import {VIP_RANKS,DEFAULT_VIP_BADGES,resolveVipBadge,type VipBadgeVersion,type V
 import {customerRewards} from './server/rewards';
 import {hasProductSizes as rewardHasSizes,productSizeFor as rewardSizeFor,PRODUCT_SIZE_LABELS as rewardSizeLabels} from './shared/productSizes';
 import {otpEmail,orderEmail} from './server/emailTemplates';
-import {accountBanned} from './shared/accountOrderRules';
+import {accountBanned,FULFILMENT_STATUSES,EXCHANGE_STATUSES,PAYMENT_PROGRESS,PREPARATION_STATUSES,SHIPPING_STATUSES} from './shared/accountOrderRules';
 import {syncGoogleSheets} from './server/googleSheets';
 import {normalizeExpiryEdits,validCouponExpiry} from './shared/couponExpiry';
 import {generateCouponCode,normalizeCouponPrefix,MAX_COUPON_BATCH,uniqueCouponUnavailable} from './shared/uniqueCoupons';
@@ -2264,7 +2264,7 @@ async function startServer() {
     const db=await getMongoDb();if(!db)return res.status(503).json({success:false,error:'Database unavailable.'});
     const collection=db.collection('orders');
     const order=await collection.findOne({id:req.params.id});
-    if(!order||!['Order Placed','Pending'].includes(order.status))return res.status(409).json({success:false,error:'Only active orders can be dispatched.'});
+    if(!order||!PREPARATION_STATUSES.includes(order.status))return res.status(409).json({success:false,error:'Only active orders can be dispatched.'});
     if(localShipping(order.customer.pincode))return res.status(409).json({success:false,error:'This is a local delivery order.'});
     const isCod=order.payment?.method==='COD';
     if(isCod){
@@ -2281,7 +2281,7 @@ async function startServer() {
     const at=new Date().toISOString();
     const initial={state:'manifesting',provider,paymentMode:isCod?'cod':'prepaid',codAmount,environment,warehouse:isShadowfax?sfPickup.name:warehouse,parcel,deliveryMode:order.deliveryMode==='express'?'express':'standard',estimatedCourierFee:quote.shippingCharge,customerDeliveryFee:order.deliveryFee,startedAt:at,pickupDate:date,pickupTime:time};
     // Atomic durable lock. Timeouts/uncertain provider outcomes require manual reconciliation, not automatic retries.
-    const lock=await collection.updateOne({id:order.id,status:{$in:['Order Placed','Pending']},courierShipment:{$exists:false},'payment.method':order.payment.method,'payment.paymentStatus':order.payment.paymentStatus},{$set:{courierShipment:initial,updatedAt:at}});
+    const lock=await collection.updateOne({id:order.id,status:{$in:PREPARATION_STATUSES},courierShipment:{$exists:false},'payment.method':order.payment.method,'payment.paymentStatus':order.payment.paymentStatus},{$set:{courierShipment:initial,updatedAt:at}});
     if(lock.modifiedCount!==1)return res.status(409).json({success:false,error:'Dispatch already started; refresh the order.'});
     let waybill='',stage='manifesting';
     const persist=async(state:string,extra:any={},ready=false)=>{await collection.updateOne({id:order.id},{$set:{courierShipment:{...initial,state,...(waybill?{waybill}:{}),...extra},...(ready?{status:'Ready for Ship'}:{}),updatedAt:new Date().toISOString()}});};
@@ -2335,7 +2335,7 @@ async function startServer() {
       if(!cod&&order.courierShipment)return res.status(409).json({success:false,error:'Reconcile the existing shipment before editing payment.'});
       const now=new Date().toISOString();
       const filter={id:order.id,status:order.status,'payment.method':order.payment?.method,'payment.paymentStatus':order.payment?.paymentStatus,...(cod?{}:{courierShipment:{$exists:false}})};
-      const result=await orders.updateOne(filter,{$set:{'payment.paymentStatus':'Verified','payment.paidAt':now,...(order.orderType==='Custom'?{status:'Order Placed'}:{}),updatedAt:now}});
+      const result=await orders.updateOne(filter,{$set:{'payment.paymentStatus':'Verified','payment.paidAt':now,paymentProgress:null,...(order.orderType==='Custom'?{status:'Order Placed'}:{}),updatedAt:now}});
       if(!result.matchedCount)return res.status(409).json({success:false,error:'Order changed. Refresh and try again.'});
       const updated=await orders.findOne({id:order.id});
       if(updated?.customer?.email){try{const branding=await mongoGetSettings();await sendEmailWithAgentMail({to:updated.customer.email,channel:'orders',...orderEmail(updated,branding?.logoUrl,'paid')});}catch{console.warn('Payment acknowledgement email failed');}}
@@ -2346,11 +2346,23 @@ async function startServer() {
     const auth=await getCustomerAuth(req);if(!auth?.email)return res.sendStatus(401);
     try{const order=await mongoCancelOrder(req.params.id,auth.email,String(req.body?.reason||'').trim().slice(0,500),auth.email);if(!order)return res.status(409).json({success:false,error:'Order cannot be cancelled after packing or courier booking.'});return res.json({success:true,order});}catch{return res.status(503).json({success:false,error:'Cancellation unavailable.'});}
   });
-  app.post('/api/customers/orders/:id/return',requireClientHeader,async(req,res)=>{
+  app.post('/api/customers/orders/:id/exchange',requireClientHeader,async(req,res)=>{
     const auth=await getCustomerAuth(req);if(!auth?.email)return res.sendStatus(401);
     const reason=String(req.body?.reason||'');const details=String(req.body?.details||'').trim().slice(0,1000);
     if(!['Damaged or defective','Wrong item','Not as described','Delivery issue','Other concern'].includes(reason)||!details)return res.status(400).json({success:false,error:'Choose a reason and describe the issue.'});
-    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const order=await db.collection('orders').findOneAndUpdate({id:req.params.id,...await accountOrderFilter(db,auth.email),status:'Delivered',returnRequest:{$exists:false}},{$set:{returnRequest:{reason,details,status:'Requested',requestedAt:new Date().toISOString()},updatedAt:new Date().toISOString()}},{returnDocument:'after'});if(!order)return res.status(409).json({success:false,error:'Return request unavailable or already submitted.'});return res.json({success:true,order});}catch{return res.status(503).json({success:false,error:'Could not submit request.'});}
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const order=await db.collection('orders').findOneAndUpdate({id:req.params.id,...await accountOrderFilter(db,auth.email),status:'Delivered',deliveredAt:{$gte:new Date(Date.now()-30*3600000).toISOString(),$lte:new Date().toISOString()},returnRequest:{$exists:false},exchangeRequest:{$exists:false}},{$set:{exchangeRequest:{reason,details,status:'Exchange Requested',requestedAt:new Date().toISOString()},updatedAt:new Date().toISOString()}},{returnDocument:'after'});if(!order)return res.status(409).json({success:false,error:'Exchange unavailable, already requested, or the 30-hour window has closed.'});return res.json({success:true,order});}catch{return res.status(503).json({success:false,error:'Could not submit request.'});}
+  });
+  app.patch('/api/admin/orders/:id/progress',requireOwner,requireClientHeader,async(req,res)=>{
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const orders=db.collection('orders'),order=await orders.findOne({id:req.params.id});if(!order)return res.sendStatus(404);
+      const kind=req.body?.kind,status=String(req.body?.status||''),now=new Date().toISOString();let fields:any={updatedAt:now};
+      if(kind==='exchange'&&EXCHANGE_STATUSES.some(s=>s===status)&&order.status==='Delivered'&&order.exchangeRequest){fields['exchangeRequest.status']=status;fields['exchangeRequest.updatedAt']=now;}
+      else if(kind==='payment'&&PAYMENT_PROGRESS.some(s=>s===status)){
+        if(status==='Refund Initiated'||status==='Refunded'){if(order.payment?.paymentStatus!=='Verified'&&order.payment?.paymentStatus!=='Refunded'&&!order.refundPending)return res.status(409).json({success:false,error:'No verified payment to refund.'});fields.refundPending=status!=='Refunded';if(status==='Refunded')fields['payment.paymentStatus']='Refunded';}
+        else if(order.payment?.paymentStatus==='Verified'||order.payment?.paymentStatus==='Refunded')return res.status(409).json({success:false,error:'Payment already verified or refunded.'});
+        fields.paymentProgress=status;
+      }else return res.status(400).json({success:false,error:'Invalid progress update.'});
+      const updated=await orders.findOneAndUpdate({_id:order._id,status:order.status,updatedAt:order.updatedAt},{$set:fields},{returnDocument:'after'});if(!updated)return res.status(409).json({success:false,error:'Order changed. Refresh and retry.'});return res.json({success:true,order:updated});
+    }catch{return res.status(503).json({success:false,error:'Could not update progress.'});}
   });
   app.delete('/api/admin/orders/:id',requireOwner,requireClientHeader,async(req,res)=>{
     if(req.body?.confirmation!=='DELETE ORDER')return res.status(400).json({success:false,error:'Type DELETE ORDER exactly.'});
@@ -2358,7 +2370,7 @@ async function startServer() {
   });
   app.patch('/api/orders/:id/status', requireOwner, requireClientHeader, async (req, res) => {
     try {
-      const allowed = new Set(['Order Placed', 'Pending', 'Confirmed', 'Ready for Ship', 'Delivered', 'Cancelled']);
+      const allowed = new Set<string>(FULFILMENT_STATUSES);
       const status = String(req.body?.status || '');
       if (!allowed.has(status)) return res.status(400).json({ success: false, error: 'Invalid order status.' });
       const database=await getMongoDb();if(!database)return res.status(503).json({success:false,error:'Database unavailable.'});
@@ -2367,19 +2379,20 @@ async function startServer() {
       if(order.status==='Cancelled'&&status!=='Cancelled')return res.status(409).json({success:false,error:'Cancelled orders cannot be reopened. Create a new order.'});
       if(status==='Cancelled'&&order.status!=='Cancelled'){const cancelled=await mongoCancelOrder(order.id,null,'Cancelled by administrator',ADMIN_EMAIL);if(!cancelled)return res.status(409).json({success:false,error:'Reconcile shipment before cancelling.'});return res.json({success:true,connected:true,order:cancelled});}
       if(status==='Order Placed'&&order.orderType==='Custom'&&order.payment?.paymentStatus!=='Verified')return res.status(409).json({success:false,error:'Custom orders must be prepaid and marked Paid before they are placed.'});
-      if(status==='Confirmed'&&order.orderType!=='Custom')return res.status(400).json({success:false,error:'Confirmed status is only for custom enquiries.'});
+
       if(status==='Confirmed'&&order.orderType==='Custom'&&!order.customDetails?.finalPrice)return res.status(409).json({success:false,error:'Set the final custom price before confirming the order.'});
       if(status==='Ready for Ship'){
         if(order.status==='Ready for Ship')return res.json({success:true,connected:true,order});
-        if(!['Order Placed','Pending'].includes(order.status))return res.status(409).json({success:false,error:'Only active orders can be prepared for shipping.'});
+        if(!PREPARATION_STATUSES.includes(order.status))return res.status(409).json({success:false,error:'Only active orders can be prepared for shipping.'});
         if(order.payment?.method!=='COD'&&order.payment?.paymentStatus!=='Verified')return res.status(409).json({success:false,error:'Mark prepaid payment as Paid first.'});
         if(!order.shippingEstimate?.localDelivery&&!localShipping(String(order.customer?.pincode||'')))return res.status(409).json({success:false,error:'Use the Ready for Ship shipment confirmation to request courier pickup.'});
-        const result=await orders.updateOne({id:order.id,status:{$in:['Order Placed','Pending']},courierShipment:{$exists:false},'payment.method':order.payment.method,'payment.paymentStatus':order.payment.paymentStatus},{$set:{status,updatedAt:new Date().toISOString()}});
+        const result=await orders.updateOne({id:order.id,status:{$in:PREPARATION_STATUSES},courierShipment:{$exists:false},'payment.method':order.payment.method,'payment.paymentStatus':order.payment.paymentStatus},{$set:{status,updatedAt:new Date().toISOString()}});
         if(!result.matchedCount)return res.status(409).json({success:false,error:'Order changed. Refresh before retrying.'});
         return res.json({success:true,connected:true,order:await orders.findOne({id:order.id})});
       }
+      if(order.status==='Delivered'&&status!=='Delivered')return res.status(409).json({success:false,error:'Delivered orders cannot be reopened; use exchange management.'});
       // Do not mark an order cancelled/reopened while a courier shipment is active or uncertain.
-      if(order.courierShipment&&status!==order.status&&(status!=='Delivered'||order.courierShipment.state!=='pickup_requested'))return res.status(409).json({success:false,error:'Reconcile the courier shipment in its portal before changing this order status.'});
+      if(order.courierShipment&&status!==order.status&&(!SHIPPING_STATUSES.includes(status)||!order.courierShipment.waybill||order.courierShipment.state!=='pickup_requested'))return res.status(409).json({success:false,error:'Reconcile the courier shipment in its portal before changing this order status.'});
       const updatedResult=await orders.updateOne({id:order.id,status:order.status,...(order.courierShipment?{'courierShipment.state':order.courierShipment.state}:{courierShipment:{$exists:false}})},{$set:{status,updatedAt:new Date().toISOString(),...(status==='Delivered'&&order.status!=='Delivered'?{deliveredAt:new Date().toISOString()}:{})}});
       if(!updatedResult.matchedCount)return res.status(409).json({success:false,error:'Order changed. Refresh before retrying.'});
       const updated=await orders.findOne({id:order.id});
