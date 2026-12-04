@@ -299,7 +299,16 @@ function indiaTodayPlusDays(days: number) {
   return d.toISOString().slice(0, 10);
 }
 
-function calculateCouponDiscount(coupon: any, items: any[]) {
+function couponDeliverySettings(c: any) {
+  if(c.freeDelivery!==true)return {freeDelivery:false,freeDeliveryPinCodes:[]};
+  const pins=c.freeDeliveryPinCodes;
+  if(!Array.isArray(pins)||pins.length>500||pins.some((p:any)=>typeof p!=='string'||!/^\d{6}$/.test(p)))return null;
+  return {freeDelivery:true,freeDeliveryPinCodes:[...new Set<string>(pins)]};
+}
+function couponFreeDelivery(coupon:any,pin:unknown,mode:unknown){
+  return coupon?.freeDelivery===true && mode!=='express' && typeof pin==='string' && /^\d{6}$/.test(pin) && Array.isArray(coupon.freeDeliveryPinCodes) && (coupon.freeDeliveryPinCodes.length===0||coupon.freeDeliveryPinCodes.includes(pin));
+}
+function couponApplicableBase(coupon: any, items: any[]) {
   const applicableIds = Array.isArray(coupon.applicableProductIds)
     ? coupon.applicableProductIds.map((id: any) => String(id).trim()).filter(Boolean)
     : [];
@@ -319,6 +328,10 @@ function calculateCouponDiscount(coupon: any, items: any[]) {
     return sum + (Number.isFinite(price) && price > 0 ? price : 0) * (Number.isFinite(quantity) ? quantity : 0);
   }, 0);
 
+  return base;
+}
+function calculateCouponDiscount(coupon:any,items:any[]){
+  const base=couponApplicableBase(coupon,items);
   if (base <= 0) return 0;
   const value = Number(coupon.discountValue || 0);
   if (!Number.isFinite(value) || value <= 0) return 0;
@@ -1896,15 +1909,16 @@ async function startServer() {
     try{
       const c=req.body||{},prefix=normalizeCouponPrefix(c.prefix),count=Number(c.quantity),value=Number(c.discountValue);
       if(!prefix||!Number.isInteger(count)||count<1||count>MAX_COUPON_BATCH)return res.status(400).json({success:false,error:'Use a 2–10 character letter/number prefix and generate 1–100 codes.'});
-      if(!['PERCENT','AMOUNT'].includes(c.discountType)||!Number.isFinite(value)||value<=0||(c.discountType==='PERCENT'&&value>100))return res.status(400).json({success:false,error:'Invalid discount.'});
+      if(!['PERCENT','AMOUNT'].includes(c.discountType)||!Number.isFinite(value)||value<0||(value===0&&c.freeDelivery!==true)||(c.discountType==='PERCENT'&&value>100))return res.status(400).json({success:false,error:'Invalid discount.'});
       const expiry=String(c.expiresAt||'');
       if(!validCouponExpiry(expiry,indiaTodayPlusDays(0)))return res.status(400).json({success:false,error:'Choose a valid expiry date today or later.'});
       const ids=Array.isArray(c.applicableProductIds)?[...new Set<string>(c.applicableProductIds.filter((x:unknown)=>typeof x==='string'&&x.length>0&&x.length<=160))].slice(0,500):[];
+      const delivery=couponDeliverySettings(c);if(!delivery)return res.status(400).json({success:false,error:'Enter valid six-digit PIN codes.'});
       const now=new Date().toISOString(),batchId=crypto.randomUUID();
       for(let attempt=0;attempt<3;attempt++){
         const codes=new Set<string>();
         while(codes.size<count)codes.add(generateCouponCode(prefix));
-        const coupons=[...codes].map(code=>({id:'coupon-'+crypto.randomUUID(),code,singleUse:true,batchId,discountType:c.discountType,discountValue:value,expiresAt:expiry,applicableProductIds:ids,firstOrderOnly:Boolean(c.firstOrderOnly),active:c.active!==false,createdAt:now,updatedAt:now}));
+        const coupons=[...codes].map(code=>({id:'coupon-'+crypto.randomUUID(),code,singleUse:true,batchId,discountType:c.discountType,discountValue:value,expiresAt:expiry,applicableProductIds:ids,...delivery,firstOrderOnly:Boolean(c.firstOrderOnly),active:c.active!==false,createdAt:now,updatedAt:now}));
         try{const saved=await mongoCreateUniqueCoupons(coupons);if(!saved)return res.status(503).json({success:false,error:'Database unavailable.'});return res.status(201).json({success:true,coupons:saved});}
         catch(err:any){if(err?.code!==11000||attempt===2)throw err;}
       }
@@ -1919,7 +1933,7 @@ async function startServer() {
       const value = Number(c.discountValue);
       if (!/^[A-Z0-9_-]{3,30}$/.test(code)) return res.status(400).json({ success: false, error: 'Coupon code must be 3-30 letters, numbers, hyphens or underscores.' });
       if (!['PERCENT','AMOUNT'].includes(c.discountType)) return res.status(400).json({ success: false, error: 'Invalid discount type.' });
-      if (!Number.isFinite(value) || value <= 0 || (c.discountType === 'PERCENT' && value > 100)) return res.status(400).json({ success: false, error: 'Invalid discount value.' });
+      if (!Number.isFinite(value) || value < 0 || (value===0&&c.freeDelivery!==true) || (c.discountType === 'PERCENT' && value > 100)) return res.status(400).json({ success: false, error: 'Invalid discount value.' });
       if (!validCouponExpiry(c.expiresAt,indiaTodayPlusDays(0))) return res.status(400).json({ success: false, error: 'Expiry date must be today or later.' });
       const rawUsageLimit = c.usageLimitPerCustomer;
       const hasUsageLimit = rawUsageLimit !== undefined && rawUsageLimit !== null && String(rawUsageLimit).trim() !== '';
@@ -1930,7 +1944,9 @@ async function startServer() {
       const applicableProductIds = Array.isArray(c.applicableProductIds)
         ? c.applicableProductIds.map(String).map((id: string) => id.trim()).filter(Boolean)
         : [];
+      const delivery=couponDeliverySettings(c);if(!delivery)return res.status(400).json({success:false,error:'Enter valid six-digit PIN codes.'});
       const coupon: any = {
+        ...delivery,
         id: String(c.id || `coupon-${crypto.randomUUID()}`),
         code,
         discountType: c.discountType,
@@ -1998,9 +2014,10 @@ async function startServer() {
       if (!database) return res.status(503).json({ success: false, error: 'Database is unavailable.' });
       const pricedItems = await resolveCouponItems(items, database);
       const discountAmount = calculateCouponDiscount(coupon, pricedItems);
-      if (discountAmount <= 0) return res.status(400).json({ success: false, error: 'This coupon does not apply to the selected products.' });
+      const freeDelivery=couponFreeDelivery(coupon,req.body?.pincode,req.body?.deliveryMode)&&couponApplicableBase(coupon,pricedItems)>0;
+      if (discountAmount <= 0&&!freeDelivery) return res.status(400).json({ success: false, error: 'This coupon does not apply to the selected products or delivery PIN code.' });
       const {redeemedCustomerEmail,redeemedCustomerId,redeemedOrderId,redeemedOrderNumber,...publicCoupon}=coupon;
-      return res.json({ success: true, coupon:publicCoupon, discountAmount });
+      return res.json({ success: true, coupon:publicCoupon, discountAmount, freeDelivery });
     } catch (err: any) { return res.status(500).json({ success: false, error: 'Request failed. Please try again.' }); }
   });
 
@@ -2186,6 +2203,7 @@ async function startServer() {
       let discountAmount = 0;
       const couponCode = String(body.couponCode || '').trim().toUpperCase();
       let couponDoc: any = null;
+      let freeCouponDelivery=false;
       if (couponCode) {
         const auth = await getCustomerAuth(req);
         if (auth?.role !== 'customer' || !auth.email || !(await mongoFindCustomerByEmail(auth.email))?.isVerified || auth.email !== customerEmail) return res.status(401).json({ success: false, error: 'Sign in with a verified account and use its email to apply coupons.' });
@@ -2197,10 +2215,11 @@ async function startServer() {
         if (couponDoc.usageLimitPerCustomer) { const uses = await mongoCountCustomerCouponUses(couponCode, customerEmail); if (uses === null || uses >= Number(couponDoc.usageLimitPerCustomer)) return res.status(400).json({ success: false, error: 'Coupon usage limit reached for this customer.' }); }
         const couponItems = normalizedItems.map(item => ({ productId: item.bouquet.id, quantity: item.quantity, price: item.bouquet.price, selectedSize: item.selectedSize }));
         discountAmount = calculateCouponDiscount(couponDoc, couponItems);
-        if (discountAmount <= 0) return res.status(400).json({ success: false, error: 'This coupon does not apply to the selected products.' });
+        freeCouponDelivery=couponFreeDelivery(couponDoc,String(c.pincode),deliveryMode)&&couponApplicableBase(couponDoc,couponItems)>0;
+        if (discountAmount <= 0&&!freeCouponDelivery) return res.status(400).json({ success: false, error: 'This coupon does not apply to the selected products or delivery PIN code.' });
       }
       const freeDeliveryThreshold = Number(shippingSettings.freeDeliveryThreshold || 0);
-      deliveryFee=customerShippingFee(deliveryFee,subtotal,freeDeliveryThreshold,deliveryMode);
+      deliveryFee=freeCouponDelivery?0:customerShippingFee(deliveryFee,subtotal,freeDeliveryThreshold,deliveryMode);
       const totalAmount = Math.round((Math.max(0, subtotal - discountAmount) + deliveryFee + codHandlingCharge) * 100) / 100;
       if(Math.abs(Number(body.totalAmount)-totalAmount)>0.009 || Math.abs(Number(body.deliveryFee)-deliveryFee)>0.009 || !Number.isFinite(Number(body.totalAmount)) || !Number.isFinite(Number(body.deliveryFee))) return res.status(409).json({success:false,error:'Order price or shipping changed. Refresh checkout to review the updated amount.'});
       const now = new Date().toISOString();
