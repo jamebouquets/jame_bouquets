@@ -1810,3 +1810,7 @@ html.jb-studio-document,html.jb-studio-document body,html.jb-studio-document #ro
 .site-shell[data-cinematic-palette] #shop-section.customer-catalog .jb-card-buy,.site-shell[data-cinematic-palette] #shop-section.customer-catalog .jb-card-buy:enabled:hover{background:var(--cin-ink)!important;color:var(--cin-on-ink)!important}
 .site-shell[data-cinematic-palette] #shop-section.customer-catalog [data-flow-box="product.card.price-actions"] button:not(.jb-card-buy){color:var(--cin-ink)!important;border-color:var(--cin-ink)!important}
 .site-shell[data-cinematic-palette] #shop-section.customer-catalog [data-flow-box="product.card.price-actions"] button:not(.jb-card-buy):enabled:hover{background:var(--cin-ink)!important;color:var(--cin-on-ink)!important}
+
+/* Product thumbnails retain the square crop selected in the product editor. */
+.site-shell #shop-section.customer-catalog .jb-card-image{aspect-ratio:1/1!important;flex-shrink:0;overflow:hidden;border-radius:10px}
+.site-shell #shop-section.customer-catalog .jb-card-image img.jb-card-photo{display:block;width:100%!important;height:100%!important;object-fit:cover!important;object-position:center}
