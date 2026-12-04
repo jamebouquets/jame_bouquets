@@ -102,10 +102,11 @@ export function startShadowfaxReconciliation(getOrders:()=>Promise<Collection|nu
           try{
             const host=environment==='staging'?'https://dale.staging.shadowfax.in/api':'https://dale.shadowfax.in/api';
             const response=await fetch(host+'/v4/clients/orders/'+encodeURIComponent(awb)+'/track/',{headers:{Authorization:'Token '+token,Accept:'application/json'},signal:AbortSignal.timeout(8000)});
-            if(!response.ok)continue;
+            if(!response.ok){console.warn('Shadowfax tracking HTTP status',environment,response.status);continue;}
             const data=await response.json() as any;
-            if(data?.message!=='Success'||data.order_details?.awb_number!==awb||data.order_details?.client_order_id!==order.orderNumber||!Array.isArray(data.tracking_details))continue;
+            if(data?.message!=='Success'||data.order_details?.awb_number!==awb||data.order_details?.client_order_id!==order.orderNumber||!Array.isArray(data.tracking_details)){console.warn('Shadowfax tracking response validation', {environment,success:data?.message==='Success',awbMatches:data?.order_details?.awb_number===awb,referenceMatches:data?.order_details?.client_order_id===order.orderNumber,hasTrackingArray:Array.isArray(data?.tracking_details),topLevelKeys:Object.keys(data||{}).slice(0,15)});continue;}
             const events=data.tracking_details.filter((x:any)=>!x.awb_number||x.awb_number===awb).map(trackingEvent).filter((x:any):x is TrackingEvent=>Boolean(x)).sort((a:TrackingEvent,b:TrackingEvent)=>a.at.localeCompare(b.at));
+            console.info('Shadowfax tracking parsed events', {environment,received:data.tracking_details.length,valid:events.length,codes:[...new Set(events.map((e:TrackingEvent)=>e.code))]});
             for(const event of events.slice(-60)){
               if(await applyTrackingEvent(orders,order,event,data.order_details.promised_delivery_date)){
                 const fresh=await orders.findOne({_id:order._id});if(!fresh)break;order=fresh;
