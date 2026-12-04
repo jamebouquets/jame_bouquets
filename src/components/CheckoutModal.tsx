@@ -32,7 +32,7 @@ export default function CheckoutModal({
   const [couponText, setCouponText] = useState('');
   const [couponError, setCouponError] = useState('');
   const [couponBusy, setCouponBusy] = useState(false);
-  const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discount: number; email: string; items: string } | null>(null);
+  const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discount: number; email: string; items: string; freeDelivery?:boolean; pin?:string; mode?:string } | null>(null);
   const [areaConfirmed, setAreaConfirmed] = useState(false);
   const [noPreferredDate, setNoPreferredDate] = useState(false);
   const [saveAddress, setSaveAddress] = useState(false);
@@ -132,12 +132,12 @@ export default function CheckoutModal({
   const subtotal = shipping?.pin === customer.pincode && shipping.key === shippingCartKey
     ? shipping.subtotal
     : cartItems.reduce((sum, item) => sum + item.bouquet.price * item.quantity, 0);
-  const couponIsCurrent = Boolean(appliedCoupon && appliedCoupon.email === effectiveEmail && appliedCoupon.items === cartKey);
+  const couponIsCurrent = Boolean(appliedCoupon && appliedCoupon.email === effectiveEmail && appliedCoupon.items === cartKey && appliedCoupon.pin === customer.pincode && appliedCoupon.mode === deliveryMode);
   const validCoupon = couponIsCurrent ? appliedCoupon : null;
   const options = shipping?.pin === customer.pincode && shipping.key === shippingCartKey ? shipping.options : [];
   const validShipping = options.find(option => option.deliveryMode === deliveryMode) || null;
   const freeDeliveryEligible = validShipping?.freeDeliveryEligible === true;
-  const deliveryFee = validShipping?.customerDeliveryFee ?? null;
+  const deliveryFee = validShipping ? (validCoupon?.freeDelivery ? 0 : validShipping.customerDeliveryFee) : null;
   const minimumDeliveryDate = validShipping?.earliestDeliveryDate || validShipping?.estimatedDeliveryDate || null;
   const discount = validCoupon?.discount || 0;
   const configuredCodFee = Math.max(0, Number(storeSettings.codHandlingCharge || 0));
@@ -200,11 +200,11 @@ export default function CheckoutModal({
     setCouponBusy(true);
     try {
       const result = await apiValidateCoupon({
-        code, email: effectiveEmail,
+        code, email: effectiveEmail, pincode:customer.pincode, deliveryMode,
         items: cartItems.map(item => ({ productId: item.bouquet.id, quantity: item.quantity, selectedSize: item.selectedSize })),
       });
-      if (!result.success || !result.discountAmount) throw new Error(result.error || 'This offer is not available for your order.');
-      setAppliedCoupon({ code, discount: result.discountAmount, email: effectiveEmail, items: cartKey });
+      if (!result.success || (!result.discountAmount&&!result.freeDelivery)) throw new Error(result.error || 'This offer is not available for your order.');
+      setAppliedCoupon({ code, discount: result.discountAmount||0, email: effectiveEmail, items: cartKey, freeDelivery:result.freeDelivery===true, pin:customer.pincode, mode:deliveryMode });
     } catch (err: any) {
       setCouponError(err.message || 'Could not check this offer.');
     } finally {
@@ -488,7 +488,7 @@ export default function CheckoutModal({
                 </div>
                 {!effectiveEmail && <p className="mt-2 text-[11px] text-stone-500">An email address is required to validate a coupon code.</p>}
                 {couponError && <p role="alert" className="mt-2 text-xs text-red-700">{couponError}</p>}
-                {validCoupon && <p className="mt-2 text-xs text-emerald-800">Code {validCoupon.code} applied · Save {money(discount)}</p>}
+                {validCoupon && <p className="mt-2 text-xs text-emerald-800">Code {validCoupon.code} applied {discount>0?' · Save '+money(discount):''}{validCoupon.freeDelivery?' · Free delivery':''}</p>}
                 {appliedCoupon && !couponIsCurrent && <p className="mt-2 text-xs text-amber-800">Order details changed. Reapply the coupon to confirm eligibility.</p>}
               </section>
 
@@ -511,7 +511,7 @@ export default function CheckoutModal({
               <h2 className="font-serif text-xl">Bill details</h2>
               <div className="mt-5 space-y-3 text-sm">
                 <div className="flex justify-between gap-3"><span>Product subtotal</span><span>{money(subtotal)}</span></div>
-                {validCoupon && <div className="flex justify-between gap-3 text-emerald-800"><span>Coupon {validCoupon.code} discount</span><span>−{money(discount)}</span></div>}
+                {validCoupon && discount>0 && <div className="flex justify-between gap-3 text-emerald-800"><span>Coupon {validCoupon.code} discount</span><span>−{money(discount)}</span></div>}
                 <div className="flex justify-between gap-3"><span>Delivery charge</span><span>{deliveryFee === null ? 'Checking…' : deliveryFee === 0 ? 'Free' : money(deliveryFee)}</span></div>
                 {paymentMethod === 'COD' && <div className="flex justify-between gap-3"><span>COD handling charge</span><span>{money(codFee)}</span></div>}
                 <div className="flex justify-between gap-3 border-t border-stone-200 pt-4 text-lg font-semibold"><span>Final price to pay</span><span>{money(finalTotal)}</span></div>
