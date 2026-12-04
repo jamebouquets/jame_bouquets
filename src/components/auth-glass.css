@@ -27,20 +27,13 @@
 }
 @media(prefers-reduced-motion:reduce){.ag-flower{animation:none}}
 
-/* Sculpted white sliding account switch, inspired by a physical toggle. */
-.ag-panel .ag-switch-caption{font-size:12px;color:#766c71;margin-bottom:9px;text-align:center}
-.ag-panel .ag-mode-switch{position:relative;isolation:isolate;display:grid;grid-template-columns:1fr 1fr;max-width:280px;margin:0 auto;padding:4px;border:1px solid #d5d3d4;border-radius:999px;background:linear-gradient(180deg,#dcdde0,#f4f4f5);box-shadow:inset 0 2px 7px #0000001c,inset 0 -1px 2px #fff,0 1px 2px #ffffffcc;overflow:hidden}
-.ag-mode-thumb{position:absolute;z-index:-1;top:4px;bottom:4px;left:4px;width:calc(50% - 4px);border-radius:999px;background:linear-gradient(165deg,#fff 0%,#f7f7f8 46%,#e3e4e7 100%);border:1px solid #fff;box-shadow:inset 0 1px 3px #fff,0 3px 6px #4a4a5829,0 0 7px #ffffffaa;transition:transform .42s cubic-bezier(.22,.8,.25,1)}
+/* Compact white glass account selector: a clear selected surface and readable illuminated labels. */
+.ag-panel .ag-switch-caption{font-size:12px;color:#766c71;margin-bottom:10px;text-align:center}
+.ag-panel .ag-mode-switch{position:relative;isolation:isolate;display:grid;grid-template-columns:1fr 1fr;width:min(100%,248px);margin:0 auto;padding:4px;border:1px solid #d9d5d5;border-radius:999px;background:linear-gradient(180deg,#e7e3e4,#f6f3f3 65%,#eeeaeb);box-shadow:inset 0 2px 5px #49404a13,0 1px 1px #fff;overflow:hidden}
+.ag-mode-thumb{position:absolute;z-index:-1;top:4px;bottom:4px;left:4px;width:calc(50% - 4px);border-radius:999px;background:linear-gradient(165deg,#fff 0%,#fff 30%,#f9f7f7 62%,#ebe7e9 100%);border:1px solid #fff;box-shadow:inset 0 1px 2px #fff,inset 0 -1px 1px #d7cfd459,0 2px 5px #55414f22,0 0 9px #ffffffd9;transition:transform .38s cubic-bezier(.22,.8,.25,1)}
 .ag-mode-switch[data-mode=register] .ag-mode-thumb{transform:translateX(100%)}
-.ag-panel footer .ag-mode-switch button{position:relative;min-height:43px;padding:10px 12px;border:0;border-radius:999px;background:none;color:#6d6d76;text-decoration:none;font-size:13px;font-weight:500;transition:color .25s}
-.ag-panel footer .ag-mode-switch button[aria-pressed=true]{color:#22232a;font-weight:650;text-shadow:0 1px 2px #fff}
-.ag-panel footer .ag-mode-switch button:focus-visible{outline:2px solid #777;outline-offset:-3px}
+.ag-panel footer .ag-mode-switch button{position:relative;min-height:42px;padding:9px 10px;border:0;border-radius:999px;background:none;color:#5f555c;text-decoration:none;font-size:13px;font-weight:500;letter-spacing:.01em;transition:color .25s,text-shadow .25s}
+.ag-panel footer .ag-mode-switch button[aria-pressed=true]{color:#45142a;font-weight:650;text-shadow:0 0 8px #fff}
+.ag-panel footer .ag-mode-switch button:hover{color:#45142a;text-shadow:0 0 8px #fff}
+.ag-panel footer .ag-mode-switch button:focus-visible{outline:2px solid #84576b;outline-offset:-3px}
 @media(prefers-reduced-motion:reduce){.ag-mode-thumb{transition:none}}
-
-/* Pearl-white switch with polished specular edges and illuminated lettering. */
-.ag-panel .ag-mode-switch{max-width:280px;padding:5px;border:1px solid #b9b9c1;background:linear-gradient(180deg,#c4c5ce 0%,#e3e4e9 35%,#f4f4f7 76%,#c6c7ce 100%);box-shadow:inset 0 3px 7px #55556845,inset 0 -2px 3px #fff,0 2px 6px #4c44582b,0 1px 0 #fff;}
-.ag-mode-thumb{top:5px;bottom:5px;left:5px;width:calc(50% - 5px);border:1px solid #fff;background:radial-gradient(ellipse at 50% -10%,#fff 0%,#ffffffbd 25%,transparent 58%),linear-gradient(165deg,#fdfdff 0%,#ececf1 45%,#dadbe3 85%,#f9f9fc 100%);box-shadow:inset 0 2px 2px #fff,inset 0 -2px 3px #a2a4b36b,0 3px 5px #56566b45,0 0 8px #ffffffcf;}
-.ag-panel footer .ag-mode-switch button{min-height:46px;color:#575963;font-weight:600;letter-spacing:.02em;}
-.ag-panel footer .ag-mode-switch button[aria-pressed=true]{color:#262733;text-shadow:0 0 3px #fff,0 0 9px #fff,0 0 15px #fff;}
-.ag-panel footer .ag-mode-switch button[aria-pressed=false]{color:#fff;text-shadow:0 0 3px #fff,0 0 8px #fff,0 0 15px #fff,0 1px 2px #747683;}
-.ag-panel .ag-mode-switch:focus-within{box-shadow:inset 0 3px 7px #55556845,0 0 12px #fff9,0 2px 6px #4c44582b;}
