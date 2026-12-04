@@ -990,6 +990,7 @@ export default function App() {
   const storefrontNavigation = (<Navbar
             androidApp={androidApp&&!studioPreview}
             appShop={allProducts||Boolean(productId)||customOrdersOpen}
+            hideSearch={allProducts&&!productId}
             appTracking={trackingModalOpen}
             appProfile={profileOpen||authModalOpen}
             theme={siteContent.theme}
