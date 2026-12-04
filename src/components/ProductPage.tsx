@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, ChevronRight, Flower2, Minus, Plus, Share2, ShoppingBag, Star } from 'lucide-react';
 import type { RibbonBouquet } from '../types';
 import type { ProductSizeKey } from '../../shared/productSizes';
-import { PRODUCT_SIZE_KEYS, PRODUCT_SIZE_LABELS, hasProductSizes, discountPercent, normalizeProductSizes, productSizeFor } from '../../shared/productSizes';
+import { PRODUCT_SIZE_KEYS, PRODUCT_SIZE_LABELS, hasProductSizes, discountPercent, normalizeProductSizes, productSizeFor, productPhotosFor } from '../../shared/productSizes';
 import ProductReviews from './ProductReviews';
 import { apiCartShippingQuote, apiShippingLocation, type CourierQuote } from '../services/api';
 import type { ReviewSummary } from '../services/api';
@@ -97,7 +97,7 @@ export default function ProductPage({
     ? chosen?.originalPrice ?? (chosen?.price === product.price && !chosen?.name ? product.originalPrice : undefined)
     : product.originalPrice;
   const discount = discountPercent(chosenPrice ?? 0, originalPrice);
-  const photos = chosen?.images?.length ? chosen.images : product.imageUrl ? [product.imageUrl] : [];
+  const photos = productPhotosFor(product,chosen?.size);
   const photo = photos[photoIndex] ?? photos[0];
   const maxQuantity = Math.min(20, product.stockLeft ?? 20);
   const inStock = product.inStock !== false && maxQuantity > 0;
