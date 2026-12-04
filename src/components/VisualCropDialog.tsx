@@ -33,7 +33,7 @@ export default function VisualCropDialog({task,onClose}: {task:CropTask;onClose:
     const element=preview.current;
     if (!element) return;
     const resize=()=>{
-      const box=element.getBoundingClientRect();
+      const box={width:element.clientWidth,height:element.clientHeight};
       if(box.width > 0 && box.height > 0){const width=Math.round(box.width),height=Math.round(box.height);setView(old=>old.width===width&&old.height===height?old:{width,height});}
     };
     resize();
@@ -112,8 +112,9 @@ export default function VisualCropDialog({task,onClose}: {task:CropTask;onClose:
               className="relative w-full max-w-[580px] touch-none select-none overflow-hidden rounded-md border border-stone-300 bg-stone-200"
               style={{
                 aspectRatio: String(task.ratio),
-                width: task.ratio < 1 ? `min(70vw, ${Math.round(52*task.ratio)}dvh, 245px)` : '100%',
-                maxHeight: 'min(52dvh,440px)',
+                width: `min(100%, ${52*task.ratio}dvh, ${Math.min(580,440*task.ratio)}px)`,
+                flexShrink:0,
+                boxSizing:'content-box',
                 cursor:'grab',
               }}
               onPointerDown={onPointerDown} onPointerMove={onPointerMove}
