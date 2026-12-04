@@ -26,3 +26,13 @@
   .ag-panel{padding:24px clamp(14px,4vw,30px)}
 }
 @media(prefers-reduced-motion:reduce){.ag-flower{animation:none}}
+
+/* Sculpted white sliding account switch, inspired by a physical toggle. */
+.ag-panel .ag-switch-caption{font-size:12px;color:#766c71;margin-bottom:9px;text-align:center}
+.ag-panel .ag-mode-switch{position:relative;isolation:isolate;display:grid;grid-template-columns:1fr 1fr;max-width:280px;margin:0 auto;padding:4px;border:1px solid #d5d3d4;border-radius:999px;background:linear-gradient(180deg,#dcdde0,#f4f4f5);box-shadow:inset 0 2px 7px #0000001c,inset 0 -1px 2px #fff,0 1px 2px #ffffffcc;overflow:hidden}
+.ag-mode-thumb{position:absolute;z-index:-1;top:4px;bottom:4px;left:4px;width:calc(50% - 4px);border-radius:999px;background:linear-gradient(165deg,#fff 0%,#f7f7f8 46%,#e3e4e7 100%);border:1px solid #fff;box-shadow:inset 0 1px 3px #fff,0 3px 6px #4a4a5829,0 0 7px #ffffffaa;transition:transform .42s cubic-bezier(.22,.8,.25,1)}
+.ag-mode-switch[data-mode=register] .ag-mode-thumb{transform:translateX(100%)}
+.ag-panel footer .ag-mode-switch button{position:relative;min-height:43px;padding:10px 12px;border:0;border-radius:999px;background:none;color:#6d6d76;text-decoration:none;font-size:13px;font-weight:500;transition:color .25s}
+.ag-panel footer .ag-mode-switch button[aria-pressed=true]{color:#22232a;font-weight:650;text-shadow:0 1px 2px #fff}
+.ag-panel footer .ag-mode-switch button:focus-visible{outline:2px solid #777;outline-offset:-3px}
+@media(prefers-reduced-motion:reduce){.ag-mode-thumb{transition:none}}
