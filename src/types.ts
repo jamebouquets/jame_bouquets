@@ -25,6 +25,7 @@ export interface RibbonBouquet {
   category: string;
   whatsInside?: string[];
   featured?: boolean;
+  featuredSize?: ProductSizeKey;
   inStock: boolean;
   createdAt: string;
 }
