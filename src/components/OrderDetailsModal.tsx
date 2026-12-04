@@ -1,3 +1,5 @@
+import {FULFILMENT_STATUSES,EXCHANGE_STATUSES,PAYMENT_PROGRESS,orderStatusLabel,PREPARATION_STATUSES} from '../../shared/accountOrderRules';
+import {apiOrderProgress} from '../services/api';
 import CarrierTracking from './CarrierTracking';
 import { useState, useEffect, useRef } from 'react';
 import { estimateParcel, validParcel, chargeableGrams } from '../../shared/parcelShipping';
@@ -110,11 +112,11 @@ export default function OrderDetailsModal({ order, onClose, onUpdateStatus, onSh
             </div>
 
             <div className="flex flex-wrap gap-2">
-              {(['Order Placed', 'Pending', 'Ready for Ship', 'Delivered', 'Cancelled'] as OrderStatus[]).map((status) => (
+              {FULFILMENT_STATUSES.map((status) => (
                 <button
                   key={status}
                   type="button"
-                  disabled={busy||(status==='Ready for Ship'&&(order.orderType==='Custom'||!['Order Placed','Pending','Ready for Ship'].includes(order.status)))}
+                  disabled={busy||(status==='Ready for Ship'&&(order.orderType==='Custom'||!([...PREPARATION_STATUSES,'Ready for Ship']).includes(order.status)))}
                   onClick={() => {if(status==='Ready for Ship'&&order.status!=='Ready for Ship')shippingSection.current?.scrollIntoView({block:'center',behavior:'smooth'});onUpdateStatus(order.id,status);}}
                   className={`px-3 py-1.5 rounded-xl font-semibold text-xs transition-all cursor-pointer ${
                     order.status === status
@@ -244,7 +246,7 @@ export default function OrderDetailsModal({ order, onClose, onUpdateStatus, onSh
           )}
 
           <section ref={shippingSection} className="rounded-xl border border-stone-200 p-4 space-y-3">
-            <h3 className="font-semibold">Shipment management</h3><CarrierTracking order={order}/>{readyShipIntent&&<p className="text-sm font-medium text-violet-700" role="status">Ready for Ship: confirm the packed parcel, payment, date and courier charge below. The order status changes only after the courier accepts the shipment.</p>}<p className="text-sm font-medium">Delivery method: {order.deliveryMode==="express"?"Express":order.deliveryMode==="local"||order.shippingEstimate?.localDelivery?"Local":"Standard"}</p>{order.shippingEstimate?.estimatedDeliveryDate&&<p className="text-xs text-stone-600">Checkout arrival estimate: {order.shippingEstimate.estimatedDeliveryDate} · Preparation {order.shippingEstimate.preparationDays??3} days</p>}<p className="text-xs text-stone-600">Courier order reference: {order.orderNumber}</p>
+            <div className="space-y-3 border-b pb-4"><h3 className="font-semibold">Payment and exchange progress</h3><label className="block text-xs">Payment status<select className="block w-full rounded border p-2" value={order.paymentProgress||''} disabled={busy} onChange={async e=>{const status=e.target.value;if(!status||!confirm('Confirm payment progress: '+status+'?'))return;setBusy(true);try{const r=await apiOrderProgress(order.id,'payment',status);onShipmentUpdated?.(r.order);}catch(err){setMessage(err instanceof Error?err.message:'Update failed');}finally{setBusy(false);}}}><option value="">No additional payment update</option>{PAYMENT_PROGRESS.map(s=><option key={s}>{s}</option>)}</select></label>{order.exchangeRequest&&<label className="block text-xs">Exchange status · {order.exchangeRequest.reason}<p>{order.exchangeRequest.details}</p><select className="block w-full rounded border p-2" value={order.exchangeRequest.status} disabled={busy} onChange={async e=>{setBusy(true);try{const r=await apiOrderProgress(order.id,'exchange',e.target.value);onShipmentUpdated?.(r.order);}catch(err){setMessage(err instanceof Error?err.message:'Update failed');}finally{setBusy(false);}}}>{EXCHANGE_STATUSES.map(s=><option key={s}>{s}</option>)}</select></label>}</div><h3 className="font-semibold">Shipment management</h3><CarrierTracking order={order}/>{readyShipIntent&&<p className="text-sm font-medium text-violet-700" role="status">Ready for Ship: confirm the packed parcel, payment, date and courier charge below. The order status changes only after the courier accepts the shipment.</p>}<p className="text-sm font-medium">Delivery method: {order.deliveryMode==="express"?"Express":order.deliveryMode==="local"||order.shippingEstimate?.localDelivery?"Local":"Standard"}</p>{order.shippingEstimate?.estimatedDeliveryDate&&<p className="text-xs text-stone-600">Checkout arrival estimate: {order.shippingEstimate.estimatedDeliveryDate} · Preparation {order.shippingEstimate.preparationDays??3} days</p>}<p className="text-xs text-stone-600">Courier order reference: {order.orderNumber}</p>
             {order.shippingEstimate?.localDelivery||order.customer.pincode==='742101'?<p className="text-sm">Local delivery — arrange yourself, no courier pickup.</p>:<>
               <p className="text-sm">Customer delivery fee: ₹{order.deliveryFee} · Checkout courier estimate: {order.shippingEstimate?'₹'+order.shippingEstimate.shippingCharge:'Not recorded'}</p>
               {order.courierShipment?<div className="space-y-2 text-sm"><p>Carrier status: {order.courierShipment.trackingStatus||order.courierShipment.state.replaceAll('_',' ')}</p>{order.courierShipment.waybill&&<p>AWB: {order.courierShipment.waybill}</p>}{order.courierShipment.pickupId&&<p>Pickup ID: {order.courierShipment.pickupId}</p>}<p>Courier estimate ₹{order.courierShipment.estimatedCourierFee}. Check the original courier portal for label, pickup and final billing.</p><a href="https://shadowfax360.in/" target="_blank" rel="noreferrer" className="underline">Shadowfax360</a></div>:['Order Placed','Pending'].includes(order.status)&&<>
