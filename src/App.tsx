@@ -68,7 +68,7 @@ import {createCanvasSelectionBridge} from './studio/canvasPreviewBridge';
 import {historyShortcut} from './studio/historyShortcuts';
 import BouquetCard from './components/BouquetCard';
 import ProductPage from './components/ProductPage';
-import { PRODUCT_SIZE_LABELS, normalizeProductSizes, productSizeFor, hasProductSizes, isProductSize } from '../shared/productSizes';
+import { PRODUCT_SIZE_LABELS, normalizeProductSizes, productSizeFor, hasProductSizes, isProductSize, productPhotosFor } from '../shared/productSizes';
 import type { ProductSizeKey } from '../shared/productSizes';
 import RibbonStory from './components/RibbonStory';
 import CustomOrdersPage from './components/CustomOrdersPage';
@@ -459,7 +459,7 @@ export default function App() {
     const size = needsSize ? selectedSize || normalizeProductSizes(bouquet).find(v => v.available)?.size : undefined;
     const variant = needsSize ? productSizeFor(bouquet, size) : null;
     if (needsSize && !variant) { showToast('Select an available size for this product.'); return; }
-    const chosenBouquet = variant ? { ...bouquet, ...variant.parcel, price: variant.price, flowerCount: variant.flowerCount, imageUrl: variant.images?.[0] || bouquet.imageUrl } : bouquet;
+    const chosenBouquet = variant ? { ...bouquet, ...variant.parcel, price: variant.price, flowerCount: variant.flowerCount, imageUrl: productPhotosFor(bouquet,variant.size)[0] || bouquet.imageUrl } : bouquet;
     if (bouquet.inStock === false || bouquet.stockLeft === 0) { showToast('This piece is currently unavailable.'); return; }
     const existingIndex = cart.findIndex(item => item.bouquet.id === bouquet.id && item.selectedSize === size);
     const alreadyInBag = existingIndex >= 0 ? cart[existingIndex].quantity : 0;
@@ -523,7 +523,7 @@ export default function App() {
     const size = needsSize ? selectedSize || normalizeProductSizes(bouquet).find(v => v.available)?.size : undefined;
     const variant = needsSize ? productSizeFor(bouquet, size) : null;
     if (needsSize && !variant) { showToast('Select an available size first.'); return; }
-    const selectedProduct = variant ? { ...bouquet, ...variant.parcel, price: variant.price, flowerCount: variant.flowerCount, imageUrl: variant.images?.[0] || bouquet.imageUrl } : bouquet;
+    const selectedProduct = variant ? { ...bouquet, ...variant.parcel, price: variant.price, flowerCount: variant.flowerCount, imageUrl: productPhotosFor(bouquet,variant.size)[0] || bouquet.imageUrl } : bouquet;
     setPreferredDeliveryMode(deliveryMode);
     setDirectBuyItems([{ bouquet: selectedProduct, quantity, selectedSize: size }]);
     setCheckoutModalOpen(true);
@@ -595,7 +595,7 @@ export default function App() {
     if (!outcome.success) { showToast(outcome.error || 'Could not save bouquet image. Please try again.'); return; }
     setBouquets((items) => items.map((b) => b.id === bouquetId ? outcome.bouquet ?? updatedBouquet : b));
     updateCart(cart.map((item) => item.bouquet.id === bouquetId ? { ...item, bouquet: {
-      ...item.bouquet, imageUrl: productSizeFor(updatedBouquet, item.selectedSize)?.images?.[0] || newImageUrl,
+      ...item.bouquet, imageUrl: productPhotosFor(updatedBouquet,item.selectedSize)[0] || newImageUrl,
     } } : item));
     // Product page displays the updated catalog record.
     showToast(outcome.cleanupWarning || 'Photo updated successfully.');
@@ -689,7 +689,7 @@ export default function App() {
     if (!sizes.length) return [{ ...bouquet, listingSize: undefined as ProductSizeKey | undefined }];
     return sizes.map(size => ({
       ...bouquet, ...size.parcel, listingSize: size.size,
-      price: size.price, originalPrice: size.originalPrice ?? (!size.name && size.price === bouquet.price ? bouquet.originalPrice : undefined), flowerCount: size.flowerCount, imageUrl: size.images?.[0] ?? bouquet.imageUrl,
+      price: size.price, originalPrice: size.originalPrice ?? (!size.name && size.price === bouquet.price ? bouquet.originalPrice : undefined), flowerCount: size.flowerCount, imageUrl: productPhotosFor(bouquet,size.size)[0] ?? bouquet.imageUrl,
     }));
   });
   const filteredBouquets = productListings.filter((b) => {
