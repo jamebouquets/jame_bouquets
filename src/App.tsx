@@ -550,7 +550,7 @@ export default function App() {
     const order=orders.find(o=>o.id===orderId)|| (selectedOrderForDetails?.id===orderId?selectedOrderForDetails:null);
     if(status==='Ready for Ship'){
       if(!order||order.status==='Ready for Ship')return;
-      if(!['Order Placed','Pending','Confirmed'].includes(order.status)){showToast('Only active orders can be prepared for shipping.');return;}
+      if(!['Order Placed','Pending','Confirmed','In Preparation'].includes(order.status)){showToast('Only active orders can be prepared for shipping.');return;}
       
       if(order.payment.method!=='COD'&&order.payment.paymentStatus!=='Verified'){setReadyShipIntent(false);setSelectedOrderForDetails(order);showToast('Mark the prepaid payment as Paid before shipping.');return;}
       if(!order.shippingEstimate?.localDelivery&&order.deliveryMode!=='local'&&order.customer.pincode!=='742101'){
