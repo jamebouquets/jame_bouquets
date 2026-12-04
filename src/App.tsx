@@ -827,7 +827,7 @@ export default function App() {
     return()=>{selection.dispose();window.removeEventListener('message',receive);events.forEach(type=>document.removeEventListener(type,select,true));};
   },[studioPreview,ownerChecked,isOwner,bouquets]);
   useEffect(()=>{if(studioPreview||editorRoute||!window.location.hash)return;const id=window.location.hash.slice(1);const timer=window.setTimeout(()=>document.getElementById(id)?.scrollIntoView({behavior:'smooth'}),250);return()=>window.clearTimeout(timer);},[studioPreview,editorRoute,allProducts,productId,siteContent,catalogStatus]);
-  const cinematicPalette=siteContent.theme==='default'&&!androidApp&&!editorRoute&&!isOwnerView&&!productId&&!profileOpen&&!customOrdersOpen&&!(studioPreview?previewLanding:window.location.pathname.startsWith('/pages/'))&&new URLSearchParams(window.location.search).get('hero')!=='classic';
+  const cinematicPalette=siteContent.theme==='default'&&!androidApp&&!editorRoute&&!isOwnerView&&!productId&&!profileOpen&&!customOrdersOpen&&!allProducts&&!authModalOpen&&!cartDrawerOpen&&!checkoutModalOpen&&!trackingModalOpen&&!wishlistOpen&&!policyOpen&&(studioPreview?!previewLanding:window.location.pathname.replace(/\/$/,'')==='')&&new URLSearchParams(window.location.search).get('hero')!=='classic';
   const cinematicSlide=siteContent.cinematicScenes[cinematicIndex]||siteContent.cinematicScenes[0];
   const cinLuminance=(hex:string)=>{const rgb=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4));return .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2];};
   const cinContrast=(a:string,b:string)=>{const x=cinLuminance(a),y=cinLuminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);};
