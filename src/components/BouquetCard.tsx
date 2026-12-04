@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { Star, ShoppingCart } from 'lucide-react';
 import { apiShippingQuote, apiShippingServiceability, type ReviewSummary } from '../services/api';
 import { RibbonBouquet } from '../types';
-import { hasProductSizes, discountPercent, normalizeProductSizes, PRODUCT_SIZE_LABELS, type ProductSizeKey } from '../../shared/productSizes';
+import { hasProductSizes, discountPercent, normalizeProductSizes, productPhotosFor, PRODUCT_SIZE_LABELS, type ProductSizeKey } from '../../shared/productSizes';
 
 interface BouquetCardProps {
   key?: string;
@@ -57,12 +57,12 @@ export default function BouquetCard({
     <div data-flow-box="product.card" data-preview-product={bouquet.id} onClick={event => { if ((event.target as HTMLElement).closest("button, a")) return; onSelect(bouquet); }} className="jb-product-card jb-motion-card group bg-white border border-stone-200/60 hover:border-stone-300 transition-all duration-300 flex flex-col overflow-hidden relative cursor-pointer no-underline">
       {/* Image container */}
       <div
-        data-flow-box="product.card.image" className="jb-card-image relative aspect-square sm:aspect-[4/5] overflow-hidden bg-stone-100 cursor-pointer"
+        data-flow-box="product.card.image" className="jb-card-image relative aspect-square overflow-hidden bg-stone-100 cursor-pointer"
       >
         {onToggleWishlist&&<div className="catalog-heart"><WishlistButton compact saved={saved} disabled={wishlistBusy} label={bouquet.title} onToggle={onToggleWishlist}/></div>}
         {discount > 0 && <span className="catalog-discount">{discount}% off</span>}
         <OptimizedProductImage
-          src={bouquet.imageUrl} widthHint={640} widths={[320,480,640,960]} sizes="(max-width: 639px) 48vw, (max-width: 1023px) 45vw, 25vw" decoding="async"
+          src={productPhotosFor(bouquet,size || startingOption?.size)[0] || bouquet.imageUrl} widthHint={640} widths={[320,480,640,960]} sizes="(max-width: 639px) 48vw, (max-width: 1023px) 45vw, 25vw" decoding="async"
           alt={productImageAlt(bouquet, size ? startingOption?.name : undefined)}
           referrerPolicy="no-referrer"
           className="jb-card-photo w-full h-full object-cover transition-transform duration-500"
