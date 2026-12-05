@@ -909,7 +909,7 @@ export default function App() {
                           : 'text-stone-600 hover:text-stone-900 hover:bg-stone-200/60'
                       }`}
                     >
-                      {cat === 'ALL' ? 'All Products' : cat}
+                      {cat === 'ALL' ? 'All Products' : cat.replace(/pipecleaner/gi, 'Pipe Cleaner')}
                     </button>
                   ))}
                 </div>}
@@ -948,7 +948,7 @@ export default function App() {
               </div>
             ) : shown.length === 0 ? (
               <div className="text-center py-20 bg-white rounded-3xl border border-stone-200">
-                <p className="text-stone-700 font-bold text-base">{featuredOnly?'More handcrafted gifts are in our full collection':bouquets.length===0?'Our collection is coming soon':'No pieces found'}</p>
+                <p className="text-stone-700 font-bold text-base">{featuredOnly?'More handcrafted gifts are in our full collection':bouquets.length===0?'Our collection is coming soon':selectedCategory === 'Gift Combos' && !bouquets.some(product => product.category === selectedCategory) ? 'Gift combos are coming soon' : 'No pieces found'}</p>
                 <p className="text-stone-500 text-xs mt-1">{featuredOnly?'Browse all products to discover more.':bouquets.length===0?'New handcrafted arrangements will appear here.':'Try another category or search.'}</p>
                 {!featuredOnly&&<button
                   onClick={() => {
@@ -1159,7 +1159,7 @@ export default function App() {
               </div>
             );
             if (id === 'collections') return (
-              <CollectionShowcase key={id} editorPreview={studioPreview} content={siteContent.collections} products={bouquets} headingScale={siteContent.appearance.headingScale} textPresentations={siteContent.textPresentations[siteContent.theme]}
+              <CollectionShowcase key={id} editorPreview={studioPreview} content={siteContent.collections} products={bouquets} catalogStatus={catalogStatus} headingScale={siteContent.appearance.headingScale} textPresentations={siteContent.textPresentations[siteContent.theme]}
                 onCategoryClick={cat=>navigateCatalogue(cat)}/>
             );
             if (id === 'shop') return (

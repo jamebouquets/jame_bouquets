@@ -11,6 +11,7 @@ interface LogoProps {
 }
 
 export default function Logo({ size = 'md', showSubtitle = true, logoUrl, fallbackLogoUrl, brandName = 'Jame Bouquets', editableBrand = false }: LogoProps) {
+  const [loadedUrls, setLoadedUrls] = useState<string[]>([]);
   const [failedUrls, setFailedUrls] = useState<string[]>([]);
   const imageUrl = [logoUrl?.trim(), fallbackLogoUrl].find((url): url is string => !!url && !failedUrls.includes(url));
   const iconSizes = {
@@ -28,7 +29,10 @@ export default function Logo({ size = 'md', showSubtitle = true, logoUrl, fallba
   return (
     <div className="flex items-center gap-2.5 group cursor-pointer select-none">
       {imageUrl ? (
-        <OptimizedProductImage key={imageUrl} src={imageUrl} widthHint={160} alt="" decoding="async" onError={() => setFailedUrls(prev => prev.includes(imageUrl) ? prev : [...prev, imageUrl])} className={`block shrink-0 rounded-full object-contain border border-white/20 ${size === 'lg' ? 'h-14 w-14' : size === 'sm' ? 'h-8 w-8' : 'h-10 w-10'}`} />
+        <span className={`grid shrink-0 place-items-center overflow-hidden rounded-full border border-white/20 bg-rose-50 text-xs text-rose-800 ${size === "lg" ? "h-14 w-14" : size === "sm" ? "h-8 w-8" : "h-10 w-10"}`}>
+          {!loadedUrls.includes(imageUrl) && <span className="col-start-1 row-start-1" aria-hidden="true">JM</span>}
+          <OptimizedProductImage key={imageUrl} src={imageUrl} widthHint={160} alt="" decoding="async" onError={() => setFailedUrls(prev => prev.includes(imageUrl) ? prev : [...prev, imageUrl])} onLoad={() => setLoadedUrls(previous => previous.includes(imageUrl) ? previous : [...previous, imageUrl])} className={`col-start-1 row-start-1 h-full w-full object-contain ${loadedUrls.includes(imageUrl) ? "" : "opacity-0"}`} />
+        </span>
       ) : (
       // Default handcrafted emblem when no custom image is configured.
 
