@@ -79,9 +79,12 @@ export interface CustomOrderDetails {
 export interface Order {
   rewardGift?:{versionId:string;tierId:string;productId:string;title:string;size?:string};
   cancelledBy?:'customer'|'admin';cancelledAt?:string;cancellationReason?:string;refundPending?:boolean;stockReserved?:boolean;
-  deliveredAt?:string;
+  deliveredAt?:string;shippedAt?:string;
+  deliveryFailure?:{state:'requesting_reattempt'|'reattempt_requested'|'needs_reconciliation'|'customer_rejection_verified';firstEventAt:string;firstCode:string;reattemptAt?:string;updatedAt:string;verificationNote?:string;secondEventAt?:string};
+  delayedCancellation?:{kind?:'delay'|'failed_delivery'|'lost_parcel';status:import('../shared/accountOrderRules').DelayedCancelStatus;requestedAt:string;reviewDueAt:string;shippedAt?:string;previousKind?:'delay'|'failed_delivery'|'lost_parcel';paymentReviewRequired?:boolean;reason:string;updatedAt?:string;decisionReason?:string;rtoReference?:string;returnReceivedAt?:string;lostAt?:string;refundDueAt?:string;amount?:number;method?:'UPI'|'Bank transfer';transactionRef?:string;transferredAt?:string};
   paymentProgress?:import('../shared/accountOrderRules').PaymentProgress;
   exchangeRequest?:{reason:string;details:string;status:import('../shared/accountOrderRules').ExchangeStatus;requestedAt:string;updatedAt?:string};
+  refundRequest?:{reason:string;details:string;status:import('../shared/accountOrderRules').RefundStatus;requestedAt:string;updatedAt?:string;reviewDueAt:string;pickupDueAt?:string;refundDueAt?:string;approvedAt?:string;pickedUpAt?:string;returnReceivedAt?:string;returnWaybill?:string;reverseBookingState?:'booking'|'booked'|'needs_reconciliation';reverseClientId?:string;reverseEnvironment?:string;reverseTrackingStatus?:string;reverseTrackingAt?:string;decisionReason?:string;evidenceReceived?:boolean;amount?:number;method?:'UPI'|'Bank transfer';transactionRef?:string;transferredAt?:string};
   returnRequest?:{reason:string;details:string;status:string;requestedAt:string};
   deliveryMode?: import('../shared/deliveryModes').DeliveryMode;
   shippingEstimate?: {deliveryMode?:import('../shared/deliveryModes').DeliveryMode;preparationDays?:number;transitDays?:number|null;estimatedDeliveryDate?:string|null;estimatedDispatchDate?:string;shippingCharge:number;localDelivery?:boolean;parcel?:import('../shared/parcelShipping').Parcel;chargeableWeightGrams:number;quotedAt:string};

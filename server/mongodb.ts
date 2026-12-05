@@ -57,7 +57,7 @@ export async function finalizeAccountDeletion(id:string,actor:string,requireDue=
   // Write the account to serialize against checkout before checking open obligations.
   await customers.updateOne({id},{$inc:{rewardRevision:1}},{session});
   const filter=await accountOrderFilter(database,account.email,session);
-  const open=await database.collection('orders').findOne({...filter,$and:[{$or:[{status:{$nin:['Delivered','Cancelled']}},{refundPending:true},{'returnRequest.status':{$in:['Requested','Pending','Approved']}},{status:'Delivered','payment.paymentStatus':{$in:['Awaiting Confirmation','Pending on Delivery']}}]}]},{session});
+  const open=await database.collection('orders').findOne({...filter,$and:[{$or:[{status:{$nin:['Delivered','Cancelled']}},{refundPending:true},{'delayedCancellation.status':{$in:['Cancellation Requested','Under Review','Cancellation Approved','Return to Origin Requested','Return in Transit','Return Received','Parcel Lost','Refund Initiated','Refund Failed']}},{'returnRequest.status':{$in:['Requested','Pending','Approved']}},{status:'Delivered','payment.paymentStatus':{$in:['Awaiting Confirmation','Pending on Delivery']}}]}]},{session});
   if(open)return;
   const hashes=identityHashes(account);const now=new Date().toISOString();
   await database.collection('deleted_reward_identities').updateOne({previousCustomerId:account.customerId||account.id},{$setOnInsert:{previousCustomerId:account.customerId||account.id,...hashes,requestedAt:account.accountDeletion?.requestedAt||now,completedAt:now,reason:'previous_account_deleted',active:true}},{upsert:true,session});
