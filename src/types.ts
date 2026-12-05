@@ -79,7 +79,8 @@ export interface CustomOrderDetails {
 export interface Order {
   rewardGift?:{versionId:string;tierId:string;productId:string;title:string;size?:string};
   cancelledBy?:'customer'|'admin';cancelledAt?:string;cancellationReason?:string;refundPending?:boolean;stockReserved?:boolean;
-  deliveredAt?:string;
+  deliveredAt?:string;shippedAt?:string;
+  delayedCancellation?:{status:import('../shared/accountOrderRules').DelayedCancelStatus;requestedAt:string;reviewDueAt:string;shippedAt:string;reason:string;updatedAt?:string;decisionReason?:string;rtoReference?:string;returnReceivedAt?:string;lostAt?:string;refundDueAt?:string;amount?:number;method?:'UPI'|'Bank transfer';transactionRef?:string;transferredAt?:string};
   paymentProgress?:import('../shared/accountOrderRules').PaymentProgress;
   exchangeRequest?:{reason:string;details:string;status:import('../shared/accountOrderRules').ExchangeStatus;requestedAt:string;updatedAt?:string};
   refundRequest?:{reason:string;details:string;status:import('../shared/accountOrderRules').RefundStatus;requestedAt:string;updatedAt?:string;reviewDueAt:string;pickupDueAt?:string;refundDueAt?:string;approvedAt?:string;pickedUpAt?:string;returnReceivedAt?:string;returnWaybill?:string;reverseBookingState?:'booking'|'booked'|'needs_reconciliation';reverseClientId?:string;reverseEnvironment?:string;reverseTrackingStatus?:string;reverseTrackingAt?:string;decisionReason?:string;evidenceReceived?:boolean;amount?:number;method?:'UPI'|'Bank transfer';transactionRef?:string;transferredAt?:string};
