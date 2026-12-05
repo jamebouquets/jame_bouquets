@@ -110,8 +110,8 @@ export interface MongoStatusResponse {
   counts: { customers: number; Customerinfo?: number; products?: number; bouquets: number; orders: number };
 }
 
-export async function ownerLogin(email: string, password: string, otp?: string, pin?: string) {
-  const res = await fetch(`${API_URL}/api/admin/login`, { method: 'POST', headers: jsonHeaders, credentials: 'include', body: JSON.stringify({ email, password, otp, pin }) });
+export async function ownerLogin(email: string, password: string, otp?: string, pin?: string, trustDevice = false) {
+  const res = await fetch(`${API_URL}/api/admin/login`, { method: 'POST', headers: jsonHeaders, credentials: 'include', body: JSON.stringify({ email, password, otp, pin, trustDevice }) });
   if(res.status===401){const data=await res.clone().json().catch(()=>({}));if(data.code==='OWNER_MFA_REQUIRED')return {success:false,requiresMfa:true,requiresPin:Boolean(data.requiresPin),error:String(data.error||'Verification required.')};}
   return parseResponse<{ success: boolean; user?: { email: string }; error?: string; requiresMfa?: boolean; requiresPin?: boolean }>(res);
 }
@@ -589,3 +589,7 @@ export async function apiProductOffers(){return parseResponse<{offers:ProductOff
 export async function apiGetAppDownloads(){const res=await fetch(API_URL+'/api/admin/app-downloads',{credentials:'include',cache:'no-store'});return parseResponse<{total:number;recent:{id:string;version:string;at:string;customer:string}[]}>(res);}
 
 export async function apiOrderProgress(id:string,kind:'payment'|'exchange',status:string){return parseResponse<{success:boolean;order:Order}>(await fetch(API_URL+'/api/admin/orders/'+encodeURIComponent(id)+'/progress',{method:'PATCH',headers:jsonHeaders,credentials:'include',body:JSON.stringify({kind,status})}));}
+
+export type AdminTrustedDevice={id:string;userAgent:string;createdAt:string;lastUsedAt:string;expiresAt:string;current:boolean};
+export async function apiAdminTrustedDevices(){return parseResponse<{enabled:boolean;devices:AdminTrustedDevice[]}>(await fetch(API_URL+'/api/admin/trusted-devices',{credentials:'include',cache:'no-store'}));}
+export async function apiRevokeAdminDevice(id:string,password:string,otp:string,pin:string){return parseResponse<{success:boolean;currentRevoked:boolean}>(await fetch(API_URL+'/api/admin/trusted-devices/'+encodeURIComponent(id)+'/revoke',{method:'POST',credentials:'include',headers:jsonHeaders,body:JSON.stringify({password,otp,pin})}));}
