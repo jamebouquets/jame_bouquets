@@ -78,9 +78,11 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
 // Optional upgrades: a salted scrypt password hash and TOTP authenticator MFA.
 const ADMIN_PASSWORD_SCRYPT = process.env.ADMIN_PASSWORD_SCRYPT || '';
 const ADMIN_TOTP_SECRET = (process.env.ADMIN_TOTP_SECRET || '').replace(/\s/g, '').toUpperCase();
+const ADMIN_PIN_SCRYPT = process.env.ADMIN_PIN_SCRYPT || '';
 const AUTH_SECRET = process.env.AUTH_SECRET || '';
 const isProduction = process.env.NODE_ENV === 'production';
 const OWNER_COOKIE = 'jg_owner_session';
+const OWNER_DEVICE_COOKIE = 'jg_owner_device';
 const CUSTOMER_COOKIE = 'jg_customer_session';
 const CLIENT_HEADER = 'x-jg-client';
 
@@ -108,7 +110,7 @@ function verifyToken(token: string | undefined) {
   try {
     const payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
     if (!payload.exp || payload.exp < Math.floor(Date.now() / 1000)) return null;
-    return payload as { role: string; email?: string; exp: number; verified?: boolean; sessionVersion?:string };
+    return payload as { role: string; email?: string; exp: number; verified?: boolean; sessionVersion?:string; ownerSessionId?:string; ownerEpoch?:string };
   } catch {
     return null;
   }
@@ -124,12 +126,12 @@ function parseCookies(req: express.Request) {
 
 function setAuthCookie(res: express.Response, name: string, token: string, maxAgeSeconds?: number) {
   const sameSite = isProduction ? 'SameSite=None; Secure' : 'SameSite=Lax';
-  res.setHeader('Set-Cookie', `${name}=${encodeURIComponent(token)}; Path=/; HttpOnly; ${maxAgeSeconds ? 'Max-Age='+maxAgeSeconds+'; ' : ''}${sameSite}`);
+  res.append('Set-Cookie', `${name}=${encodeURIComponent(token)}; Path=/; HttpOnly; ${maxAgeSeconds ? 'Max-Age='+maxAgeSeconds+'; ' : ''}${sameSite}`);
 }
 
 function clearAuthCookie(res: express.Response, name: string) {
   const sameSite = isProduction ? 'SameSite=None; Secure' : 'SameSite=Lax';
-  res.setHeader('Set-Cookie', `${name}=; Path=/; HttpOnly; Max-Age=0; ${sameSite}`);
+  res.append('Set-Cookie', `${name}=; Path=/; HttpOnly; Max-Age=0; ${sameSite}`);
 }
 
 function requireClientHeader(req: express.Request, res: express.Response, next: express.NextFunction) {
@@ -137,7 +139,8 @@ function requireClientHeader(req: express.Request, res: express.Response, next: 
   next();
 }
 
-const ADMIN_SESSION_SECONDS = 60 * 60 * 2;
+const ADMIN_SESSION_SECONDS = 60 * 60 * 12;
+const ADMIN_TRUST_SECONDS = 60 * 60 * 24 * 30;
 function safeAdminCredentials(email: string, password: string): boolean {
   if (!ADMIN_EMAIL || !AUTH_SECRET || (!ADMIN_PASSWORD && !ADMIN_PASSWORD_SCRYPT)) return false;
   const suppliedEmail = crypto.createHmac('sha256', AUTH_SECRET).update(email).digest();
@@ -171,11 +174,10 @@ function decodeBase32(secret: string): Buffer | null {
   }
   return output.length >= 10 ? Buffer.from(output) : null;
 }
-function verifyAdminTotp(code: string): boolean {
-  if (!ADMIN_TOTP_SECRET) return true;
-  if (!/^\d{6}$/.test(code)) return false;
+function adminTotpStep(code: string): number | null {
+  if (!ADMIN_TOTP_SECRET || !/^\d{6}$/.test(code)) return null;
   const secret = decodeBase32(ADMIN_TOTP_SECRET);
-  if (!secret) return false;
+  if (!secret) return null;
   const counter = Math.floor(Date.now() / 30000);
   for (let offset = -1; offset <= 1; offset++) {
     const buffer = Buffer.alloc(8);
@@ -185,15 +187,93 @@ function verifyAdminTotp(code: string): boolean {
     const number = ((digest[position] & 0x7f) << 24) | (digest[position + 1] << 16)
       | (digest[position + 2] << 8) | digest[position + 3];
     const expected = String(number % 1000000).padStart(6, '0');
-    if (crypto.timingSafeEqual(Buffer.from(code), Buffer.from(expected))) return true;
+    if (crypto.timingSafeEqual(Buffer.from(code), Buffer.from(expected))) return counter + offset;
   }
-  return false;
+  return null;
 }
-function requireOwner(req: express.Request, res: express.Response, next: express.NextFunction) {
-  const token = parseCookies(req)[OWNER_COOKIE];
-  const auth = verifyToken(token);
-  if (!auth || auth.role !== 'owner' || auth.email !== ADMIN_EMAIL) return res.status(401).json({ success: false, error: 'Owner authentication required.' });
-  next();
+// Only password-verified requests reach this code. Trust tokens are independent
+// random secrets; MongoDB holds only their digests. No browser fingerprint is trusted.
+type OwnerDevice = {_id:string; tokenHash:string; epoch:string; createdAt:Date; expiresAt:Date; lastUsedAt:Date; userAgent:string};
+type OwnerSession = {_id:string; epoch:string; deviceId:string|null; expiresAt:Date};
+type OwnerMfaState = {_id:string; window:number; attempts:number; lastStep?:number};
+function ownerEpoch() {
+  return crypto.createHmac('sha256',AUTH_SECRET).update(JSON.stringify([ADMIN_EMAIL,ADMIN_PASSWORD_SCRYPT||ADMIN_PASSWORD,ADMIN_TOTP_SECRET,ADMIN_PIN_SCRYPT])).digest('hex');
+}
+function ownerTokenHash(value:string) {return crypto.createHash('sha256').update(value).digest('hex');}
+function ownerMfaConfigured(){return Boolean(ADMIN_TOTP_SECRET);}
+function ownerChallenge(res:express.Response) {
+  res.status(401).json({success:false,code:'OWNER_MFA_REQUIRED',requiresPin:Boolean(ADMIN_PIN_SCRYPT),error:'Enter a fresh authenticator code'+(ADMIN_PIN_SCRYPT?' and security PIN.':'.')});
+}
+async function verifyOwnerSecondFactor(req:express.Request,res:express.Response):Promise<boolean>{
+  if (!ADMIN_TOTP_SECRET) {res.status(503).json({success:false,error:'Owner verification is not configured.'});return false;}
+  const otp=String(req.body?.otp||'').trim(),pin=String(req.body?.pin||'').trim();
+  if(!otp||(ADMIN_PIN_SCRYPT&&!pin)){ownerChallenge(res);return false;}
+  const db=await getMongoDb();if(!db){res.status(503).json({success:false,error:'Verification temporarily unavailable.'});return false;}
+  const states=db.collection<OwnerMfaState>('owner_mfa_state'),key=ownerEpoch(),now=Date.now(),window=Math.floor(now/(15*60*1000));
+  // Atomic account-wide verification budget shared by all backend instances.
+  const state=await states.findOneAndUpdate({_id:key},[{$set:{attempts:{$cond:[{$eq:['$window',window]},{$add:[{$ifNull:['$attempts',0]},1]},1]},window}}],{upsert:true,returnDocument:'after'});
+  if(!state||state.attempts>5){res.status(429).json({success:false,error:'Too many verification attempts. Try again later.'});return false;}
+  let pinValid=!ADMIN_PIN_SCRYPT;
+  if(ADMIN_PIN_SCRYPT&&/^\d{6}$/.test(pin)){
+    const [salt,hash]=ADMIN_PIN_SCRYPT.split(':');
+    if(/^[a-f0-9]{32,}$/i.test(salt||'')&&/^[a-f0-9]{128}$/i.test(hash||'')){
+      try{pinValid=crypto.timingSafeEqual(await new Promise<Buffer>((resolve,reject)=>crypto.scrypt(pin,Buffer.from(salt,'hex'),64,(err,key)=>err?reject(err):resolve(key))),Buffer.from(hash,'hex'));}catch{pinValid=false;}
+    }
+  }
+  const step=adminTotpStep(otp);
+  if(!pinValid||step===null){ownerChallenge(res);return false;}
+  // Reject reuse across both login endpoints and sensitive-operation verification.
+  const used=await states.updateOne({_id:key,$or:[{lastStep:{$exists:false}},{lastStep:{$lt:step}}]},{$set:{lastStep:step}});
+  if(!used.modifiedCount){ownerChallenge(res);return false;}
+  return true;
+}
+async function findOwnerDevice(req:express.Request){
+  const token=parseCookies(req)[OWNER_DEVICE_COOKIE];
+  if(!token||!/^[a-f0-9]{64}$/.test(token))return null;
+  const db=await getMongoDb();if(!db)return null;
+  return db.collection<OwnerDevice>('owner_trusted_devices').findOne({tokenHash:ownerTokenHash(token),epoch:ownerEpoch(),expiresAt:{$gt:new Date()}});
+}
+async function issueOwnerLogin(req:express.Request,res:express.Response,email:string){
+  if(ADMIN_PIN_SCRYPT&&!ADMIN_TOTP_SECRET)return res.status(503).json({success:false,error:'Owner verification is not configured correctly.'});
+  if(!ownerMfaConfigured()){
+    setAuthCookie(res,OWNER_COOKIE,signToken({role:'owner',email,ownerEpoch:ownerEpoch()},7200),7200);
+    return res.json({success:true,connected:true,role:'admin',user:{email}});
+  }
+  const db=await getMongoDb();if(!db)return res.status(503).json({success:false,error:'Owner authentication unavailable.'});
+  let device=await findOwnerDevice(req);
+  const now=new Date(),epoch=ownerEpoch();
+  if(!device){
+    if(!await verifyOwnerSecondFactor(req,res))return;
+    if(req.body?.trustDevice===true&&ADMIN_PIN_SCRYPT){
+      const raw=crypto.randomBytes(32).toString('hex');
+      device={_id:crypto.randomUUID(),tokenHash:ownerTokenHash(raw),epoch,createdAt:now,lastUsedAt:now,expiresAt:new Date(now.getTime()+ADMIN_TRUST_SECONDS*1000),userAgent:String(req.headers['user-agent']||'Unknown browser').slice(0,300)};
+      await db.collection<OwnerDevice>('owner_trusted_devices').insertOne(device);
+      setAuthCookie(res,OWNER_DEVICE_COOKIE,raw,ADMIN_TRUST_SECONDS);
+    }
+  } else {
+    await db.collection<OwnerDevice>('owner_trusted_devices').updateOne({_id:device._id},{$set:{lastUsedAt:now}});
+  }
+  const sessionId=crypto.randomUUID();
+  const expiresAt=new Date(Math.min(now.getTime()+ADMIN_SESSION_SECONDS*1000,device?.expiresAt.getTime()??Infinity));
+  await db.collection<OwnerSession>('owner_sessions').insertOne({_id:sessionId,epoch,deviceId:device?._id??null,expiresAt});
+  const ttl=Math.max(1,Math.floor((expiresAt.getTime()-now.getTime())/1000));
+  setAuthCookie(res,OWNER_COOKIE,signToken({role:'owner',email,ownerSessionId:sessionId,ownerEpoch:epoch},ttl),ttl);
+  return res.json({success:true,connected:true,role:'admin',user:{email}});
+}
+async function getOwnerAuth(req:express.Request){
+  const auth=verifyToken(parseCookies(req)[OWNER_COOKIE]);
+  if(!auth||auth.role!=='owner'||auth.email!==ADMIN_EMAIL||auth.ownerEpoch!==ownerEpoch())return null;
+  if(!ownerMfaConfigured())return auth;
+  if(!auth.ownerSessionId)return null;
+  const db=await getMongoDb();if(!db)return null;
+  const session=await db.collection<OwnerSession>('owner_sessions').findOne({_id:auth.ownerSessionId,epoch:ownerEpoch(),expiresAt:{$gt:new Date()}});
+  if(!session)return null;
+  if(session.deviceId&&!await db.collection<OwnerDevice>('owner_trusted_devices').findOne({_id:session.deviceId,epoch:ownerEpoch(),expiresAt:{$gt:new Date()}}))return null;
+  return auth;
+}
+async function requireOwner(req:express.Request,res:express.Response,next:express.NextFunction){
+  try{if(!await getOwnerAuth(req))return res.status(401).json({success:false,error:'Owner authentication required.'});next();}
+  catch{return res.status(503).json({success:false,error:'Owner authentication unavailable.'});}
 }
 
 async function getCustomerAuth(req: express.Request) {
@@ -664,30 +744,58 @@ async function startServer() {
   });
 
   // Owner authentication
-  app.post('/api/admin/login', requireClientHeader, (req, res) => {
+  app.post('/api/admin/login', requireClientHeader, async (req, res) => {
+    try {
     const email = String(req.body?.email || '').trim().toLowerCase();
     const password = String(req.body?.password || '');
-    const otp = String(req.body?.otp || '').trim();
     if (!allowLoginAttempt(String(req.ip || 'unknown'), 8)) return res.status(429).json({ success: false, error: 'Too many login attempts. Please try again later.' });
     if (!ADMIN_EMAIL || (!ADMIN_PASSWORD && !ADMIN_PASSWORD_SCRYPT) || !AUTH_SECRET) {
       return res.status(503).json({ success: false, error: 'Owner authentication is not configured on the server.' });
     }
-    if (!email || !password || !safeAdminCredentials(email, password) || !verifyAdminTotp(otp)) {
+    if (!email || !password || !safeAdminCredentials(email, password)) {
       return res.status(401).json({ success: false, error: 'Invalid owner credentials.' });
     }
-    const token = signToken({ role: 'owner', email }, ADMIN_SESSION_SECONDS);
-    setAuthCookie(res, OWNER_COOKIE, token, ADMIN_SESSION_SECONDS);
-    return res.json({ success: true, user: { email } });
+    return await issueOwnerLogin(req,res,email);
+    } catch {return res.status(503).json({success:false,error:'Owner authentication unavailable.'});}
   });
 
-  app.get('/api/admin/session', (req, res) => {
-    const auth = verifyToken(parseCookies(req)[OWNER_COOKIE]);
-    return res.json({ authenticated: Boolean(auth?.role === 'owner' && auth?.email === ADMIN_EMAIL), email: auth?.role === 'owner' && auth?.email === ADMIN_EMAIL ? ADMIN_EMAIL : null });
+  app.get('/api/admin/session', async (req,res)=>{
+    res.set('Cache-Control','no-store');
+    try{const auth=await getOwnerAuth(req);return res.json({authenticated:Boolean(auth),email:auth?ADMIN_EMAIL:null});}
+    catch{return res.status(503).json({authenticated:false,email:null});}
   });
-
-  app.post('/api/admin/logout', requireClientHeader, (req, res) => {
-    clearAuthCookie(res, OWNER_COOKIE);
-    return res.json({ success: true });
+  app.post('/api/admin/logout',requireClientHeader,async(req,res)=>{
+    try{
+      const auth=verifyToken(parseCookies(req)[OWNER_COOKIE]);
+      if(auth?.role==='owner'&&auth.ownerSessionId){
+        const db=await getMongoDb();if(!db)return res.status(503).json({success:false,error:'Logout unavailable.'});
+        await db.collection<OwnerSession>('owner_sessions').deleteOne({_id:auth.ownerSessionId});
+      }
+      clearAuthCookie(res,OWNER_COOKIE);
+      return res.json({success:true});
+    }catch{return res.status(503).json({success:false,error:'Logout unavailable.'});}
+  });
+  app.get('/api/admin/trusted-devices',requireOwner,async(req,res)=>{
+    try{
+      res.set('Cache-Control','no-store');
+      const db=await getMongoDb();if(!db)return res.sendStatus(503);
+      const current=await findOwnerDevice(req);
+      const devices=await db.collection<OwnerDevice>('owner_trusted_devices').find({epoch:ownerEpoch(),expiresAt:{$gt:new Date()}}).sort({lastUsedAt:-1}).limit(100).toArray();
+      return res.json({enabled:ownerMfaConfigured()&&Boolean(ADMIN_PIN_SCRYPT),devices:devices.map(d=>({id:d._id,userAgent:d.userAgent,createdAt:d.createdAt,lastUsedAt:d.lastUsedAt,expiresAt:d.expiresAt,current:d._id===current?._id}))});
+    }catch{return res.sendStatus(503);}
+  });
+  app.post('/api/admin/trusted-devices/:id/revoke',requireOwner,requireClientHeader,async(req,res)=>{
+    try{
+      if(!allowLoginAttempt('owner-revoke:'+String(req.ip||'unknown'),5))return res.sendStatus(429);
+      if(!safeAdminCredentials(ADMIN_EMAIL,String(req.body?.password||'')))return res.status(401).json({success:false,error:'Invalid password.'});
+      if(!await verifyOwnerSecondFactor(req,res))return;
+      const db=await getMongoDb();if(!db)return res.sendStatus(503);
+      const current=await findOwnerDevice(req),id=req.params.id;
+      await db.collection<OwnerDevice>('owner_trusted_devices').deleteOne({_id:id,epoch:ownerEpoch()});
+      await db.collection<OwnerSession>('owner_sessions').deleteMany({deviceId:id,epoch:ownerEpoch()});
+      if(current?._id===id){clearAuthCookie(res,OWNER_DEVICE_COOKIE);clearAuthCookie(res,OWNER_COOKIE);}
+      return res.json({success:true,currentRevoked:current?._id===id});
+    }catch{return res.sendStatus(503);}
   });
 
   // OTP Email Verification Endpoints
@@ -962,14 +1070,11 @@ async function startServer() {
     try {
       const email = String(req.body?.email || '').trim().toLowerCase();
       const password = String(req.body?.password || '');
-      const otp = String(req.body?.otp || '').trim();
       if (!allowLoginAttempt(String(req.ip || 'unknown'), 10)) return res.status(429).json({ success: false, error: 'Too many login attempts. Please try again later.' });
       if (!email || !password) return res.status(400).json({ success: false, error: 'Email and password are required.' });
       if (ADMIN_EMAIL && email === ADMIN_EMAIL) {
-        if ((!ADMIN_PASSWORD && !ADMIN_PASSWORD_SCRYPT) || !AUTH_SECRET || !safeAdminCredentials(email, password) || !verifyAdminTotp(otp)) return res.status(401).json({ success: false, connected: true, error: 'Invalid email or password.' });
-        const token = signToken({ role: 'owner', email }, ADMIN_SESSION_SECONDS);
-        setAuthCookie(res, OWNER_COOKIE, token, ADMIN_SESSION_SECONDS);
-        return res.json({ success: true, connected: true, role: 'admin' });
+        if ((!ADMIN_PASSWORD && !ADMIN_PASSWORD_SCRYPT) || !AUTH_SECRET || !safeAdminCredentials(email, password)) return res.status(401).json({ success: false, connected: true, error: 'Invalid email or password.' });
+        return await issueOwnerLogin(req,res,email);
       }
       const verification = await mongoVerifyCustomerLogin(email, password);
       if (verification === null) return res.status(503).json({ success: false, connected: false, error: 'Database is unavailable. Please try again.' });

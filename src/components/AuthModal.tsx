@@ -23,12 +23,14 @@ interface AuthModalProps {
 
 type Step='login'|'register'|'otp'|'password'|'details'|'recover';
 type Reply={user?:UserAccount & {needsBasicDetails?:boolean};role?:string;email?:string;verificationToken?:string};
+class OwnerMfaRequired extends Error { constructor(message:string,readonly requiresPin:boolean){super(message);} }
 class AccountExists extends Error {
   constructor(message:string,readonly email?:string){super(message);}
 }
 async function post(path:string,body:object):Promise<Reply>{
   const res=await fetch(API_URL+'/api/'+path,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json','X-JG-Client':'1'},body:JSON.stringify(body)});
   const data=await res.json().catch(()=>({}));
+  if(res.status===401 && data.code==="OWNER_MFA_REQUIRED")throw new OwnerMfaRequired(data.error,Boolean(data.requiresPin));
   if(res.status===409 && data.code==="ACCOUNT_EXISTS")throw new AccountExists(data.error,data.email);
   if(!res.ok||data.success===false)throw Error(data.error||'Request failed. Please try again.');
   return data;
@@ -62,6 +64,7 @@ export default function AuthModal({isOpen,initialMode='login',onClose,onLoginSuc
   const [step,setStep]=useState<Step>(initialMode),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[otp,setOtp]=useState(''),[proof,setProof]=useState('');
   const [name,setName]=useState(''),[phone,setPhone]=useState(''),[agree,setAgree]=useState(false),[remember,setRemember]=useState(false);
   const [owner,setOwner]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[cooldown,setCooldown]=useState(0);
+  const [pin,setPin]=useState(''),[requiresPin,setRequiresPin]=useState(false),[trustDevice,setTrustDevice]=useState(false);
   const [existingEmail,setExistingEmail]=useState('');
   const normalizedEmail=email.trim().toLowerCase();
   const duplicate=step==='register'&&Boolean(existingEmail)&&existingEmail===normalizedEmail;
@@ -80,10 +83,11 @@ export default function AuthModal({isOpen,initialMode='login',onClose,onLoginSuc
   const lock=useRef(false),dialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{const d=dialog.current;if(isOpen&&!d?.open)d?.showModal();return()=>d?.close();},[isOpen]);
   useEffect(()=>{if(cooldown){const id=setTimeout(()=>setCooldown(cooldown-1),1000);return()=>clearTimeout(id);}},[cooldown]);
-  function change(next:Step){setStep(next);setError('');setNotice('');setPassword('');setOtp('');setProof('');setAgree(false);setOwner(false);}
+  function change(next:Step){setStep(next);setError('');setNotice('');setPassword('');setOtp('');setProof('');setAgree(false);setOwner(false);setPin('');setRequiresPin(false);setTrustDevice(false);}
   const consent={adult:agree,privacyAccepted:agree,termsAccepted:agree,version:SIGNUP_CONSENT_VERSION};
   async function run(task:()=>Promise<void>){if(lock.current)return;lock.current=true;setBusy(true);setError('');try{await task();}catch(e){
-    if(e instanceof AccountExists){
+    if(e instanceof OwnerMfaRequired){setOwner(true);setRequiresPin(e.requiresPin);setOtp('');setPin('');setError(e.message);}
+    else if(e instanceof AccountExists){
       change('login');
       if(e.email)setEmail(e.email);
       if(location.pathname==='/signup')history.replaceState(history.state,'','/login');
@@ -98,7 +102,7 @@ export default function AuthModal({isOpen,initialMode='login',onClose,onLoginSuc
   }
   async function sendCode(){await post('send-otp',{email,consent});setOtp('');setCooldown(60);setStep('otp');}
   function submit(e:FormEvent){e.preventDefault();void run(async()=>{
-    if(step==='login')signedIn(await post('customers/login',{email,password,otp,rememberMe:remember}));
+    if(step==='login')signedIn(await post('customers/login',{email,password,otp,pin,trustDevice,rememberMe:remember}));
     if(step==='register'){if(proof)setStep('password');else await sendCode();}
     if(step==='otp'){const data=await post('verify-otp',{email,otp});if(!data.verificationToken)throw Error('Please verify your email again.');setProof(data.verificationToken);setStep('password');}
     if(step==='password'){
@@ -118,11 +122,11 @@ export default function AuthModal({isOpen,initialMode='login',onClose,onLoginSuc
     <section className="ag-panel" data-flow-box="auth.panel">{step==='recover'?<PasswordRecovery initialEmail={email} onBack={()=>change('login')} onDone={address=>{change('login');setEmail(address);setNotice('Password updated. Sign in to continue.');}}/>:<>
     <h1>{headings[step]}</h1>{notice&&<p role="status">{notice}</p>}
     <form onSubmit={submit}><fieldset disabled={busy}>
-    {(step==='login'||step==='register')&&<label>Email<input type="email" aria-describedby={duplicate?"signup-email-alert":undefined} aria-invalid={duplicate} required autoComplete="email" readOnly={!!proof} value={email} onChange={e=>setEmail(e.target.value)}/></label>}
+    {(step==='login'||step==='register')&&<label>Email<input type="email" aria-describedby={duplicate?"signup-email-alert":undefined} aria-invalid={duplicate} required autoComplete="email" readOnly={!!proof} value={email} onChange={e=>{setEmail(e.target.value);setOwner(false);setOtp('');setPin('');setRequiresPin(false);}}/></label>}
     {duplicate&&<small id="signup-email-alert" className="ag-error" role="alert">An account with this email already exists. <button type="button" className="underline" onClick={()=>{change('login');if(location.pathname==='/signup')history.replaceState(history.state,'','/login');}}>Sign in</button></small>}
-    {(step==='login'||step==='password')&&<label>Password<input type="password" required autoComplete={step==='login'?'current-password':'new-password'} minLength={step==='password'?8:1} maxLength={128} value={password} onChange={e=>setPassword(e.target.value)}/></label>}
+    {(step==='login'||step==='password')&&<label>Password<input type="password" required autoComplete={step==='login'?'current-password':'new-password'} minLength={step==='password'?8:1} maxLength={128} value={password} onChange={e=>{setPassword(e.target.value);setOwner(false);setOtp('');setPin('');setRequiresPin(false);}}/></label>}
     {step==='password'&&<p>Use at least 8 characters, including a letter, a number and a special character.</p>}
-    {step==='login'&&<><div className="ag-row"><label className="ag-check"><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/>Remember me</label><button type="button" onClick={()=>change('recover')}>Forgot password?</button></div>{owner&&<label>Owner verification code<input required inputMode="numeric" value={otp} onChange={e=>setOtp(e.target.value)}/></label>}</>}
+    {step==='login'&&<><div className="ag-row"><label className="ag-check"><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/>Remember me</label><button type="button" onClick={()=>change('recover')}>Forgot password?</button></div>{owner&&<><label>Google Authenticator code<input required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={otp} onChange={e=>setOtp(e.target.value.replace(/\D/g,''))}/></label>{requiresPin&&<label>Admin security PIN<input required type="password" autoComplete="off" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={pin} onChange={e=>setPin(e.target.value.replace(/\D/g,''))}/></label>}{requiresPin&&<label className="ag-check"><input type="checkbox" checked={trustDevice} onChange={e=>setTrustDevice(e.target.checked)}/>Trust this private device for 30 days</label>}</>}</>}
     {step==='otp'&&<><p>Enter the six-digit code sent to {email}.</p><label>Verification code<input autoComplete="one-time-code" required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={otp} onChange={e=>setOtp(e.target.value)}/></label><div className="ag-row"><button type="button" disabled={cooldown>0} onClick={()=>void run(sendCode)}>{cooldown?'Resend in '+cooldown+'s':'Resend code'}</button><button type="button" onClick={()=>change('register')}>Change email</button></div></>}
     {step==='details'&&<><label>Your full name<input required minLength={2} maxLength={120} autoComplete="name" value={name} onChange={e=>setName(e.target.value)}/></label><label>Phone number<input type="tel" pattern="[+]?[0-9]{10,15}" required autoComplete="tel" value={phone} onChange={e=>setPhone(e.target.value)}/></label></>}
     {(step==='register'||step==='details')&&policy}
