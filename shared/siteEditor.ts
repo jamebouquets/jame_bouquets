@@ -562,9 +562,9 @@ export const CUSTOMER_TEXT_FIELDS = [
     "label": "WhatsApp us",
     "section": "tracking"
   },
-  {"id":"footer.0","label":"Berhampore deliveries · by confirmation","section":"footer"},
+  {"id":"footer.0","label":"Delivery confirmed by PIN code","section":"footer"},
   {"id":"footer.1","label":"Customer information","section":"footer"},
-  {"id":"footer.2","label":"• Keep in room temperature away from direct rain","section":"footer"},
+  {"id":"footer.2","label":"• Store at room temperature and keep away from moisture.","section":"footer"},
   {"id":"footer.3","label":"• No watering needed for ribbon flowers","section":"footer"},
   {"id":"footer.4","label":"• Gentle dusting with dry soft brush if required","section":"footer"},
   {"id":"footer.5","label":"• Keep away from flames and unattended young children","section":"footer"},

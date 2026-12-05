@@ -54,18 +54,18 @@ export default function StorePolicies({
           {policyCopy?.[selected]?.trim() ? <div className="whitespace-pre-wrap"><RichText value={policyCopy[selected]} presentation={policyStyle}/></div> : null}
           {!policyCopy?.[selected]?.trim() && selected === 'delivery' && (
             <div className="space-y-5">
-              <p><strong>Where we deliver:</strong> We currently accept deliveries within Berhampore, Murshidabad, West Bengal only. We verify that your delivery location is serviceable before confirming an order.</p>
+              <p><strong>Where we deliver:</strong> We deliver across India to serviceable PIN codes. Enter your PIN code on the product page to check delivery availability and charges.</p>
               <p><strong>How an order works:</strong> Submit your selected products and contact details without paying online. Our team will contact you to confirm the arrangement, availability, preferred date, address, final amount and payment arrangements.</p>
-              <p><strong>Timing:</strong> A preferred delivery date is a request, not a guaranteed delivery slot. Custom event bouquets require at least seven days' notice. Same-day delivery is not guaranteed.</p>
-              <p>For questions about a pending order, use the order-tracking reference or email <a className="underline underline-offset-2" href="mailto:jamebouquets@gmail.com">jamebouquets@gmail.com</a>.</p>
+              <p><strong>Timing:</strong> A preferred delivery date is a request, not a guaranteed delivery slot. Custom orders require at least 10 days’ notice. Same-day delivery is not guaranteed.</p>
+              <p>For questions about a pending order, use the order-tracking reference or email <a className="underline underline-offset-2" href="mailto:contactjamebouquets@gmail.com">contactjamebouquets@gmail.com</a>.</p>
             </div>
           )}
           {!policyCopy?.[selected]?.trim() && selected === 'returns' && (
             <div className="space-y-5">
-              <p><strong>Cancellations:</strong> If you need to change or cancel an order, contact us with the order reference as early as possible. Whether a change can be made depends on whether we have begun making or arranging your order.</p>
-              <p><strong>Damaged or incorrect items:</strong> If something arrives damaged or not as agreed, contact us promptly with your order reference, a description and photographs where possible. We will review the issue and discuss an appropriate resolution.</p>
+              <p><strong>Cancellations:</strong> Sign in, open Track Your Order, and choose Cancel order if the button is available. Contact us with your order reference if you need help.</p>
+              <p><strong>Damaged or incorrect items:</strong> To request an exchange within 30 hours of delivery, sign in and select Request Exchange in Track Your Order. If you need help, email us with your order reference and photos if available. Your statutory consumer rights still apply.</p>
               <p><strong>Made-to-order pieces:</strong> Ribbon colours, wrapping and handmade arrangements may be prepared specifically for you. Please confirm your preferences carefully when our team contacts you. Nothing here limits any rights you may have under applicable law.</p>
-              <p>Reach us at <a className="underline underline-offset-2" href="mailto:jamebouquets@gmail.com">jamebouquets@gmail.com</a>.</p>
+              <p>Reach us at <a className="underline underline-offset-2" href="mailto:contactjamebouquets@gmail.com">contactjamebouquets@gmail.com</a>.</p>
             </div>
           )}
           {!policyCopy?.[selected]?.trim() && selected === 'privacy' && (
@@ -73,7 +73,7 @@ export default function StorePolicies({
               <p>We collect details you choose to provide when registering, placing an order or making an enquiry, such as your name, email, phone number, delivery address, product choices and order history.</p>
               <p>We use these details to verify accounts, process and follow up on orders, send confirmations, provide customer support and verify genuine product reviews. Public reviews show a shortened display name, not a customer's email address.</p>
               <p>We use service providers for website hosting, database storage, email delivery and product-image hosting. Session cookies support account sign-in and browser storage helps retain your shopping bag.</p>
-              <p>To ask about information associated with your account, request a correction or raise a privacy concern, contact <a className="underline underline-offset-2" href="mailto:jamebouquets@gmail.com">jamebouquets@gmail.com</a>.</p>
+              <p>To ask about information associated with your account, request a correction or raise a privacy concern, contact <a className="underline underline-offset-2" href="mailto:contactjamebouquets@gmail.com">contactjamebouquets@gmail.com</a>.</p>
             </div>
           )}
           {!policyCopy?.[selected]?.trim() && selected === 'terms' && (
@@ -81,7 +81,7 @@ export default function StorePolicies({
               <p>Jame Bouquets offers handmade ribbon bouquets, keepsakes and gifts. Submitting an order request does not take payment online and does not guarantee the availability of a particular item or delivery date.</p>
               <p>Our team confirms availability, customization, delivery details, final price and payment arrangements before proceeding. Custom event price ranges are indicative estimates, not confirmed totals.</p>
               <p>Because products are crafted by hand, small differences in arrangement and finish may occur. We aim to describe every product accurately; please ask our team about a particular colour or detail before confirming.</p>
-              <p>For changes, concerns or questions, contact <a className="underline underline-offset-2" href="mailto:jamebouquets@gmail.com">jamebouquets@gmail.com</a> with your order number.</p>
+              <p>For changes, concerns or questions, contact <a className="underline underline-offset-2" href="mailto:contactjamebouquets@gmail.com">contactjamebouquets@gmail.com</a> with your order number.</p>
             </div>
           )}
           <p className="mt-9 border-t border-stone-200 pt-4 text-xs text-stone-500"><CustomerCopy id={"policies.1"} fallback={"Jame Bouquets · Berhampore, Murshidabad, West Bengal"}/></p>

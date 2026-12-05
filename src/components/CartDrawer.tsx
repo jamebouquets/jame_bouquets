@@ -106,7 +106,7 @@ export default function CartDrawer({
 
                       {/* Price & Flower Count */}
                       <p className="text-[11px] text-stone-500 mt-0.5">
-                        {item.selectedSize ? `${productSizeFor(item.bouquet, item.selectedSize)?.name || PRODUCT_SIZE_LABELS[item.selectedSize]} · ${item.bouquet.flowerCount} flowers` : item.bouquet.category.toLowerCase().includes('keychain') ? 'Handmade keepsake' : `${item.bouquet.flowerCount} handmade flowers`}
+                        {item.selectedSize ? `${productSizeFor(item.bouquet, item.selectedSize)?.name || PRODUCT_SIZE_LABELS[item.selectedSize]} · ${item.bouquet.flowerCount} ${item.bouquet.flowerCount === 1 ? 'flower' : 'flowers'}` : item.bouquet.category.toLowerCase().includes('keychain') ? 'Handmade keepsake' : `${item.bouquet.flowerCount} handmade flowers`}
                       </p>
                     </div>
 

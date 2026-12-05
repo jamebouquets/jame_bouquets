@@ -197,7 +197,7 @@ export default function ProductPage({
 
           <div className="min-w-0">
             <div className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.15em] text-stone-500">
-              <span>{product.category}</span>
+              <span>{product.category.replace(/pipecleaner/gi, "Pipe Cleaner")}</span>
               {product.featured && <span className="border-l border-stone-300 pl-2"><CustomerCopy id={"productExtra.1"} fallback={"Featured"}/></span>}
             </div>
             <h1 className="mt-4 font-serif text-[clamp(2rem,4vw,3.2rem)] font-normal leading-tight tracking-tight">{product.title}</h1>
@@ -265,7 +265,7 @@ export default function ProductPage({
                       aria-pressed={chosenKey}
                       className={`min-h-[74px] border p-2.5 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-stone-800 ${chosenKey ? 'border-stone-900 bg-stone-900 text-white' : option ? 'border-stone-300 bg-white text-stone-900 hover:border-stone-900' : 'border-stone-200 bg-stone-100 text-stone-400 cursor-not-allowed'}`}>
                       <span className="block text-xs font-semibold">{option?.name || PRODUCT_SIZE_LABELS[key]}</span>
-                      <span className="mt-1.5 block text-[11px]">{option ? `${option.flowerCount} flowers` : 'Not available'}</span>
+                      <span className="mt-1.5 block text-[11px]">{option ? `${option.flowerCount} ${option.flowerCount === 1 ? 'flower' : 'flowers'}` : 'Not available'}</span>
                       {option && <span className="mt-2 block text-xs font-medium">₹{option.price.toLocaleString('en-IN')}</span>}
                     </button>;
                   })}
@@ -340,7 +340,7 @@ export default function ProductPage({
                     {item.imageUrl && <OptimizedProductImage src={item.imageUrl} widthHint={480} widths={[320,480,640]} sizes="(max-width: 639px) 48vw, 25vw" decoding="async" alt={productImageAlt(item)} loading="lazy" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"/>}
                   </div>
                   <div className="p-3 sm:p-4">
-                    <p className="text-[10px] text-stone-500">{item.category}</p>
+                    <p className="text-[10px] text-stone-500">{item.category.replace(/pipecleaner/gi, "Pipe Cleaner")}</p>
                     <h3 className="mt-1 line-clamp-2 min-h-10 font-serif text-sm sm:text-lg">{item.title}</h3>
                     <p className="mt-2 text-sm font-semibold">From ₹{minimum.toLocaleString('en-IN')}</p>
                     {summary?.count > 0 && <p className="mt-1 flex items-center gap-1 text-xs text-stone-600"><Star className="h-3.5 w-3.5 text-[#AC7D55]" fill="currentColor"/> {summary.average.toFixed(1)} ({summary.count})</p>}

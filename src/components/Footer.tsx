@@ -147,7 +147,7 @@ export default function Footer({
               <li><a href="/about" className="hover:text-rose-400 transition-colors"><CustomerCopy id="footer.aboutLink" fallback="About Jame Bouquets"/></a></li>
               <li><a href="/blog" className="hover:text-rose-400 transition-colors"><CustomerCopy id="footer.blogLink" fallback="Blog"/></a></li>
               <li>
-                <span className="text-stone-400"><CustomerCopy id={"footer.0"} fallback={"Berhampore deliveries · by confirmation"}/></span>
+                <span className="text-stone-400"><CustomerCopy id={"footer.0"} fallback={"Delivery confirmed by PIN code"}/></span>
               </li>
             </ul>
             <div className="border-t border-stone-700/70 pt-4">
@@ -176,7 +176,7 @@ export default function Footer({
               <CustomerCopy id="footer.careHeading" fallback="Ribbon Flower Care"/>
             </h4>
             <ul className="space-y-2 text-xs text-stone-400">
-              <li><CustomerCopy id={"footer.2"} fallback={"• Keep in room temperature away from direct rain"}/></li>
+              <li><CustomerCopy id={"footer.2"} fallback={"• Store at room temperature and keep away from moisture."}/></li>
               <li><CustomerCopy id={"footer.3"} fallback={"• No watering needed for ribbon flowers"}/></li>
               <li><CustomerCopy id={"footer.4"} fallback={"• Gentle dusting with dry soft brush if required"}/></li>
               <li><CustomerCopy id={"footer.5"} fallback={"• Keep away from flames and unattended young children"}/></li>
