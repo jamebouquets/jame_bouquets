@@ -110,9 +110,10 @@ export interface MongoStatusResponse {
   counts: { customers: number; Customerinfo?: number; products?: number; bouquets: number; orders: number };
 }
 
-export async function ownerLogin(email: string, password: string, otp?: string) {
-  const res = await fetch(`${API_URL}/api/admin/login`, { method: 'POST', headers: jsonHeaders, credentials: 'include', body: JSON.stringify({ email, password, otp }) });
-  return parseResponse<{ success: boolean; user?: { email: string }; error?: string }>(res);
+export async function ownerLogin(email: string, password: string, otp?: string, pin?: string) {
+  const res = await fetch(`${API_URL}/api/admin/login`, { method: 'POST', headers: jsonHeaders, credentials: 'include', body: JSON.stringify({ email, password, otp, pin }) });
+  if(res.status===401){const data=await res.clone().json().catch(()=>({}));if(data.code==='OWNER_MFA_REQUIRED')return {success:false,requiresMfa:true,requiresPin:Boolean(data.requiresPin),error:String(data.error||'Verification required.')};}
+  return parseResponse<{ success: boolean; user?: { email: string }; error?: string; requiresMfa?: boolean; requiresPin?: boolean }>(res);
 }
 
 export async function ownerSession() {
