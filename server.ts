@@ -6,7 +6,7 @@ import {VIP_RANKS,DEFAULT_VIP_BADGES,resolveVipBadge,type VipBadgeVersion,type V
 import {customerRewards} from './server/rewards';
 import {hasProductSizes as rewardHasSizes,productSizeFor as rewardSizeFor,PRODUCT_SIZE_LABELS as rewardSizeLabels} from './shared/productSizes';
 import {otpEmail,orderEmail} from './server/emailTemplates';
-import {accountBanned,FULFILMENT_STATUSES,EXCHANGE_STATUSES,PAYMENT_PROGRESS,PREPARATION_STATUSES,SHIPPING_STATUSES} from './shared/accountOrderRules';
+import {accountBanned,FULFILMENT_STATUSES,EXCHANGE_STATUSES,REFUND_NEXT,refundDeadline,refundTotal,PAYMENT_PROGRESS,PREPARATION_STATUSES,SHIPPING_STATUSES} from './shared/accountOrderRules';
 import {syncGoogleSheets} from './server/googleSheets';
 import {normalizeExpiryEdits,validCouponExpiry} from './shared/couponExpiry';
 import {generateCouponCode,normalizeCouponPrefix,MAX_COUPON_BATCH,uniqueCouponUnavailable} from './shared/uniqueCoupons';
@@ -2480,18 +2480,60 @@ async function startServer() {
     const auth=await getCustomerAuth(req);if(!auth?.email)return res.sendStatus(401);
     try{const order=await mongoCancelOrder(req.params.id,auth.email,String(req.body?.reason||'').trim().slice(0,500),auth.email);if(!order)return res.status(409).json({success:false,error:'Order cannot be cancelled after packing or courier booking.'});return res.json({success:true,order});}catch{return res.status(503).json({success:false,error:'Cancellation unavailable.'});}
   });
-  app.post('/api/customers/orders/:id/exchange',requireClientHeader,async(req,res)=>{
+  // New claims are refunds; historical exchange records remain readable.
+  app.post('/api/customers/orders/:id/exchange',requireClientHeader,async(req,res)=>res.status(410).json({success:false,error:'New exchanges are unavailable. Please request a refund or contact mail@jamebouquets.in.'}));
+  app.post('/api/customers/orders/:id/refund',requireClientHeader,async(req,res)=>{
     const auth=await getCustomerAuth(req);if(!auth?.email)return res.sendStatus(401);
-    const reason=String(req.body?.reason||'');const details=String(req.body?.details||'').trim().slice(0,1000);
-    if(!['Damaged or defective','Wrong item','Not as described','Delivery issue','Other concern'].includes(reason)||!details)return res.status(400).json({success:false,error:'Choose a reason and describe the issue.'});
-    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const order=await db.collection('orders').findOneAndUpdate({id:req.params.id,...await accountOrderFilter(db,auth.email),status:'Delivered',deliveredAt:{$gte:new Date(Date.now()-30*3600000).toISOString(),$lte:new Date().toISOString()},returnRequest:{$exists:false},exchangeRequest:{$exists:false}},{$set:{exchangeRequest:{reason,details,status:'Exchange Requested',requestedAt:new Date().toISOString()},updatedAt:new Date().toISOString()}},{returnDocument:'after'});if(!order)return res.status(409).json({success:false,error:'Exchange unavailable, already requested, or the 30-hour window has closed.'});return res.json({success:true,order});}catch{return res.status(503).json({success:false,error:'Could not submit request.'});}
+    if(!allowLoginAttempt('refund:'+auth.email,10))return res.sendStatus(429);
+    const reason=String(req.body?.reason||''),details=String(req.body?.details||'').trim().slice(0,1000);
+    if(!['Damaged or defective','Wrong item','Missing item','Not as described','Other concern'].includes(reason)||!details)return res.status(400).json({success:false,error:'Choose a reason and describe the issue.'});
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const now=new Date().toISOString();
+      const order=await db.collection('orders').findOneAndUpdate({id:req.params.id,...await accountOrderFilter(db,auth.email),status:'Delivered','payment.paymentStatus':{$ne:'Refunded'},refundRequest:{$exists:false},returnRequest:{$exists:false},exchangeRequest:{$exists:false}},{$set:{refundRequest:{reason,details,status:'Refund Requested',requestedAt:now,reviewDueAt:refundDeadline(now)},refundPending:true,updatedAt:now}},{returnDocument:'after'});
+      if(!order)return res.status(409).json({success:false,error:'Claim already exists or order is not eligible. Contact mail@jamebouquets.in for assistance.'});return res.json({success:true,order});
+    }catch{return res.status(503).json({success:false,error:'Could not submit refund request.'});}
+  });
+  app.post('/api/customers/orders/:id/refund/evidence',requireClientHeader,async(req,res)=>{
+    const auth=await getCustomerAuth(req);if(!auth?.email)return res.sendStatus(401);
+    if(!allowLoginAttempt('refund-evidence:'+auth.email,8))return res.sendStatus(429);
+    const value=typeof req.body?.evidence==='string'?req.body.evidence:'';
+    const match=/^data:(image\/(?:jpeg|png|webp)|video\/(?:mp4|webm));base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
+    if(!match||match[2].length>Math.ceil(5*1024*1024/3)*4)return res.status(400).json({success:false,error:'Upload a supported image or video up to 5 MB.'});
+    const bytes=Buffer.from(match[2],'base64'),mime=match[1];
+    const signature=mime==='image/jpeg'?bytes[0]===255&&bytes[1]===216:mime==='image/png'?bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):mime==='image/webp'?bytes.toString('ascii',0,4)==='RIFF'&&bytes.toString('ascii',8,12)==='WEBP':mime==='video/mp4'?bytes.toString('ascii',4,8)==='ftyp':bytes.subarray(0,4).equals(Buffer.from([26,69,223,163]));
+    if(!signature||bytes.length>5*1024*1024)return res.status(400).json({success:false,error:'Invalid or oversized evidence file.'});
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const orders=db.collection('orders');const filter={id:req.params.id,...await accountOrderFilter(db,auth.email),'refundRequest.status':{$in:['Refund Requested','Under Verification']}};
+      const order=await orders.findOne(filter);if(!order)return res.sendStatus(404);
+      await db.collection('refund_evidence').updateOne({orderId:order.id,claimAt:order.refundRequest.requestedAt},{$set:{mime,base64:match[2],uploadedAt:new Date().toISOString()}},{upsert:true});
+      const updated=await orders.findOneAndUpdate(filter,{$set:{'refundRequest.evidenceReceived':true,updatedAt:new Date().toISOString()}},{returnDocument:'after'});if(!updated)return res.status(409).json({success:false,error:'Claim changed; contact support.'});return res.json({success:true,order:updated});
+    }catch{return res.status(503).json({success:false,error:'Evidence upload failed.'});}
+  });
+  app.get('/api/admin/orders/:id/refund/evidence',requireOwner,requireClientHeader,async(req,res)=>{
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const order=await db.collection('orders').findOne({id:req.params.id});if(!order?.refundRequest)return res.sendStatus(404);const row=await db.collection('refund_evidence').findOne({orderId:order.id,claimAt:order.refundRequest.requestedAt});if(!row)return res.sendStatus(404);res.set({'Content-Type':row.mime,'Content-Disposition':'attachment; filename="refund-evidence"','X-Content-Type-Options':'nosniff','Cache-Control':'no-store'});return res.send(Buffer.from(row.base64,'base64'));}catch{return res.sendStatus(503);}
+  });
+  app.patch('/api/admin/orders/:id/refund',requireOwner,requireClientHeader,async(req,res)=>{
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const orders=db.collection('orders'),order=await orders.findOne({id:req.params.id});if(!order?.refundRequest)return res.sendStatus(404);
+      const claim=order.refundRequest,status=String(req.body?.status||''),now=new Date().toISOString();
+      if(!(REFUND_NEXT[claim.status as keyof typeof REFUND_NEXT] as readonly string[]|undefined)?.includes(status))return res.status(409).json({success:false,error:'Invalid refund status transition.'});
+      const note=String(req.body?.decisionReason||'').trim().slice(0,500),waybill=String(req.body?.returnWaybill||'').trim().slice(0,100),ref=String(req.body?.transactionRef||'').trim().slice(0,100),method=req.body?.method;
+      const fields:any={'refundRequest.status':status,'refundRequest.updatedAt':now,updatedAt:now,refundPending:status!=='Claim Rejected'&&status!=='Refund Completed'};
+      if(['Claim Rejected','Pickup Failed','Refund Failed'].includes(status)&&!note)return res.status(400).json({success:false,error:'Record the reason before rejecting or marking a failure.'});
+      if(note)fields['refundRequest.decisionReason']=note;
+      if(status==='Under Verification'&&claim.status==='Claim Rejected')fields['refundRequest.reviewDueAt']=refundDeadline(now);
+      if(status==='Refund Approved'){const amount=refundTotal(order);if(!Number.isFinite(amount)||amount<=0)return res.status(409).json({success:false,error:'Invalid paid amount; contact support.'});fields['refundRequest.amount']=amount;fields['refundRequest.approvedAt']=now;fields['refundRequest.pickupDueAt']=refundDeadline(now);}
+      if(status==='Reverse Pickup Requested'){if(!waybill&&!claim.returnWaybill)return res.status(400).json({success:false,error:'Book reverse pickup and enter its reference first.'});fields['refundRequest.returnWaybill']=waybill||claim.returnWaybill;}
+      if(status==='Return Picked Up'){fields['refundRequest.pickedUpAt']=now;fields['refundRequest.refundDueAt']=refundDeadline(now);}
+      if(status==='Return Received'){fields['refundRequest.returnReceivedAt']=now;}
+      if(status==='Refund Initiated'||status==='Refund Completed'){if(order.payment?.paymentStatus!=='Verified')return res.status(409).json({success:false,error:'Verify receipt of payment before recording the refund.'});fields.paymentProgress=status==='Refund Completed'?'Refunded':'Refund Initiated';}
+      if(status==='Refund Completed'){if(!ref||!['UPI','Bank transfer'].includes(method))return res.status(400).json({success:false,error:'Record actual transfer reference and method after sending money.'});fields['refundRequest.transactionRef']=ref;fields['refundRequest.method']=method;fields['refundRequest.transferredAt']=now;fields['payment.paymentStatus']='Refunded';}
+      const updated=await orders.findOneAndUpdate({_id:order._id,'refundRequest.status':claim.status,updatedAt:order.updatedAt},{$set:fields},{returnDocument:'after'});if(!updated)return res.status(409).json({success:false,error:'Order changed. Refresh and retry.'});return res.json({success:true,order:updated});
+    }catch{return res.status(503).json({success:false,error:'Could not update refund progress.'});}
   });
   app.patch('/api/admin/orders/:id/progress',requireOwner,requireClientHeader,async(req,res)=>{
     try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const orders=db.collection('orders'),order=await orders.findOne({id:req.params.id});if(!order)return res.sendStatus(404);
       const kind=req.body?.kind,status=String(req.body?.status||''),now=new Date().toISOString();let fields:any={updatedAt:now};
       if(kind==='exchange'&&EXCHANGE_STATUSES.some(s=>s===status)&&order.status==='Delivered'&&order.exchangeRequest){fields['exchangeRequest.status']=status;fields['exchangeRequest.updatedAt']=now;}
       else if(kind==='payment'&&PAYMENT_PROGRESS.some(s=>s===status)){
-        if(status==='Refund Initiated'||status==='Refunded'){if(order.payment?.paymentStatus!=='Verified'&&order.payment?.paymentStatus!=='Refunded'&&!order.refundPending)return res.status(409).json({success:false,error:'No verified payment to refund.'});fields.refundPending=status!=='Refunded';if(status==='Refunded')fields['payment.paymentStatus']='Refunded';}
+        if(status==='Refund Initiated'||status==='Refunded'){if(order.refundRequest)return res.status(409).json({success:false,error:'Use refund management to record this claim.'});if(order.payment?.paymentStatus!=='Verified'&&order.payment?.paymentStatus!=='Refunded'&&!order.refundPending)return res.status(409).json({success:false,error:'No verified payment to refund.'});fields.refundPending=status!=='Refunded';if(status==='Refunded')fields['payment.paymentStatus']='Refunded';}
         else if(order.payment?.paymentStatus==='Verified'||order.payment?.paymentStatus==='Refunded')return res.status(409).json({success:false,error:'Payment already verified or refunded.'});
         fields.paymentProgress=status;
       }else return res.status(400).json({success:false,error:'Invalid progress update.'});
