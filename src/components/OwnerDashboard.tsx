@@ -1,3 +1,4 @@
+import AdminTrustedDevices from './AdminTrustedDevices';
 import {FULFILMENT_STATUSES,orderStatusLabel,PREPARATION_STATUSES} from '../../shared/accountOrderRules';
 import AppDownloadsCard from './AppDownloadsCard';
 import {AccountDeletionManager,RewardCustomerList} from './RewardRestrictions';
@@ -727,6 +728,7 @@ export default function OwnerDashboard({
             </form>
           </section>
         )}
+        {activeTab === 'settings' && <AdminTrustedDevices onCurrentRevoked={onLogoutOwner}/>}
         {activeTab === 'settings' && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             
