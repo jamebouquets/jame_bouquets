@@ -1,4 +1,4 @@
-import {carrierOrderStatus} from '../shared/accountOrderRules.js';
+import {carrierOrderStatus,lossResolutionPatch} from '../shared/accountOrderRules.js';
 import crypto from 'node:crypto';
 import type { Collection } from 'mongodb';
 import type { Request, Response } from 'express';
@@ -50,12 +50,13 @@ function promisedDate(value:unknown):string|null {
 export async function applyTrackingEvent(orders:Collection,order:any,event:TrackingEvent,eta?:unknown) {
   if(!canAdvance(order,event))return false;
   const s=order.courierShipment;
-  const date=promisedDate(eta);
+  const date=promisedDate(eta),now=new Date().toISOString();
+  const loss=event.code==='lost'?lossResolutionPatch(order,event.at,now):null;
   const result=await orders.updateOne({_id:order._id,status:order.status,'courierShipment.provider':'shadowfax','courierShipment.environment':s.environment,'courierShipment.waybill':s.waybill,
-    'courierShipment.trackingEventAt':s.trackingEventAt??{$exists:false}},
+    'courierShipment.trackingEventAt':s.trackingEventAt??{$exists:false},updatedAt:order.updatedAt??{$exists:false}},
     {$set:{'courierShipment.trackingCode':event.code,'courierShipment.trackingStatus':event.label,'courierShipment.trackingEventAt':event.at,
       ...(!order.shippedAt&&['picked','received_from_client_warehouse'].includes(event.code)?{shippedAt:event.at}:{}),...(date?{'courierShipment.promisedDeliveryDate':date}:{}),...(event.code==='delivered'?{status:'Delivered',deliveredAt:event.at}:order.status!=='Delivered'&&carrierOrderStatus(event.code)?{status:carrierOrderStatus(event.code)}:{}),
-      updatedAt:new Date().toISOString()},
+      ...(loss||{}),updatedAt:now},
       $push:{'courierShipment.trackingHistory':{$each:[event],$slice:-60}}} as any);
   return result.modifiedCount===1;
 }
