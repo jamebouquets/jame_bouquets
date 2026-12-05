@@ -12,6 +12,9 @@ export default function OwnerLoginModal({ isOpen, onClose, onOwnerLoginSuccess }
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [otp, setOtp] = useState('');
+  const [pin,setPin]=useState('');
+  const [requiresMfa,setRequiresMfa]=useState(false);
+  const [requiresPin,setRequiresPin]=useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   if (!isOpen) return null;
@@ -21,7 +24,9 @@ export default function OwnerLoginModal({ isOpen, onClose, onOwnerLoginSuccess }
     setBusy(true);
     setError('');
     try {
-      await ownerLogin(email.trim(), password, otp.trim());
+      const data=await ownerLogin(email.trim(), password, otp.trim(),pin);
+      if(data.requiresMfa){setRequiresMfa(true);setRequiresPin(Boolean(data.requiresPin));setOtp('');setPin('');setError(data.error||'Verification required.');return;}
+      if(!data.success)throw Error(data.error||'Unable to sign in.');
       onOwnerLoginSuccess();
       onClose();
     } catch (err: any) {
@@ -40,16 +45,17 @@ export default function OwnerLoginModal({ isOpen, onClose, onOwnerLoginSuccess }
         <p className="text-stone-500 text-sm mb-10">Sign in to your atelier.</p>
         <form className="space-y-5" onSubmit={submit}>
           <label className="block text-[11px] text-stone-600 uppercase tracking-wider">Email
-            <input required type="email" autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} className="mt-2 block w-full rounded-none bg-transparent border-b border-stone-300 py-3 outline-none focus:border-stone-900 text-sm text-stone-900" />
+            <input required type="email" autoComplete="username" value={email} onChange={e => {setEmail(e.target.value);setRequiresMfa(false);setRequiresPin(false);setOtp('');setPin('');}} className="mt-2 block w-full rounded-none bg-transparent border-b border-stone-300 py-3 outline-none focus:border-stone-900 text-sm text-stone-900" />
           </label>
           <label className="block text-[11px] text-stone-600 uppercase tracking-wider">Password
-            <input required type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} className="mt-2 block w-full rounded-none bg-transparent border-b border-stone-300 py-3 outline-none focus:border-stone-900 text-sm text-stone-900" />
+            <input required type="password" autoComplete="current-password" value={password} onChange={e => {setPassword(e.target.value);setRequiresMfa(false);setRequiresPin(false);setOtp('');setPin('');}} className="mt-2 block w-full rounded-none bg-transparent border-b border-stone-300 py-3 outline-none focus:border-stone-900 text-sm text-stone-900" />
           </label>
-          <label className="block text-[11px] text-stone-600 uppercase tracking-wider">Authenticator code (if enabled)
-            <input type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6}
+          {requiresMfa&&<label className="block text-[11px] text-stone-600 uppercase tracking-wider">Google Authenticator code
+            <input required type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6}
               value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, ''))}
               className="mt-2 block w-full rounded-none bg-transparent border-b border-stone-300 py-3 outline-none focus:border-stone-900 text-sm text-stone-900" />
-          </label>
+          </label>}
+          {requiresPin&&<label className="block text-[11px] text-stone-600 uppercase tracking-wider">Admin security PIN<input required type="password" inputMode="numeric" autoComplete="off" pattern="[0-9]{6,12}" maxLength={12} value={pin} onChange={e=>setPin(e.target.value.replace(/\D/g,''))} className="mt-2 block w-full bg-transparent border-b border-stone-300 py-3 text-sm text-stone-900"/></label>}
           {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
           <button type="submit" disabled={busy} className="w-full bg-stone-900 text-white px-6 py-4 text-xs tracking-widest uppercase flex items-center justify-center gap-3 hover:bg-stone-700 disabled:opacity-50">
             {busy ? 'Signing in...' : 'Sign in'} <ArrowRight size={16} />
