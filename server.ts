@@ -2510,6 +2510,50 @@ async function startServer() {
   app.get('/api/admin/orders/:id/refund/evidence',requireOwner,requireClientHeader,async(req,res)=>{
     try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const order=await db.collection('orders').findOne({id:req.params.id});if(!order?.refundRequest)return res.sendStatus(404);const row=await db.collection('refund_evidence').findOne({orderId:order.id,claimAt:order.refundRequest.requestedAt});if(!row)return res.sendStatus(404);res.set({'Content-Type':row.mime,'Content-Disposition':'attachment; filename="refund-evidence"','X-Content-Type-Options':'nosniff','Cache-Control':'no-store'});return res.send(Buffer.from(row.base64,'base64'));}catch{return res.sendStatus(503);}
   });
+  // Reverse shipments are independent of the original forward AWB.
+  app.post('/api/admin/orders/:id/refund/reverse-pickup',requireOwner,requireClientHeader,async(req,res)=>{
+    if(req.body?.confirmBooking!==true)return res.status(400).json({success:false,error:'Confirm the chargeable booking.'});
+    if(process.env.SHADOWFAX_REVERSE_ENABLED!=='true'||!useShadowfax())return res.status(503).json({success:false,error:'Reverse booking is disabled. Configure SHADOWFAX_REVERSE_ENABLED after staging testing.'});
+    try{
+      const db=await getMongoDb();if(!db)return res.sendStatus(503);const orders=db.collection('orders'),order=await orders.findOne({id:req.params.id});const claim=order?.refundRequest;
+      if(!order||!claim||claim.status!=='Refund Approved'||claim.returnWaybill||claim.reverseBookingState)return res.status(409).json({success:false,error:'Claim is not eligible or a booking already exists. Reconcile in Shadowfax360 before retrying.'});
+      if(order.courierShipment?.provider!=='shadowfax'||order.courierShipment.environment!==shadowfaxEnv())return res.status(409).json({success:false,error:'Original shipment provider or environment does not match. Book manually after verification.'});
+      const customer=order.customer, seller={return_type:'seller',name:process.env.SHADOWFAX_PICKUP_NAME?.trim()||'Jame Bouquets',contact:process.env.SHADOWFAX_PICKUP_PHONE?.trim()||'',address:process.env.SHADOWFAX_PICKUP_ADDRESS?.trim()||'',city:process.env.SHADOWFAX_PICKUP_CITY?.trim()||'Berhampore',pincode:Number(shadowfaxOrigin())};
+      const phone=(s:unknown)=>/^\+?[0-9]{10,13}$/.test(String(s||''));
+      if(!customer?.fullName||!customer.deliveryAddress||!customer.city||!phone(customer.phone)||!/^[1-9][0-9]{5}$/.test(String(customer.pincode))||!seller.address||!phone(seller.contact))return res.status(400).json({success:false,error:'Verify pickup and seller address/contact details first.'});
+      const items=Array.isArray(order.items)?order.items:[],parcel=order.courierShipment.parcel;
+      if(!items.length||items.some((i:any)=>!i.bouquet?.title||!Number.isFinite(i.bouquet.price)||i.bouquet.price<0||!Number.isSafeInteger(i.quantity)||i.quantity<1)||!validParcel(parcel))return res.status(400).json({success:false,error:'Item details or original parcel measurements unavailable. Book manually.'});
+      const price=items.reduce((n:number,i:any)=>n+i.bouquet.price*i.quantity,0);if(price>=50000||!Number.isFinite(order.totalAmount)||order.totalAmount<=0)return res.status(400).json({success:false,error:'High-value or invalid order: manual booking required.'});
+      const clientId='JB-RET-'+String(order.id).slice(0,100);
+      const now=new Date().toISOString();
+      const lock=await orders.updateOne({_id:order._id,'refundRequest.status':'Refund Approved','refundRequest.returnWaybill':{$exists:false},'refundRequest.reverseBookingState':{$exists:false},updatedAt:order.updatedAt},{$set:{'refundRequest.reverseBookingState':'booking','refundRequest.reverseClientId':clientId,'refundRequest.reverseEnvironment':shadowfaxEnv(),updatedAt:now}});
+      if(!lock.matchedCount)return res.status(409).json({success:false,error:'Claim changed or booking already attempted.'});
+      try{
+        const raw=await shadowfaxRequest('/v1/clients/pickup/orders/',{customer_details:{name:customer.fullName,contact:customer.phone,address:customer.deliveryAddress,city:customer.city,pincode:Number(customer.pincode)},return_details:seller,order_details:{client_order_id:clientId,price,total_amount:order.totalAmount,actual_weight:parcel.parcelWeightGrams/1000,volumetric_weight:parcel.parcelLengthCm*parcel.parcelWidthCm*parcel.parcelHeightCm/5000},sku_details:items.map((i:any)=>({sku_name:String(i.bouquet.title).slice(0,200),price:i.bouquet.price,return_reason:String(claim.reason).slice(0,200),qc_required:false,additional_details:{quantity_value:i.quantity,quantity_unit:'pcs'}}))});
+        const record=raw?.message==='Success'?raw.data:raw;const awb=String(record?.awb_number||record?.client_request_id||'');
+        if(!/^[A-Za-z0-9_-]{1,100}$/.test(awb)||String(record?.client_order_id||record?.client_order_number||'')!==clientId)throw Error('Unconfirmed reverse booking');
+        const updated=await orders.findOneAndUpdate({_id:order._id,'refundRequest.reverseBookingState':'booking','refundRequest.status':'Refund Approved'},{$set:{'refundRequest.reverseBookingState':'booked','refundRequest.returnWaybill':awb,'refundRequest.status':'Reverse Pickup Requested','refundRequest.updatedAt':new Date().toISOString(),updatedAt:new Date().toISOString()}},{returnDocument:'after'});
+        if(!updated)throw Error('Booking reconciliation required');return res.json({success:true,order:updated});
+      }catch{await orders.updateOne({_id:order._id,'refundRequest.reverseBookingState':'booking'},{$set:{'refundRequest.reverseBookingState':'needs_reconciliation',updatedAt:new Date().toISOString()}});return res.status(502).json({success:false,error:'Booking outcome uncertain. Check Shadowfax360 using return reference '+clientId+'. Do not create another booking blindly.'});}
+    }catch{return res.status(503).json({success:false,error:'Reverse booking unavailable.'});}
+  });
+  app.post('/api/admin/orders/:id/refund/reverse-track',requireOwner,requireClientHeader,async(req,res)=>{
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const orders=db.collection('orders'),order=await orders.findOne({id:req.params.id}),claim=order?.refundRequest;
+      if(!order||!claim?.returnWaybill||claim.reverseEnvironment!==shadowfaxEnv()||!claim.reverseClientId)return res.status(409).json({success:false,error:'No verified API reverse booking in this environment.'});
+      const raw=await shadowfaxRequest('/v4/clients/requests/'+encodeURIComponent(claim.returnWaybill));
+      if(raw?.request_type!=='pickup'||String(raw.client_request_id)!==claim.returnWaybill||String(raw.client_order_number)!==claim.reverseClientId)return res.status(502).json({success:false,error:'Reverse tracking identity mismatch.'});
+      const event=Date.parse(raw.status_last_updated_at||''),now=new Date().toISOString();if(!Number.isFinite(event)||event>Date.now()+300000||event<Date.parse(claim.reverseTrackingAt||claim.approvedAt||claim.requestedAt))return res.status(409).json({success:false,error:'Missing or stale carrier event.'});
+      const status=String(raw.status||'').slice(0,100),fields:any={'refundRequest.reverseTrackingStatus':status,'refundRequest.reverseTrackingAt':new Date(event).toISOString(),updatedAt:now};
+      const collected=['Picked','Received','Bag In Transit','Returned To Client','In Transit for RTS','In Transit for RTO'].includes(status);
+      if(collected&&['Reverse Pickup Requested','Pickup Failed','Return Picked Up','Return in Transit','Return Received'].includes(claim.status)){
+        const history=Array.isArray(raw.pickup_request_state_histories)?raw.pickup_request_state_histories:[];const times=history.filter((h:any)=>h.state==='Picked').map((h:any)=>Date.parse(h.created_at)).filter((t:number)=>Number.isFinite(t)&&t<=event&&t>=Date.parse(claim.approvedAt||claim.requestedAt));
+        if(!claim.pickedUpAt&&(status==='Picked'||times.length)){const at=new Date(times.length?Math.min(...times):event).toISOString();fields['refundRequest.pickedUpAt']=at;fields['refundRequest.refundDueAt']=refundDeadline(at);}
+        if(status==='Returned To Client'){fields['refundRequest.status']='Return Received';fields['refundRequest.returnReceivedAt']=new Date(event).toISOString();if(!claim.refundDueAt&&!fields['refundRequest.refundDueAt'])fields['refundRequest.refundDueAt']=refundDeadline(new Date(event).toISOString());}
+        else if(claim.status!=='Return Received'&&(claim.pickedUpAt||fields['refundRequest.pickedUpAt']))fields['refundRequest.status']=status==='Picked'&&claim.status!=='Return in Transit'?'Return Picked Up':'Return in Transit';
+      }
+      const updated=await orders.findOneAndUpdate({_id:order._id,updatedAt:order.updatedAt},{$set:fields},{returnDocument:'after'});if(!updated)return res.status(409).json({success:false,error:'Claim changed. Refresh again.'});return res.json({success:true,order:updated});
+    }catch{return res.status(502).json({success:false,error:'Reverse tracking unavailable. Check Shadowfax360.'});}
+  });
   app.patch('/api/admin/orders/:id/refund',requireOwner,requireClientHeader,async(req,res)=>{
     try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const orders=db.collection('orders'),order=await orders.findOne({id:req.params.id});if(!order?.refundRequest)return res.sendStatus(404);
       const claim=order.refundRequest,status=String(req.body?.status||''),now=new Date().toISOString();
@@ -2520,7 +2564,7 @@ async function startServer() {
       if(note)fields['refundRequest.decisionReason']=note;
       if(status==='Under Verification'&&claim.status==='Claim Rejected')fields['refundRequest.reviewDueAt']=refundDeadline(now);
       if(status==='Refund Approved'){const amount=refundTotal(order);if(!Number.isFinite(amount)||amount<=0)return res.status(409).json({success:false,error:'Invalid paid amount; contact support.'});fields['refundRequest.amount']=amount;fields['refundRequest.approvedAt']=now;fields['refundRequest.pickupDueAt']=refundDeadline(now);}
-      if(status==='Reverse Pickup Requested'){if(!waybill&&!claim.returnWaybill)return res.status(400).json({success:false,error:'Book reverse pickup and enter its reference first.'});fields['refundRequest.returnWaybill']=waybill||claim.returnWaybill;}
+      if(status==='Reverse Pickup Requested'){if(claim.reverseBookingState==='booking')return res.status(409).json({success:false,error:'Booking in progress; verify with Shadowfax before recording a reference.'});if(!waybill&&!claim.returnWaybill)return res.status(400).json({success:false,error:'Book reverse pickup and enter its reference first.'});fields['refundRequest.returnWaybill']=waybill||claim.returnWaybill;}
       if(status==='Return Picked Up'){fields['refundRequest.pickedUpAt']=now;fields['refundRequest.refundDueAt']=refundDeadline(now);}
       if(status==='Return Received'){fields['refundRequest.returnReceivedAt']=now;}
       if(status==='Refund Initiated'||status==='Refund Completed'){if(order.payment?.paymentStatus!=='Verified')return res.status(409).json({success:false,error:'Verify receipt of payment before recording the refund.'});fields.paymentProgress=status==='Refund Completed'?'Refunded':'Refund Initiated';}
