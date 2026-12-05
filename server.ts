@@ -6,7 +6,7 @@ import {VIP_RANKS,DEFAULT_VIP_BADGES,resolveVipBadge,type VipBadgeVersion,type V
 import {customerRewards} from './server/rewards';
 import {hasProductSizes as rewardHasSizes,productSizeFor as rewardSizeFor,PRODUCT_SIZE_LABELS as rewardSizeLabels} from './shared/productSizes';
 import {otpEmail,orderEmail} from './server/emailTemplates';
-import {accountBanned,FULFILMENT_STATUSES,EXCHANGE_STATUSES,REFUND_NEXT,refundDeadline,refundTotal,canRequestDelayedCancellation,dispatchTime,DELAYED_CANCEL_NEXT,delayedCancellationOpen,PAYMENT_PROGRESS,PREPARATION_STATUSES,SHIPPING_STATUSES} from './shared/accountOrderRules';
+import {accountBanned,FULFILMENT_STATUSES,EXCHANGE_STATUSES,REFUND_NEXT,refundDeadline,refundTotal,canRequestDelayedCancellation,dispatchTime,DELAYED_CANCEL_NEXT,delayedCancellationOpen,canReattemptDelivery,canResolveFailedDelivery,ndrFailureEvents,secondDeliveryFailure,PAYMENT_PROGRESS,PREPARATION_STATUSES,SHIPPING_STATUSES} from './shared/accountOrderRules';
 import {syncGoogleSheets} from './server/googleSheets';
 import {normalizeExpiryEdits,validCouponExpiry} from './shared/couponExpiry';
 import {generateCouponCode,normalizeCouponPrefix,MAX_COUPON_BATCH,uniqueCouponUnavailable} from './shared/uniqueCoupons';
@@ -2482,6 +2482,37 @@ async function startServer() {
   });
   // New claims are refunds; historical exchange records remain readable.
   app.post('/api/customers/orders/:id/exchange',requireClientHeader,async(req,res)=>res.status(410).json({success:false,error:'New exchanges are unavailable. Please request a refund or contact mail@jamebouquets.in.'}));
+  app.post('/api/admin/orders/:id/failed-delivery',requireOwner,requireClientHeader,async(req,res)=>{
+    if(req.body?.confirm!==true)return res.status(400).json({success:false,error:'Explicit confirmation required.'});
+    const action=String(req.body?.action||''),note=String(req.body?.note||'').trim().slice(0,500);
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const orders=db.collection('orders'),order=await orders.findOne({id:req.params.id});if(!order)return res.sendStatus(404);
+      const f=order.deliveryFailure,s=order.courierShipment,now=new Date().toISOString();
+      if(action==='confirm-customer-failure'){
+        if(!note||!canResolveFailedDelivery(order))return res.status(409).json({success:false,error:'A separate customer-side failure after the reattempt and a verification note are required. Carrier failures do not qualify.'});
+        const second=secondDeliveryFailure(order)!,at=dispatchTime(order);if(at===null)return res.status(409).json({success:false,error:'Verify actual dispatch history before cancellation.'});
+        const updated=await orders.findOneAndUpdate({_id:order._id,status:order.status,updatedAt:order.updatedAt,'deliveryFailure.state':'reattempt_requested',delayedCancellation:{$exists:false},refundRequest:{$exists:false}},{$set:{'deliveryFailure.state':'customer_rejection_verified','deliveryFailure.secondEventAt':second.at,'deliveryFailure.verificationNote':note,'deliveryFailure.updatedAt':now,delayedCancellation:{kind:'failed_delivery',status:'Cancellation Approved',requestedAt:now,reviewDueAt:refundDeadline(now),shippedAt:new Date(at).toISOString(),reason:'Verified customer-side second delivery failure',decisionReason:note,rtoReference:s?.waybill},refundPending:order.payment?.paymentStatus==='Verified',updatedAt:now}},{returnDocument:'after'});
+        if(!updated)return res.status(409).json({success:false,error:'Order changed; refresh.'});return res.json({success:true,order:updated});
+      }
+      if(action!=='reattempt'&&action!=='record-reattempt')return res.status(400).json({success:false,error:'Unknown action.'});
+      const uncertain=action==='record-reattempt'&&['requesting_reattempt','needs_reconciliation'].includes(f?.state)&&!order.delayedCancellation&&!order.refundRequest&&!['Delivered','Cancelled','Undeliverable','Returning to Origin (RTO)'].includes(order.status);
+      if(!canReattemptDelivery(order)&&!uncertain)return res.status(409).json({success:false,error:'A verified active delivery failure with no existing reattempt is required.'});
+      const first=ndrFailureEvents(order).at(-1);if(!first&&!f)return res.status(409).json({success:false,error:'No verified failure event.'});
+      if(action==='record-reattempt'){
+        if(!note)return res.status(400).json({success:false,error:'Record evidence of the actual reattempt in Shadowfax360.'});
+        const updated=await orders.findOneAndUpdate({_id:order._id,status:order.status,updatedAt:order.updatedAt},{$set:{deliveryFailure:{state:'reattempt_requested',firstEventAt:f?.firstEventAt||first!.at,firstCode:f?.firstCode||first!.code,reattemptAt:now,updatedAt:now,verificationNote:note},updatedAt:now}},{returnDocument:'after'});
+        if(!updated)return res.status(409).json({success:false,error:'Order changed; refresh.'});return res.json({success:true,order:updated});
+      }
+      if(process.env.SHADOWFAX_NDR_ENABLED!=='true'||!useShadowfax()||s?.environment!==shadowfaxEnv()||!process.env.SHADOWFAX_API_TOKEN?.trim())return res.status(503).json({success:false,error:'NDR API disabled or environment mismatch. Use Shadowfax360 and record the verified reattempt manually.'});
+      const lock=await orders.updateOne({_id:order._id,status:order.status,updatedAt:order.updatedAt,deliveryFailure:{$exists:false},delayedCancellation:{$exists:false}},{$set:{deliveryFailure:{state:'requesting_reattempt',firstEventAt:first!.at,firstCode:first!.code,updatedAt:now},updatedAt:now}});
+      if(!lock.matchedCount)return res.status(409).json({success:false,error:'Reattempt already requested or order changed.'});
+      try{
+        const response=await shadowfaxRequest('/v3/clients/order_update/',{awb_number:s.waybill,status_update:{status:'reopen_ndr'}});
+        if(response?.message!=='Request accepted.')throw Error('Unconfirmed reattempt');
+        const updated=await orders.findOneAndUpdate({_id:order._id,'deliveryFailure.state':'requesting_reattempt'},{$set:{'deliveryFailure.state':'reattempt_requested','deliveryFailure.reattemptAt':now,'deliveryFailure.updatedAt':new Date().toISOString(),updatedAt:new Date().toISOString()}},{returnDocument:'after'});
+        if(!updated)throw Error('Reconcile reattempt');return res.json({success:true,order:updated});
+      }catch{await orders.updateOne({_id:order._id,'deliveryFailure.state':'requesting_reattempt'},{$set:{'deliveryFailure.state':'needs_reconciliation','deliveryFailure.updatedAt':new Date().toISOString(),updatedAt:new Date().toISOString()}});return res.status(502).json({success:false,error:'Reattempt outcome uncertain. Verify the original AWB in Shadowfax360 before any retry.'});}
+    }catch{return res.status(503).json({success:false,error:'Failed delivery action unavailable.'});}
+  });
   app.post('/api/customers/orders/:id/delayed-cancellation',requireClientHeader,async(req,res)=>{
     const auth=await getCustomerAuth(req);if(!auth?.email)return res.sendStatus(401);
     if(!allowLoginAttempt('delay-cancel:'+auth.email,10))return res.sendStatus(429);
@@ -2506,7 +2537,7 @@ async function startServer() {
       if(status==='Refund Initiated'||status==='Refund Completed'){if(order.payment?.paymentStatus!=='Verified'||!Number.isFinite(claim.amount)||claim.amount<=0)return res.status(409).json({success:false,error:'Verify payment and approved refund amount.'});fields.paymentProgress=status==='Refund Completed'?'Refunded':'Refund Initiated';}
       if(status==='Refund Completed'){if(!ref||!['UPI','Bank transfer'].includes(method))return res.status(400).json({success:false,error:'Record actual payment method and transfer reference after sending money.'});fields['delayedCancellation.transactionRef']=ref;fields['delayedCancellation.method']=method;fields['delayedCancellation.transferredAt']=now;fields['payment.paymentStatus']='Refunded';}
       if(status==='Cancelled - No Payment'&&(order.payment?.method!=='COD'||order.payment?.paymentStatus!=='Pending on Delivery'))return res.status(409).json({success:false,error:'Only unpaid COD orders may be closed without refund.'});
-      if(['Refund Completed','Cancelled - No Payment'].includes(status)){fields.status='Cancelled';fields.cancelledAt=now;fields.cancelledBy='admin';fields.cancellationReason='Delayed delivery';fields.refundPending=false;}
+      if(['Refund Completed','Cancelled - No Payment'].includes(status)){fields.status='Cancelled';fields.cancelledAt=now;fields.cancelledBy='admin';fields.cancellationReason=claim.kind==='failed_delivery'?'Verified customer-side delivery failure':'Delayed delivery';fields.refundPending=false;}
       const updated=await orders.findOneAndUpdate({_id:order._id,status:order.status,'delayedCancellation.status':claim.status,updatedAt:order.updatedAt},{$set:fields},{returnDocument:'after'});if(!updated)return res.status(409).json({success:false,error:'Order changed. Refresh and retry.'});return res.json({success:true,order:updated});
     }catch{return res.status(503).json({success:false,error:'Could not update delayed cancellation.'});}
   });
