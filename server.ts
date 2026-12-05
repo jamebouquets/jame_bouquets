@@ -78,6 +78,7 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
 // Optional upgrades: a salted scrypt password hash and TOTP authenticator MFA.
 const ADMIN_PASSWORD_SCRYPT = process.env.ADMIN_PASSWORD_SCRYPT || '';
 const ADMIN_TOTP_SECRET = (process.env.ADMIN_TOTP_SECRET || '').replace(/\s/g, '').toUpperCase();
+const ADMIN_PIN_SCRYPT = process.env.ADMIN_PIN_SCRYPT || '';
 const AUTH_SECRET = process.env.AUTH_SECRET || '';
 const isProduction = process.env.NODE_ENV === 'production';
 const OWNER_COOKIE = 'jg_owner_session';
@@ -188,6 +189,38 @@ function verifyAdminTotp(code: string): boolean {
     if (crypto.timingSafeEqual(Buffer.from(code), Buffer.from(expected))) return true;
   }
   return false;
+}
+// Called only after the owner password has been verified.
+function verifyOwnerSecondFactor(req: express.Request, res: express.Response): boolean {
+  if (ADMIN_PIN_SCRYPT && !ADMIN_TOTP_SECRET) {
+    res.status(503).json({success:false,error:'Owner verification is not configured correctly.'});
+    return false;
+  }
+  if (!ADMIN_TOTP_SECRET) return true;
+  const otp = String(req.body?.otp || '').trim();
+  const pin = String(req.body?.pin || '').trim();
+  const challenge = () => res.status(401).json({success:false,code:'OWNER_MFA_REQUIRED',requiresPin:Boolean(ADMIN_PIN_SCRYPT),error:'Enter your authenticator code'+(ADMIN_PIN_SCRYPT?' and security PIN.':'.')});
+  const attemptKey = 'owner-mfa:'+ADMIN_EMAIL;
+  const recent = (loginAttemptLog.get(attemptKey) || []).filter(t=>Date.now()-t < 15*60*1000);
+  if (recent.length >= 5) {
+    res.status(429).json({success:false,error:'Too many verification attempts. Try again in 15 minutes.'});
+    return false;
+  }
+  if (!otp || (ADMIN_PIN_SCRYPT && !pin)) { challenge(); return false; }
+  let pinValid = !ADMIN_PIN_SCRYPT;
+  if (ADMIN_PIN_SCRYPT && /^\d{6,12}$/.test(pin)) {
+    const [salt,hash] = ADMIN_PIN_SCRYPT.split(':');
+    if (/^[a-f0-9]{32,}$/i.test(salt||'') && /^[a-f0-9]{128}$/i.test(hash||'')) {
+      try { pinValid = crypto.timingSafeEqual(crypto.scryptSync(pin,Buffer.from(salt,'hex'),64),Buffer.from(hash,'hex')); } catch { pinValid=false; }
+    }
+  }
+  if (!verifyAdminTotp(otp) || !pinValid) {
+    loginAttemptLog.set(attemptKey,[...recent,Date.now()]);
+    challenge();
+    return false;
+  }
+  loginAttemptLog.delete(attemptKey);
+  return true;
 }
 function requireOwner(req: express.Request, res: express.Response, next: express.NextFunction) {
   const token = parseCookies(req)[OWNER_COOKIE];
@@ -667,14 +700,14 @@ async function startServer() {
   app.post('/api/admin/login', requireClientHeader, (req, res) => {
     const email = String(req.body?.email || '').trim().toLowerCase();
     const password = String(req.body?.password || '');
-    const otp = String(req.body?.otp || '').trim();
     if (!allowLoginAttempt(String(req.ip || 'unknown'), 8)) return res.status(429).json({ success: false, error: 'Too many login attempts. Please try again later.' });
     if (!ADMIN_EMAIL || (!ADMIN_PASSWORD && !ADMIN_PASSWORD_SCRYPT) || !AUTH_SECRET) {
       return res.status(503).json({ success: false, error: 'Owner authentication is not configured on the server.' });
     }
-    if (!email || !password || !safeAdminCredentials(email, password) || !verifyAdminTotp(otp)) {
+    if (!email || !password || !safeAdminCredentials(email, password)) {
       return res.status(401).json({ success: false, error: 'Invalid owner credentials.' });
     }
+    if (!verifyOwnerSecondFactor(req,res)) return;
     const token = signToken({ role: 'owner', email }, ADMIN_SESSION_SECONDS);
     setAuthCookie(res, OWNER_COOKIE, token, ADMIN_SESSION_SECONDS);
     return res.json({ success: true, user: { email } });
@@ -962,11 +995,11 @@ async function startServer() {
     try {
       const email = String(req.body?.email || '').trim().toLowerCase();
       const password = String(req.body?.password || '');
-      const otp = String(req.body?.otp || '').trim();
       if (!allowLoginAttempt(String(req.ip || 'unknown'), 10)) return res.status(429).json({ success: false, error: 'Too many login attempts. Please try again later.' });
       if (!email || !password) return res.status(400).json({ success: false, error: 'Email and password are required.' });
       if (ADMIN_EMAIL && email === ADMIN_EMAIL) {
-        if ((!ADMIN_PASSWORD && !ADMIN_PASSWORD_SCRYPT) || !AUTH_SECRET || !safeAdminCredentials(email, password) || !verifyAdminTotp(otp)) return res.status(401).json({ success: false, connected: true, error: 'Invalid email or password.' });
+        if ((!ADMIN_PASSWORD && !ADMIN_PASSWORD_SCRYPT) || !AUTH_SECRET || !safeAdminCredentials(email, password)) return res.status(401).json({ success: false, connected: true, error: 'Invalid email or password.' });
+        if (!verifyOwnerSecondFactor(req,res)) return;
         const token = signToken({ role: 'owner', email }, ADMIN_SESSION_SECONDS);
         setAuthCookie(res, OWNER_COOKIE, token, ADMIN_SESSION_SECONDS);
         return res.json({ success: true, connected: true, role: 'admin' });
