@@ -23,3 +23,10 @@ export function carrierOrderStatus(code:string):FulfilmentStatus|undefined{
   if(['lost','rto_d','rts_d'].includes(code))return 'Undeliverable';
   if(code==='cancelled_by_customer')return 'Cancelled';
 }
+
+export const REFUND_STATUSES=['Refund Requested','Under Verification','Refund Approved','Claim Rejected','Reverse Pickup Requested','Return Picked Up','Return in Transit','Return Received','Refund Initiated','Refund Completed','Pickup Failed','Refund Failed'] as const;
+export type RefundStatus=typeof REFUND_STATUSES[number];
+export const REFUND_NEXT:Record<RefundStatus,readonly RefundStatus[]>={'Refund Requested':['Under Verification','Refund Approved','Claim Rejected'],'Under Verification':['Refund Approved','Claim Rejected'],'Refund Approved':['Reverse Pickup Requested'],'Claim Rejected':['Under Verification'],'Reverse Pickup Requested':['Return Picked Up','Pickup Failed'],'Pickup Failed':['Reverse Pickup Requested','Return Picked Up'],'Return Picked Up':['Return in Transit','Return Received','Refund Initiated'],'Return in Transit':['Return Received','Refund Initiated'],'Return Received':['Refund Initiated'],'Refund Initiated':['Refund Completed','Refund Failed'],'Refund Failed':['Refund Initiated'],'Refund Completed':[]};
+export function canRequestRefund(order:any){return order?.status==='Delivered'&&!order.refundRequest&&!order.exchangeRequest&&!order.returnRequest&&order.payment?.paymentStatus!=='Refunded';}
+export function refundDeadline(requestedAt:string){return new Date(Date.parse(requestedAt)+48*3600000).toISOString();}
+export function refundTotal(order:any){return Math.round(Number(order.totalAmount)*100)/100;}
