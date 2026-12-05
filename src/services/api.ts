@@ -598,3 +598,5 @@ export async function apiDownloadRefundEvidence(id:string){const response=await 
 export async function apiReversePickup(id:string,action:'reverse-pickup'|'reverse-track'){return parseResponse<{success:boolean;order:Order}>(await fetch(API_URL+'/api/admin/orders/'+encodeURIComponent(id)+'/refund/'+action,{method:'POST',headers:jsonHeaders,credentials:'include',body:JSON.stringify({confirmBooking:action==='reverse-pickup'})}));}
 
 export async function apiDelayedCancellationProgress(id:string,status:string,extra:Record<string,unknown>={}){return parseResponse<{success:boolean;order:Order}>(await fetch(API_URL+'/api/admin/orders/'+encodeURIComponent(id)+'/delayed-cancellation',{method:'PATCH',headers:jsonHeaders,credentials:'include',body:JSON.stringify({status,...extra})}));}
+
+export async function apiFailedDelivery(id:string,action:'reattempt'|'record-reattempt'|'confirm-customer-failure',note:string){return parseResponse<{success:boolean;order:Order}>(await fetch(API_URL+'/api/admin/orders/'+encodeURIComponent(id)+'/failed-delivery',{method:'POST',headers:jsonHeaders,credentials:'include',body:JSON.stringify({action,note,confirm:true})}));}
