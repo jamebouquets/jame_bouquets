@@ -15,6 +15,7 @@ export default function OwnerLoginModal({ isOpen, onClose, onOwnerLoginSuccess }
   const [pin,setPin]=useState('');
   const [requiresMfa,setRequiresMfa]=useState(false);
   const [requiresPin,setRequiresPin]=useState(false);
+  const [trustDevice,setTrustDevice]=useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   if (!isOpen) return null;
@@ -24,7 +25,7 @@ export default function OwnerLoginModal({ isOpen, onClose, onOwnerLoginSuccess }
     setBusy(true);
     setError('');
     try {
-      const data=await ownerLogin(email.trim(), password, otp.trim(),pin);
+      const data=await ownerLogin(email.trim(), password, otp.trim(),pin,trustDevice);
       if(data.requiresMfa){setRequiresMfa(true);setRequiresPin(Boolean(data.requiresPin));setOtp('');setPin('');setError(data.error||'Verification required.');return;}
       if(!data.success)throw Error(data.error||'Unable to sign in.');
       onOwnerLoginSuccess();
@@ -55,7 +56,8 @@ export default function OwnerLoginModal({ isOpen, onClose, onOwnerLoginSuccess }
               value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, ''))}
               className="mt-2 block w-full rounded-none bg-transparent border-b border-stone-300 py-3 outline-none focus:border-stone-900 text-sm text-stone-900" />
           </label>}
-          {requiresPin&&<label className="block text-[11px] text-stone-600 uppercase tracking-wider">Admin security PIN<input required type="password" inputMode="numeric" autoComplete="off" pattern="[0-9]{6,12}" maxLength={12} value={pin} onChange={e=>setPin(e.target.value.replace(/\D/g,''))} className="mt-2 block w-full bg-transparent border-b border-stone-300 py-3 text-sm text-stone-900"/></label>}
+          {requiresPin&&<label className="block text-[11px] text-stone-600 uppercase tracking-wider">Admin security PIN<input required type="password" inputMode="numeric" autoComplete="off" pattern="[0-9]{6}" maxLength={6} value={pin} onChange={e=>setPin(e.target.value.replace(/\D/g,''))} className="mt-2 block w-full bg-transparent border-b border-stone-300 py-3 text-sm text-stone-900"/></label>}
+          {requiresPin&&<label className="flex gap-2 text-sm text-stone-700"><input type="checkbox" checked={trustDevice} onChange={e=>setTrustDevice(e.target.checked)}/>Trust this private device for 30 days</label>}
           {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
           <button type="submit" disabled={busy} className="w-full bg-stone-900 text-white px-6 py-4 text-xs tracking-widest uppercase flex items-center justify-center gap-3 hover:bg-stone-700 disabled:opacity-50">
             {busy ? 'Signing in...' : 'Sign in'} <ArrowRight size={16} />
