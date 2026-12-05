@@ -5,12 +5,7 @@ import type { BlogBanner, BlogFields, BlogPost } from '../../shared/blog';
 import type { SavedDeliveryAddress } from '../../shared/deliveryAddress';
 import { RibbonBouquet, Order, StoreSettings, UserAccount, OrderStatus, Coupon } from '../types';
 
-const API_URL = (
-  import.meta.env.VITE_API_URL ||
-  (typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1'
-    ? 'https://jame-bouquets.onrender.com'
-    : 'http://localhost:3000')
-).replace(/\/$/, '');
+import { API_URL } from './apiBase';
 
 const jsonHeaders = { 'Content-Type': 'application/json', 'X-JG-Client': '1' };
 const authOptions: RequestInit = { credentials: 'include' };

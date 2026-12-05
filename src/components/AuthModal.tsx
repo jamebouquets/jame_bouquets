@@ -4,12 +4,7 @@ import PasswordRecovery from './PasswordRecovery';
 import {SIGNUP_CONSENT_VERSION} from '../../shared/signupConsent';
 import type {UserAccount} from '../types';
 import './auth-glass.css';
-const API_URL = (
-  import.meta.env.VITE_API_URL ||
-  (typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1'
-    ? 'https://jame-bouquets.onrender.com'
-    : 'http://localhost:3000')
-).replace(/\/$/, '');
+import { API_URL } from '../services/apiBase';
 
 interface AuthModalProps {
   isOpen: boolean;

@@ -1,7 +1,17 @@
 {
   "rewrites": [
-    {"source":"/login","destination":"/app-shell.html"},
-    {"source":"/signup","destination":"/app-shell.html"},
+    {
+      "source": "/backend/api/:path*",
+      "destination": "https://jame-bouquets.onrender.com/api/:path*"
+    },
+    {
+      "source": "/login",
+      "destination": "/app-shell.html"
+    },
+    {
+      "source": "/signup",
+      "destination": "/app-shell.html"
+    },
     {
       "source": "/app",
       "destination": "/download-app.html"
@@ -84,6 +94,19 @@
     }
   ],
   "headers": [
+    {
+      "source": "/backend/api/:path*",
+      "headers": [
+        {
+          "key": "x-vercel-enable-rewrite-caching",
+          "value": "0"
+        },
+        {
+          "key": "Vercel-CDN-Cache-Control",
+          "value": "no-store"
+        }
+      ]
+    },
     {
       "source": "/profile",
       "headers": [

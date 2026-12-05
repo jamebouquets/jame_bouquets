@@ -33,6 +33,7 @@ import {
   getStoreSettings,
   updateStoreSettings,
 } from './services/storage';
+import { API_URL } from './services/apiBase';
 import {
   apiGetBouquets,
   apiGetOrders,
@@ -215,7 +216,7 @@ export default function App() {
     if (!book) { setProfileError('Complete all delivery fields with a valid email and 6-digit PIN code.'); return; }
     setProfileBusy(true); setProfileError('');
     try {
-      const base = (import.meta.env.VITE_API_URL || (['localhost','127.0.0.1'].includes(window.location.hostname) ? 'http://localhost:3000' : 'https://jame-bouquets.onrender.com')).replace(/\/$/, '');
+      const base = API_URL;
       const res = await fetch(base + '/api/customers/profile', { method: 'PATCH', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-JG-Client': '1' }, body: JSON.stringify({ name: profileName, address: profileAddress, addresses: profileAddresses.filter(a => a.trim()), savedDeliveryAddresses: book }) });
       const data = await res.json();
       if (!res.ok || !data.user) throw new Error(data.error || 'Unable to save profile.');
