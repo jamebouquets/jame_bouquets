@@ -6,7 +6,7 @@ import {VIP_RANKS,DEFAULT_VIP_BADGES,resolveVipBadge,type VipBadgeVersion,type V
 import {customerRewards} from './server/rewards';
 import {hasProductSizes as rewardHasSizes,productSizeFor as rewardSizeFor,PRODUCT_SIZE_LABELS as rewardSizeLabels} from './shared/productSizes';
 import {otpEmail,orderEmail} from './server/emailTemplates';
-import {accountBanned,FULFILMENT_STATUSES,EXCHANGE_STATUSES,REFUND_NEXT,refundDeadline,refundTotal,PAYMENT_PROGRESS,PREPARATION_STATUSES,SHIPPING_STATUSES} from './shared/accountOrderRules';
+import {accountBanned,FULFILMENT_STATUSES,EXCHANGE_STATUSES,REFUND_NEXT,refundDeadline,refundTotal,canRequestDelayedCancellation,dispatchTime,DELAYED_CANCEL_NEXT,delayedCancellationOpen,PAYMENT_PROGRESS,PREPARATION_STATUSES,SHIPPING_STATUSES} from './shared/accountOrderRules';
 import {syncGoogleSheets} from './server/googleSheets';
 import {normalizeExpiryEdits,validCouponExpiry} from './shared/couponExpiry';
 import {generateCouponCode,normalizeCouponPrefix,MAX_COUPON_BATCH,uniqueCouponUnavailable} from './shared/uniqueCoupons';
@@ -2482,13 +2482,41 @@ async function startServer() {
   });
   // New claims are refunds; historical exchange records remain readable.
   app.post('/api/customers/orders/:id/exchange',requireClientHeader,async(req,res)=>res.status(410).json({success:false,error:'New exchanges are unavailable. Please request a refund or contact mail@jamebouquets.in.'}));
+  app.post('/api/customers/orders/:id/delayed-cancellation',requireClientHeader,async(req,res)=>{
+    const auth=await getCustomerAuth(req);if(!auth?.email)return res.sendStatus(401);
+    if(!allowLoginAttempt('delay-cancel:'+auth.email,10))return res.sendStatus(429);
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const orders=db.collection('orders'),filter={id:req.params.id,...await accountOrderFilter(db,auth.email)},order=await orders.findOne(filter);
+      if(!order||!canRequestDelayedCancellation(order))return res.status(409).json({success:false,error:'Not eligible for the standard delayed cancellation window. Contact mail@jamebouquets.in for assistance, including earlier statutory claims.'});
+      const now=new Date().toISOString();const updated=await orders.findOneAndUpdate({_id:order._id,status:order.status,updatedAt:order.updatedAt,delayedCancellation:{$exists:false},refundRequest:{$exists:false}},{$set:{delayedCancellation:{status:'Cancellation Requested',requestedAt:now,reviewDueAt:refundDeadline(now),shippedAt:new Date(dispatchTime(order)!).toISOString(),reason:String(req.body?.reason||'Delayed delivery').trim().slice(0,500)},updatedAt:now}},{returnDocument:'after'});
+      if(!updated)return res.status(409).json({success:false,error:'Order changed. Refresh and retry.'});return res.json({success:true,order:updated});
+    }catch{return res.status(503).json({success:false,error:'Delayed cancellation unavailable.'});}
+  });
+  app.patch('/api/admin/orders/:id/delayed-cancellation',requireOwner,requireClientHeader,async(req,res)=>{
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const orders=db.collection('orders'),order=await orders.findOne({id:req.params.id}),claim=order?.delayedCancellation;if(!order||!claim)return res.sendStatus(404);
+      const status=String(req.body?.status||''),now=new Date().toISOString(),note=String(req.body?.decisionReason||'').trim().slice(0,500),rto=String(req.body?.rtoReference||'').trim().slice(0,100),ref=String(req.body?.transactionRef||'').trim().slice(0,100),method=req.body?.method;
+      if(!(DELAYED_CANCEL_NEXT[claim.status as keyof typeof DELAYED_CANCEL_NEXT] as readonly string[]|undefined)?.includes(status))return res.status(409).json({success:false,error:'Invalid delayed cancellation transition.'});
+      if(order.status==='Delivered'&&status!=='Cancellation Rejected')return res.status(409).json({success:false,error:'Order has been delivered. Review the request and direct the customer to the appropriate refund procedure.'});
+      const fields:any={'delayedCancellation.status':status,'delayedCancellation.updatedAt':now,updatedAt:now};
+      if(['Cancellation Rejected','Return to Origin Requested','Return in Transit','Return Received','Parcel Lost','Refund Failed'].includes(status)&&!note)return res.status(400).json({success:false,error:'Record the verified courier event or decision reason.'});
+      if(note)fields['delayedCancellation.decisionReason']=note;
+      if(status==='Cancellation Approved'){fields.refundPending=order.payment?.paymentStatus==='Verified';}
+      if(status==='Cancellation Rejected'){fields.refundPending=false;}
+      if(['Return to Origin Requested','Return in Transit'].includes(status)){const reference=rto||claim.rtoReference||order.courierShipment?.waybill;if(!reference)return res.status(400).json({success:false,error:'Enter verified return or original AWB reference.'});fields['delayedCancellation.rtoReference']=reference;}
+      if(['Return Received','Parcel Lost'].includes(status)){fields[status==='Return Received'?'delayedCancellation.returnReceivedAt':'delayedCancellation.lostAt']=now;fields['delayedCancellation.refundDueAt']=refundDeadline(now);if(order.payment?.paymentStatus==='Verified'){const amount=refundTotal(order);if(!Number.isFinite(amount)||amount<=0)return res.status(409).json({success:false,error:'Check verified payment amount.'});fields['delayedCancellation.amount']=amount;fields.refundPending=true;}else if(order.payment?.method==='COD'&&order.payment?.paymentStatus==='Pending on Delivery'){fields['delayedCancellation.amount']=0;}else return res.status(409).json({success:false,error:'Reconcile payment before resolving this order.'});}
+      if(status==='Refund Initiated'||status==='Refund Completed'){if(order.payment?.paymentStatus!=='Verified'||!Number.isFinite(claim.amount)||claim.amount<=0)return res.status(409).json({success:false,error:'Verify payment and approved refund amount.'});fields.paymentProgress=status==='Refund Completed'?'Refunded':'Refund Initiated';}
+      if(status==='Refund Completed'){if(!ref||!['UPI','Bank transfer'].includes(method))return res.status(400).json({success:false,error:'Record actual payment method and transfer reference after sending money.'});fields['delayedCancellation.transactionRef']=ref;fields['delayedCancellation.method']=method;fields['delayedCancellation.transferredAt']=now;fields['payment.paymentStatus']='Refunded';}
+      if(status==='Cancelled - No Payment'&&(order.payment?.method!=='COD'||order.payment?.paymentStatus!=='Pending on Delivery'))return res.status(409).json({success:false,error:'Only unpaid COD orders may be closed without refund.'});
+      if(['Refund Completed','Cancelled - No Payment'].includes(status)){fields.status='Cancelled';fields.cancelledAt=now;fields.cancelledBy='admin';fields.cancellationReason='Delayed delivery';fields.refundPending=false;}
+      const updated=await orders.findOneAndUpdate({_id:order._id,status:order.status,'delayedCancellation.status':claim.status,updatedAt:order.updatedAt},{$set:fields},{returnDocument:'after'});if(!updated)return res.status(409).json({success:false,error:'Order changed. Refresh and retry.'});return res.json({success:true,order:updated});
+    }catch{return res.status(503).json({success:false,error:'Could not update delayed cancellation.'});}
+  });
   app.post('/api/customers/orders/:id/refund',requireClientHeader,async(req,res)=>{
     const auth=await getCustomerAuth(req);if(!auth?.email)return res.sendStatus(401);
     if(!allowLoginAttempt('refund:'+auth.email,10))return res.sendStatus(429);
     const reason=String(req.body?.reason||''),details=String(req.body?.details||'').trim().slice(0,1000);
     if(!['Damaged or defective','Wrong item','Missing item','Not as described','Other concern'].includes(reason)||!details)return res.status(400).json({success:false,error:'Choose a reason and describe the issue.'});
     try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const now=new Date().toISOString();
-      const order=await db.collection('orders').findOneAndUpdate({id:req.params.id,...await accountOrderFilter(db,auth.email),status:'Delivered','payment.paymentStatus':{$ne:'Refunded'},refundRequest:{$exists:false},returnRequest:{$exists:false},exchangeRequest:{$exists:false}},{$set:{refundRequest:{reason,details,status:'Refund Requested',requestedAt:now,reviewDueAt:refundDeadline(now)},refundPending:true,updatedAt:now}},{returnDocument:'after'});
+      const order=await db.collection('orders').findOneAndUpdate({id:req.params.id,...await accountOrderFilter(db,auth.email),status:'Delivered','payment.paymentStatus':{$ne:'Refunded'},refundRequest:{$exists:false},returnRequest:{$exists:false},exchangeRequest:{$exists:false},'delayedCancellation.status':{$nin:Object.keys(DELAYED_CANCEL_NEXT).filter(s=>!['Cancellation Rejected','Refund Completed','Cancelled - No Payment'].includes(s))}},{$set:{refundRequest:{reason,details,status:'Refund Requested',requestedAt:now,reviewDueAt:refundDeadline(now)},refundPending:true,updatedAt:now}},{returnDocument:'after'});
       if(!order)return res.status(409).json({success:false,error:'Claim already exists or order is not eligible. Contact mail@jamebouquets.in for assistance.'});return res.json({success:true,order});
     }catch{return res.status(503).json({success:false,error:'Could not submit refund request.'});}
   });
@@ -2577,7 +2605,7 @@ async function startServer() {
       const kind=req.body?.kind,status=String(req.body?.status||''),now=new Date().toISOString();let fields:any={updatedAt:now};
       if(kind==='exchange'&&EXCHANGE_STATUSES.some(s=>s===status)&&order.status==='Delivered'&&order.exchangeRequest){fields['exchangeRequest.status']=status;fields['exchangeRequest.updatedAt']=now;}
       else if(kind==='payment'&&PAYMENT_PROGRESS.some(s=>s===status)){
-        if(status==='Refund Initiated'||status==='Refunded'){if(order.refundRequest)return res.status(409).json({success:false,error:'Use refund management to record this claim.'});if(order.payment?.paymentStatus!=='Verified'&&order.payment?.paymentStatus!=='Refunded'&&!order.refundPending)return res.status(409).json({success:false,error:'No verified payment to refund.'});fields.refundPending=status!=='Refunded';if(status==='Refunded')fields['payment.paymentStatus']='Refunded';}
+        if(status==='Refund Initiated'||status==='Refunded'){if(order.refundRequest||delayedCancellationOpen(order))return res.status(409).json({success:false,error:'Use refund management to record this claim.'});if(order.payment?.paymentStatus!=='Verified'&&order.payment?.paymentStatus!=='Refunded'&&!order.refundPending)return res.status(409).json({success:false,error:'No verified payment to refund.'});fields.refundPending=status!=='Refunded';if(status==='Refunded')fields['payment.paymentStatus']='Refunded';}
         else if(order.payment?.paymentStatus==='Verified'||order.payment?.paymentStatus==='Refunded')return res.status(409).json({success:false,error:'Payment already verified or refunded.'});
         fields.paymentProgress=status;
       }else return res.status(400).json({success:false,error:'Invalid progress update.'});
@@ -2613,7 +2641,7 @@ async function startServer() {
       if(order.status==='Delivered'&&status!=='Delivered')return res.status(409).json({success:false,error:'Delivered orders cannot be reopened; use exchange management.'});
       // Do not mark an order cancelled/reopened while a courier shipment is active or uncertain.
       if(order.courierShipment&&status!==order.status&&(!SHIPPING_STATUSES.includes(status)||!order.courierShipment.waybill||order.courierShipment.state!=='pickup_requested'))return res.status(409).json({success:false,error:'Reconcile the courier shipment in its portal before changing this order status.'});
-      const updatedResult=await orders.updateOne({id:order.id,status:order.status,...(order.courierShipment?{'courierShipment.state':order.courierShipment.state}:{courierShipment:{$exists:false}})},{$set:{status,updatedAt:new Date().toISOString(),...(status==='Delivered'&&order.status!=='Delivered'?{deliveredAt:new Date().toISOString()}:{})}});
+      const updatedResult=await orders.updateOne({id:order.id,status:order.status,...(order.courierShipment?{'courierShipment.state':order.courierShipment.state}:{courierShipment:{$exists:false}})},{$set:{status,updatedAt:new Date().toISOString(),...(status==='Shipped'&&!order.shippedAt?{shippedAt:new Date().toISOString()}:{}),...(status==='Delivered'&&order.status!=='Delivered'?{deliveredAt:new Date().toISOString()}:{})}});
       if(!updatedResult.matchedCount)return res.status(409).json({success:false,error:'Order changed. Refresh before retrying.'});
       const updated=await orders.findOne({id:order.id});
       if (!updated) return res.status(404).json({ success: false, error: 'Order not found.' });
