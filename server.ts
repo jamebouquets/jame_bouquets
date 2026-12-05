@@ -299,22 +299,11 @@ function indiaTodayPlusDays(days: number) {
   return d.toISOString().slice(0, 10);
 }
 
-function couponAppliesToPin(coupon: { [key: string]: unknown }, pin: unknown) {
-  return !Array.isArray(coupon.eligiblePinCodes) || !coupon.eligiblePinCodes.length ||
-    (typeof pin === 'string' && coupon.eligiblePinCodes.includes(pin));
-}
-
-const COUPON_PIN_ERROR = 'This coupon is only valid for selected delivery PIN codes.';
-
 function couponDeliverySettings(c: any) {
-  const eligiblePinCodes = c.eligiblePinCodes ?? [];
-  if (!Array.isArray(eligiblePinCodes) || eligiblePinCodes.length > 500 ||
-    eligiblePinCodes.some(pin => typeof pin !== 'string' || !/^\d{6}$/.test(pin))) return null;
-  const eligibility = { eligiblePinCodes: [...new Set<string>(eligiblePinCodes)] };
-  if(c.freeDelivery!==true)return {...eligibility,freeDelivery:false,freeDeliveryPinCodes:[]};
+  if(c.freeDelivery!==true)return {freeDelivery:false,freeDeliveryPinCodes:[]};
   const pins=c.freeDeliveryPinCodes;
   if(!Array.isArray(pins)||pins.length>500||pins.some((p:any)=>typeof p!=='string'||!/^\d{6}$/.test(p)))return null;
-  return {...eligibility,freeDelivery:true,freeDeliveryPinCodes:[...new Set<string>(pins)]};
+  return {freeDelivery:true,freeDeliveryPinCodes:[...new Set<string>(pins)]};
 }
 function couponFreeDelivery(coupon:any,pin:unknown,mode:unknown){
   return coupon?.freeDelivery===true && mode!=='express' && typeof pin==='string' && /^\d{6}$/.test(pin) && Array.isArray(coupon.freeDeliveryPinCodes) && (coupon.freeDeliveryPinCodes.length===0||coupon.freeDeliveryPinCodes.includes(pin));
@@ -1978,7 +1967,7 @@ async function startServer() {
         updatedAt: new Date().toISOString(),
       };
       coupon.singleUse=c.singleUse===true;
-      coupon.publicOffer=c.publicOffer===true&&!delivery.eligiblePinCodes.length&&!coupon.singleUse&&coupon.discountType!=='SELL_AT';
+      coupon.publicOffer=c.publicOffer===true&&!coupon.singleUse&&coupon.discountType!=='SELL_AT';
       if (usageLimit !== undefined&&!coupon.singleUse) coupon.usageLimitPerCustomer = usageLimit;
       const existing=await mongoFindCoupon(code);
       if(existing&&existing.id!==coupon.id)return res.status(409).json({success:false,error:'This code already exists. Edit or activate its existing card.'});
@@ -2025,7 +2014,6 @@ async function startServer() {
       if (!coupon || coupon.active === false) return res.status(404).json({ success: false, error: 'Invalid or inactive coupon.' });
       if(uniqueCouponUnavailable({singleUse:coupon.singleUse===true,redeemedAt:typeof coupon.redeemedAt==='string'?coupon.redeemedAt:undefined}))return res.status(409).json({success:false,error:'This single-use coupon has already been redeemed.'});
       if (String(coupon.expiresAt) < indiaTodayPlusDays(0)) return res.status(400).json({ success: false, error: 'This coupon has expired.' });
-      if (!couponAppliesToPin(coupon, req.body?.pincode)) return res.status(400).json({ success: false, error: COUPON_PIN_ERROR });
       if (coupon.firstOrderOnly && await mongoHasCustomerOrder(email)) return res.status(400).json({ success: false, error: 'This coupon is only valid on your first order.' });
       if (coupon.usageLimitPerCustomer) { const uses = await mongoCountCustomerCouponUses(code, email); if (uses === null) return res.status(503).json({ success: false, error: 'Database is unavailable.' }); if (uses >= Number(coupon.usageLimitPerCustomer)) return res.status(400).json({ success: false, error: 'You have reached the usage limit for this coupon.' }); }
 
@@ -2233,7 +2221,6 @@ async function startServer() {
         if(couponDoc&&(couponDoc.rewardTierId||couponDoc.rewardCustomerId||couponDoc.vipReward===true)){const account=await mongoFindCustomerByEmail(auth.email);if(!account||account.accountDeletion||account.rewardRestriction||couponDoc.rewardCustomerId!==account.customerId||(await (await getMongoDb())?.collection('reward_restriction_settings').findOne({key:'active'}))?.enabled===false)return res.status(403).json({error:'Reward voucher unavailable.'});}
         if (!couponDoc || couponDoc.active === false || String(couponDoc.expiresAt) < indiaTodayPlusDays(0)) return res.status(400).json({ success: false, error: 'Coupon is invalid or expired.' });
         if(uniqueCouponUnavailable(couponDoc))return res.status(409).json({success:false,error:'This single-use coupon has already been redeemed.'});
-        if (!couponAppliesToPin(couponDoc, c.pincode)) return res.status(400).json({ success: false, error: COUPON_PIN_ERROR });
         if (couponDoc.firstOrderOnly && await mongoHasCustomerOrder(customerEmail)) return res.status(400).json({ success: false, error: 'This coupon is only valid on your first order.' });
         if (couponDoc.usageLimitPerCustomer) { const uses = await mongoCountCustomerCouponUses(couponCode, customerEmail); if (uses === null || uses >= Number(couponDoc.usageLimitPerCustomer)) return res.status(400).json({ success: false, error: 'Coupon usage limit reached for this customer.' }); }
         const couponItems = normalizedItems.map(item => ({ productId: item.bouquet.id, quantity: item.quantity, price: item.bouquet.price, selectedSize: item.selectedSize }));

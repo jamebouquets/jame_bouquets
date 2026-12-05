@@ -143,7 +143,6 @@ export interface Coupon {
   expiresAt: string;
   applicableProductIds: string[];
   freeDelivery?: boolean;
-  eligiblePinCodes?: string[]; // Empty means the entire coupon is available across serviceable PIN codes.
   freeDeliveryPinCodes?: string[]; // Empty means all serviceable PIN codes.
   usageLimitPerCustomer?: number;
   firstOrderOnly?: boolean;
