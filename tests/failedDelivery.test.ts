@@ -1,0 +1,10 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {canReattemptDelivery,secondDeliveryFailure,canResolveFailedDelivery,ndrFailureEvents} from '../shared/accountOrderRules';
+const t=(d:number)=>new Date(Date.UTC(2026,11,d)).toISOString();
+const first={code:'nc',at:t(1)};
+const initial={status:'Delivery Attempted',courierShipment:{provider:'shadowfax',waybill:'TEST',trackingCode:'nc',trackingEventAt:t(1),trackingHistory:[first]}};
+const retry={...initial,deliveryFailure:{state:'reattempt_requested',firstEventAt:t(1),reattemptAt:t(2)}};
+const later=(code:string,ofd=true)=>({...retry,courierShipment:{...retry.courierShipment,trackingCode:code,trackingEventAt:t(4),trackingHistory:[first,...(ofd?[{code:'ofd',at:t(3)}]:[]),{code,at:t(4)}]}});
+test('first failure permits one reattempt, duplicate events do not count',()=>{assert.equal(canReattemptDelivery(initial),true);assert.equal(ndrFailureEvents(initial).length,1);assert.equal(canReattemptDelivery(retry),false);assert.equal(secondDeliveryFailure(retry),null);});
+test('second failure requires new delivery attempt and customer-side candidate',()=>{assert.equal(canResolveFailedDelivery(later('nc')),true);assert.equal(canResolveFailedDelivery(later('na')),false);assert.equal(canResolveFailedDelivery(later('on_hold')),false);assert.equal(canResolveFailedDelivery(later('nc',false)),false);assert.equal(canResolveFailedDelivery({...later('nc'),status:'Delivered'}),false);assert.equal(canResolveFailedDelivery({...later('nc'),delayedCancellation:{}}),false);});
