@@ -1,3 +1,4 @@
+import { canAdjustStock, stockStatus } from '../../shared/stockRules';
 import AdminTrustedDevices from './AdminTrustedDevices';
 import {FULFILMENT_STATUSES,orderStatusLabel,PREPARATION_STATUSES} from '../../shared/accountOrderRules';
 import AppDownloadsCard from './AppDownloadsCard';
@@ -60,7 +61,7 @@ import {
   apiGetCoupons,
   apiSaveCoupon,
   apiDeleteCoupon,
-  apiAddStock,
+  apiAdjustStock,
 } from '../services/api';
 
 interface OwnerDashboardProps {
@@ -142,6 +143,18 @@ export default function OwnerDashboard({
   const [stockAmounts, setStockAmounts] = useState<Record<string, string>>({});
   const [stockBusy, setStockBusy] = useState<string | null>(null);
   const [stockDetail, setStockDetail] = useState<RibbonBouquet | null>(null);
+  const adjustStock = async (b: RibbonBouquet, direction: 'add' | 'reduce') => {
+    const amount = Number(stockAmounts[b.id]);
+    if (stockBusy !== null || !canAdjustStock(b.stockLeft, amount, direction)) return;
+    setStockBusy(b.id);
+    try {
+      const result = await apiAdjustStock(b.id, amount, direction);
+      if (result.success && result.bouquet) {
+        onStockUpdated(result.bouquet);
+        setStockAmounts(old => ({ ...old, [b.id]: '' }));
+      } else alert(result.error || 'Stock update failed. Refresh the page and try again.');
+    } finally { setStockBusy(null); }
+  };
   useEffect(() => setSettingsForm(storeSettings), [storeSettings]);
   const [settingsSavedMessage, setSettingsSavedMessage] = useState(false);
   const [logoUploading, setLogoUploading] = useState(false);
@@ -384,22 +397,19 @@ export default function OwnerDashboard({
                     <td className="p-3 font-medium">{b.title}</td>
                     <td className="p-3">{b.category}</td>
                     <td className={`p-3 font-bold ${typeof b.stockLeft === 'number' && b.stockLeft < 3 ? 'text-red-700' : 'text-stone-800'}`}>
-                      {b.stockLeft ?? 'Not set'} {typeof b.stockLeft === 'number' && b.stockLeft < 3 ? '· Limited stock' : ''}
+                      {b.stockLeft ?? 'Not set'} · {stockStatus(b)}
                     </td>
                     <td className="p-3">
                       <div className="flex flex-wrap items-center gap-2">
                         <button type="button" className="underline text-xs" onClick={() => setStockDetail(b)}>View details</button>
-                        <input aria-label={`Add quantity for ${b.title}`} type="number" min="1" step="1" placeholder="Qty" className="w-16 rounded border px-2 py-1"
+                        <input aria-label={`Adjust quantity for ${b.title}`} type="number" min="1" step="1" placeholder="Qty" className="w-16 rounded border px-2 py-1"
                           value={stockAmounts[b.id] ?? ''} onChange={e => setStockAmounts(old => ({...old, [b.id]: e.target.value}))}/>
-                        <button type="button" disabled={stockBusy === b.id || !Number.isSafeInteger(Number(stockAmounts[b.id])) || Number(stockAmounts[b.id]) < 1}
+                        <button type="button" disabled={stockBusy !== null || !canAdjustStock(b.stockLeft, Number(stockAmounts[b.id]), 'reduce')}
+                          className="rounded border border-rose-600 px-3 py-1.5 text-xs font-medium text-rose-700 disabled:opacity-40"
+                          onClick={() => void adjustStock(b, 'reduce')}>Reduce stock</button>
+                        <button type="button" disabled={stockBusy !== null || !canAdjustStock(b.stockLeft, Number(stockAmounts[b.id]), 'add')}
                           className="rounded bg-stone-900 px-3 py-1.5 text-xs text-white disabled:opacity-40"
-                          onClick={async () => {
-                            setStockBusy(b.id);
-                            const result = await apiAddStock(b.id, Number(stockAmounts[b.id]));
-                            setStockBusy(null);
-                            if (result.success && result.bouquet) { onStockUpdated(result.bouquet); setStockAmounts(old => ({...old, [b.id]: ''})); }
-                            else alert(result.error || 'Stock update failed');
-                          }}>Add stock</button>
+                          onClick={() => void adjustStock(b, 'add')}>Add stock</button>
                       </div>
                     </td>
                   </tr>
@@ -617,8 +627,8 @@ export default function OwnerDashboard({
                           Cloudinary
                         </span>
                       )}
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${b.inStock && b.stockLeft !== 0 ? 'bg-emerald-500 text-white' : 'bg-stone-500 text-white'}`}>
-                        {b.inStock && b.stockLeft !== 0 ? 'In Stock' : 'Out of Stock'}
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${stockStatus(b) !== 'Out of stock' ? 'bg-emerald-500 text-white' : 'bg-stone-500 text-white'}`}>
+                        {stockStatus(b)}
                       </span>
                     </div>
                   </div>

@@ -1,3 +1,4 @@
+import { isStockAdjustmentAmount } from './shared/stockRules';
 import {OAuth2Client} from 'google-auth-library';
 import {validSignupConsent,recordSignupConsent} from './shared/signupConsent';
 import {setAccountDeletion,processDueAccountDeletions,finalizeAccountDeletion,accountOrderFilter} from './server/mongodb';
@@ -51,6 +52,7 @@ import {
   mongoDeleteSafeOrder,
   mongoGetBouquets,
   mongoSaveBouquet,
+  mongoAdjustProductStock,
   mongoDeleteBouquet,
   mongoGetOrders,
   mongoFindOrderForCustomer,
@@ -1765,22 +1767,16 @@ async function startServer() {
     } catch (err: any) { return res.status(500).json({ success: false, error: 'Request failed. Please try again.' }); }
   });
 
-  // Inventory adjustments are server-side atomic increments; never trust a client product snapshot.
-  app.post('/api/admin/stock/:id/add', requireOwner, requireClientHeader, async (req, res) => {
+  // Both manual stock adjustments are owner-only and atomically guarded.
+  app.post('/api/admin/stock/:id/:direction', requireOwner, requireClientHeader, async (req, res) => {
+    const direction = req.params.direction;
+    if (direction !== 'add' && direction !== 'reduce') return res.status(404).json({ success: false, error: 'Unknown stock action.' });
+    const amount = req.body?.amount;
+    if (!isStockAdjustmentAmount(amount)) return res.status(400).json({ success: false, error: 'Enter a whole-number quantity between 1 and 100000.' });
     try {
-      const amount = Number(req.body?.amount);
-      if (!Number.isSafeInteger(amount) || amount < 1 || amount > 100000) {
-        return res.status(400).json({ success: false, error: 'Enter a whole-number quantity between 1 and 100000.' });
-      }
-      const database = await getMongoDb();
-      if (!database) return res.status(503).json({ success: false, error: 'Database unavailable.' });
-      const product = await database.collection('products').findOneAndUpdate(
-        { id: req.params.id, stockLeft: { $type: 'number' } },
-        { $inc: { stockLeft: amount }, $set: { inStock: true, updatedAt: new Date().toISOString() } },
-        { returnDocument: 'after' },
-      );
-      if (!product) return res.status(404).json({ success: false, error: 'Product missing or stock not configured.' });
-      await database.collection('bouquets').updateOne({ id: req.params.id }, { $set: { stockLeft: product.stockLeft, inStock: true } });
+      if (!(await getMongoDb())) return res.status(503).json({ success: false, error: 'Database unavailable.' });
+      const product = await mongoAdjustProductStock(req.params.id, amount, direction);
+      if (!product) return res.status(409).json({ success: false, error: 'Stock cannot be adjusted by that quantity. Refresh the stock list and try again.' });
       return res.json({ success: true, bouquet: product });
     } catch (error) {
       console.error('Stock adjustment failed:', error);

@@ -448,14 +448,16 @@ export async function apiSendCustomEnquiry(payload: import('../components/Custom
 export async function apiSetCustomOrderPrice(id:string,price:number):Promise<{success:boolean;order:Order}>{
   return parseResponse(await fetch(API_URL+'/api/admin/orders/'+encodeURIComponent(id)+'/custom-price',{method:'PATCH',headers:jsonHeaders,credentials:'include',body:JSON.stringify({price})}));
 }
-export async function apiAddStock(id: string, amount: number): Promise<{success: boolean; bouquet?: RibbonBouquet; error?: string}> {
+export async function apiAdjustStock(id: string, amount: number, direction: 'add' | 'reduce'): Promise<{success: boolean; bouquet?: RibbonBouquet; error?: string}> {
   try {
-    const res = await fetch(`${API_URL}/api/admin/stock/${encodeURIComponent(id)}/add`, {
+    const res = await fetch(`${API_URL}/api/admin/stock/${encodeURIComponent(id)}/${direction}`, {
       method: 'POST', headers: jsonHeaders, credentials: 'include', body: JSON.stringify({ amount }),
     });
     return await parseResponse<any>(res);
   } catch (error: any) { return { success: false, error: error.message }; }
 }
+
+export const apiAddStock = (id: string, amount: number) => apiAdjustStock(id, amount, 'add');
 
 export interface CourierQuote {
   success: boolean;

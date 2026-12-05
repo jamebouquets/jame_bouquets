@@ -1,3 +1,4 @@
+import { isProductAvailable, stockStatus } from '../../shared/stockRules';
 import WishlistButton from './WishlistButton';
 import OptimizedProductImage from './OptimizedProductImage';
 import { productImageAlt } from '../../shared/productSeo';
@@ -99,8 +100,8 @@ export default function ProductPage({
   const discount = discountPercent(chosenPrice ?? 0, originalPrice);
   const photos = productPhotosFor(product,chosen?.size);
   const photo = photos[photoIndex] ?? photos[0];
-  const maxQuantity = Math.min(20, product.stockLeft ?? 20);
-  const inStock = product.inStock !== false && maxQuantity > 0;
+  const maxQuantity = isProductAvailable(product) ? Math.min(20, product.stockLeft ?? 0) : 0;
+  const inStock = isProductAvailable(product);
   const canBuy = inStock && (!isBouquet || Boolean(chosen));
   const rating = reviewSummaries[product.id];
   const recommendations = useMemo(() => {
@@ -114,7 +115,7 @@ export default function ProductPage({
       + (viewed.includes(item.id) ? 3 : 0)
       + (item.featured ? 1 : 0);
     return products
-      .filter(item => item.id !== product.id && item.inStock !== false)
+      .filter(item => item.id !== product.id && isProductAvailable(item))
       .sort((a, b) => scores(b) - scores(a) || a.title.localeCompare(b.title))
       .slice(0, 4);
   }, [product, products, recentlyViewed]);
@@ -189,7 +190,7 @@ export default function ProductPage({
                   <Share2 className="h-4 w-4" aria-hidden="true"/>
                 </button>
                 <span className={`absolute bottom-3 left-3 z-10 rounded-full px-3 py-1.5 text-[11px] font-medium shadow-sm ${inStock ? 'bg-white/95 text-emerald-800' : 'bg-white/95 text-rose-800'}`}>
-                  {inStock ? 'In Stock' : 'Out of Stock'}
+                  {stockStatus(product)}
                 </span>
               </div>
             </div>
@@ -260,7 +261,7 @@ export default function ProductPage({
                   {PRODUCT_SIZE_KEYS.map(key => {
                     const option = options.find(x => x.size === key && x.available);
                     const chosenKey = selectedSize === key && Boolean(option);
-                    return <button key={key} type="button" disabled={!option || product.inStock === false}
+                    return <button key={key} type="button" disabled={!option || !inStock}
                       onClick={() => { setSelectedSize(key); setPhotoIndex(0); setShowFullImage(false); }}
                       aria-pressed={chosenKey}
                       className={`min-h-[74px] border p-2.5 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-stone-800 ${chosenKey ? 'border-stone-900 bg-stone-900 text-white' : option ? 'border-stone-300 bg-white text-stone-900 hover:border-stone-900' : 'border-stone-200 bg-stone-100 text-stone-400 cursor-not-allowed'}`}>

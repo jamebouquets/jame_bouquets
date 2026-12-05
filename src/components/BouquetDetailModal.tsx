@@ -1,3 +1,4 @@
+import { isProductAvailable } from '../../shared/stockRules';
 import { useState, useEffect, type ChangeEvent } from 'react';
 import { X, ArrowRight, Check, Camera, Loader2, Cloud, ShoppingBag } from 'lucide-react';
 import { RibbonBouquet } from '../types';
@@ -64,13 +65,13 @@ export default function BouquetDetailModal({
   };
 
   const handleAdd = () => {
-    if (bouquet.inStock === false) return;
+    if (!isProductAvailable(bouquet)) return;
     onAddToCart({ ...bouquet, imageUrl: currentImage }, quantity);
     onClose();
   };
 
   const handleBuy = () => {
-    if (bouquet.inStock === false) return;
+    if (!isProductAvailable(bouquet)) return;
     onBuyNow({ ...bouquet, imageUrl: currentImage }, quantity);
     onClose();
   };
@@ -213,7 +214,7 @@ export default function BouquetDetailModal({
                 <button
                   type="button"
                   onClick={() => setQuantity(Math.min(20, quantity + 1))}
-                  disabled={quantity >= 20 || bouquet.inStock === false}
+                  disabled={quantity >= Math.min(20, bouquet.stockLeft ?? 0) || !isProductAvailable(bouquet)}
                   className="px-3 py-1.5 text-stone-600 hover:bg-stone-200 font-bold"
                 >
                   +
@@ -229,20 +230,20 @@ export default function BouquetDetailModal({
           <div className="space-y-2 pt-4 border-t border-stone-100">
             <button
               onClick={handleBuy}
-              disabled={bouquet.inStock === false}
+              disabled={!isProductAvailable(bouquet)}
               className="w-full py-3.5 rounded-xl bg-stone-900 hover:bg-rose-700 text-white font-semibold text-xs tracking-wide uppercase transition-colors shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <span>{bouquet.inStock === false ? "Currently Unavailable" : "Buy Now"}</span>
+              <span>{!isProductAvailable(bouquet) ? "Currently Unavailable" : "Buy Now"}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
 
             <button
               onClick={handleAdd}
-              disabled={bouquet.inStock === false}
+              disabled={!isProductAvailable(bouquet)}
               className="w-full py-3 rounded-xl border border-stone-300 hover:border-stone-400 hover:bg-stone-50 text-stone-800 font-medium text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
             >
               <ShoppingBag className="w-4 h-4 text-stone-600" />
-              <span>{bouquet.inStock === false ? "Unavailable" : "Add to Cart"}</span>
+              <span>{!isProductAvailable(bouquet) ? "Unavailable" : "Add to Cart"}</span>
             </button>
           </div>
           <ProductReviews productId={bouquet.id} activeUserEmail={activeUserEmail}

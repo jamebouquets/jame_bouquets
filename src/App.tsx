@@ -1,3 +1,4 @@
+import { isProductAvailable } from '../shared/stockRules';
 import StudioLanding from './components/StudioLanding';
 import {sanitizeStudioPro} from '../shared/studioPro';
 import {flowStyles} from '../shared/flowLayout';
@@ -462,7 +463,7 @@ export default function App() {
     const variant = needsSize ? productSizeFor(bouquet, size) : null;
     if (needsSize && !variant) { showToast('Select an available size for this product.'); return; }
     const chosenBouquet = variant ? { ...bouquet, ...variant.parcel, price: variant.price, flowerCount: variant.flowerCount, imageUrl: productPhotosFor(bouquet,variant.size)[0] || bouquet.imageUrl } : bouquet;
-    if (bouquet.inStock === false || bouquet.stockLeft === 0) { showToast('This piece is currently unavailable.'); return; }
+    if (!isProductAvailable(bouquet)) { showToast('This piece is currently unavailable.'); return; }
     const existingIndex = cart.findIndex(item => item.bouquet.id === bouquet.id && item.selectedSize === size);
     const alreadyInBag = existingIndex >= 0 ? cart[existingIndex].quantity : 0;
     if (!Number.isInteger(quantity) || quantity < 1 || alreadyInBag + quantity > 20) {
@@ -502,9 +503,11 @@ export default function App() {
       return;
     }
     if (newQty > 20) { showToast('Maximum 20 pieces per product.'); return; }
-    const product = cart[index].bouquet;
+    const snapshot = cart[index].bouquet;
+    const product = bouquets.find(item => item.id === snapshot.id) || snapshot;
+    if (newQty > cart[index].quantity && !isProductAvailable(product)) { showToast('This piece is currently unavailable.'); return; }
     const otherQuantity = cart.reduce((sum, item, i) => sum + (i !== index && item.bouquet.id === product.id ? item.quantity : 0), 0);
-    if (product.stockLeft !== undefined && newQty + otherQuantity > product.stockLeft) {
+    if (newQty > cart[index].quantity && product.stockLeft !== undefined && newQty + otherQuantity > product.stockLeft) {
       showToast(`Only ${product.stockLeft} left in stock.`);
       return;
     }
@@ -520,7 +523,8 @@ export default function App() {
 
   // Quick Buy (add & open checkout immediately)
   const handleQuickBuy = (bouquet: RibbonBouquet, quantity = 1, selectedSize?: ProductSizeKey, deliveryMode:DeliveryMode='standard') => {
-    if (bouquet.inStock === false || bouquet.stockLeft === 0) { showToast('This piece is currently unavailable.'); return; }
+    if (!isProductAvailable(bouquet)) { showToast('This piece is currently unavailable.'); return; }
+    if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 20 || quantity > (bouquet.stockLeft ?? 0)) { showToast('Choose a quantity within available stock (maximum 20).'); return; }
     const needsSize = hasProductSizes(bouquet);
     const size = needsSize ? selectedSize || normalizeProductSizes(bouquet).find(v => v.available)?.size : undefined;
     const variant = needsSize ? productSizeFor(bouquet, size) : null;
@@ -736,7 +740,7 @@ export default function App() {
 
   const randomRank=(p:{id:string;listingSize?:ProductSizeKey})=>{let h=2166136261^catalogueSeed;for(const ch of p.id+':'+(p.listingSize||'')){h=Math.imul(h^ch.charCodeAt(0),16777619);}h^=h>>>16;h=Math.imul(h,0x45d9f3b);h^=h>>>16;return h>>>0;};
   const shuffleCatalogue=sortBy==='default'&&selectedCategory==='ALL'&&availability==='all'&&!searchQuery.trim()&&!androidApp;
-  const catalogueProducts=filteredBouquets.filter(p=>availability==='all'||(availability==='in'?p.inStock:!p.inStock)).sort((a,b)=>sortBy==='price-low'?a.price-b.price:sortBy==='price-high'?b.price-a.price:sortBy==='name'?a.title.localeCompare(b.title):sortBy==='newest'?(Date.parse(b.createdAt)||0)-(Date.parse(a.createdAt)||0):shuffleCatalogue?randomRank(a)-randomRank(b):Number(!!b.featured)-Number(!!a.featured));
+  const catalogueProducts=filteredBouquets.filter(p=>availability==='all'||(availability==='in'?isProductAvailable(p):!isProductAvailable(p))).sort((a,b)=>sortBy==='price-low'?a.price-b.price:sortBy==='price-high'?b.price-a.price:sortBy==='name'?a.title.localeCompare(b.title):sortBy==='newest'?(Date.parse(b.createdAt)||0)-(Date.parse(a.createdAt)||0):shuffleCatalogue?randomRank(a)-randomRank(b):Number(!!b.featured)-Number(!!a.featured));
   const featuredProducts=bouquets.filter(p=>p.featured).flatMap(p=>{const variants=productListings.filter(v=>v.id===p.id);const chosen=variants.find(v=>v.listingSize===p.featuredSize)||variants[0];return chosen?[chosen]:[];});
   // Navigation scroll helpers
   const scrollToSection = (id: string) => {
@@ -1153,7 +1157,7 @@ export default function App() {
                 imagePosition={siteContent.heroImagePosition[siteContent.theme]}
                 offer={siteContent.theme === 'default' ? undefined : siteContent.offers[siteContent.theme]}
                 onExploreClick={() => scrollToSection('shop-section')}
-                featuredProduct={bouquets.find(product => product.featured && product.inStock && product.imageUrl) || null}
+                featuredProduct={bouquets.find(product => product.featured && isProductAvailable(product) && product.imageUrl) || null}
                 onFeaturedClick={navigateToProduct}
                 /> : siteContent.theme === "default" ? <CinematicHero studioPreview={studioPreview} onProducts={()=>navigateCatalogue()} onAbout={()=>scrollToSection("ribbon-story")} onCustom={navigateCustomOrders} scenes={siteContent.cinematicScenes} hint={siteContent.cinematicHint} initialIndex={cinematicIndex} onScene={setCinematicIndex} onExplore={() => scrollToSection("shop-section")} /> : <BouquetPoster theme={siteContent.theme} offer={siteContent.offers[siteContent.theme]} />}
                 </div>

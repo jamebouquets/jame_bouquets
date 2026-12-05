@@ -1,3 +1,4 @@
+import { isProductAvailable, stockStatus } from '../../shared/stockRules';
 import WishlistButton from './WishlistButton';
 import OptimizedProductImage from './OptimizedProductImage';
 import { productImageAlt } from '../../shared/productSeo';
@@ -70,7 +71,7 @@ export default function BouquetCard({
         />
         <div className="absolute inset-0 bg-black/10 opacity-0 transition-opacity" />
 
-        {(bouquet.inStock === false || bouquet.stockLeft === 0) && (
+        {(!isProductAvailable(bouquet)) && (
           <div className="absolute inset-0 flex items-center justify-center bg-stone-950/30 z-10 pointer-events-none">
             <span className="bg-white/95 px-3 py-2 text-xs font-medium text-stone-900">Currently unavailable</span>
           </div>
@@ -137,12 +138,12 @@ export default function BouquetCard({
               <p className="mt-0.5 text-[10px] text-stone-600">Delivery Charge: <span className="line-through text-stone-400">₹{shipping.shippingCharge + 15}</span> <span className="font-semibold text-stone-900">₹{shipping.shippingCharge}</span></p>
             </div>}
           </div>
-          <p className="catalog-stock">{bouquet.inStock === false || bouquet.stockLeft === 0 ? 'Out of stock' : typeof bouquet.stockLeft === 'number' && bouquet.stockLeft < 3 ? 'Limited stock' : 'In stock'}</p>
+          <p className="catalog-stock">{stockStatus(bouquet)}</p>
           <div className="flex w-full gap-1.5">
-            <button type="button" disabled={bouquet.inStock === false || bouquet.stockLeft === 0}
+            <button type="button" disabled={!isProductAvailable(bouquet)}
               onClick={event => { event.preventDefault(); event.stopPropagation(); onQuickBuy(bouquet); }}
               className="jb-card-buy min-w-0 flex-1 rounded bg-stone-900 px-2 py-2 text-[11px] font-semibold text-white disabled:opacity-40 sm:text-xs">Buy Now</button>
-            <button type="button" disabled={bouquet.inStock === false || bouquet.stockLeft === 0}
+            <button type="button" disabled={!isProductAvailable(bouquet)}
               aria-label={`Add ${bouquet.title} to cart`}
               onClick={event => { event.preventDefault(); event.stopPropagation(); onAddToCart(bouquet,event.currentTarget); }}
               className="flex h-9 w-10 shrink-0 items-center justify-center rounded border border-stone-900 text-stone-900 disabled:opacity-40">

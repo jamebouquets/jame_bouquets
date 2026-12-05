@@ -1,3 +1,4 @@
+import { isStockAdjustmentAmount } from '../shared/stockRules';
 import {productSizeFor as rewardSizeFor,hasProductSizes as rewardHasSizes} from '../shared/productSizes';
 import {customerRewards} from './rewards';
 import {accountBanned,canCancelOrder,canDeleteOrder} from '../shared/accountOrderRules';
@@ -640,6 +641,31 @@ export async function mongoSaveBouquet(bouquet: any) {
   ]);
 
   return await database.collection('bouquets').findOne({ id: bouquet.id });
+}
+
+// Keep the authoritative product and legacy mirror in the same transaction.
+// Conditional increments prevent concurrent reductions from crossing zero.
+export async function mongoAdjustProductStock(id: string, amount: number, direction: 'add' | 'reduce') {
+  if (!isStockAdjustmentAmount(amount)) return null;
+  const database = await getMongoDb();
+  if (!database || !client) throw new Error('Database unavailable.');
+  return await client.withSession(session => session.withTransaction(async () => {
+    const bounds = direction === 'reduce'
+      ? { $type: 'number' as const, $gte: amount, $lte: Number.MAX_SAFE_INTEGER }
+      : { $type: 'number' as const, $gte: 0, $lte: Number.MAX_SAFE_INTEGER - amount };
+    const updatedAt = new Date().toISOString();
+    const product = await database.collection('products').findOneAndUpdate(
+      { id, stockLeft: bounds },
+      { $inc: { stockLeft: direction === 'reduce' ? -amount : amount },
+        $set: { updatedAt, ...(direction === 'add' ? { inStock: true } : {}) } },
+      { session, returnDocument: 'after' },
+    );
+    if (!product) return null;
+    await database.collection('bouquets').updateOne(
+      { id }, { $set: { stockLeft: product.stockLeft, updatedAt, ...(direction === 'add' ? { inStock: true } : {}) } }, { session },
+    );
+    return product;
+  }));
 }
 
 export async function mongoDeleteBouquet(id: string) {
