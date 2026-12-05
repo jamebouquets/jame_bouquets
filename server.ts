@@ -6,7 +6,7 @@ import {VIP_RANKS,DEFAULT_VIP_BADGES,resolveVipBadge,type VipBadgeVersion,type V
 import {customerRewards} from './server/rewards';
 import {hasProductSizes as rewardHasSizes,productSizeFor as rewardSizeFor,PRODUCT_SIZE_LABELS as rewardSizeLabels} from './shared/productSizes';
 import {otpEmail,orderEmail} from './server/emailTemplates';
-import {accountBanned,FULFILMENT_STATUSES,EXCHANGE_STATUSES,REFUND_NEXT,refundDeadline,refundTotal,canRequestDelayedCancellation,dispatchTime,DELAYED_CANCEL_NEXT,delayedCancellationOpen,canReattemptDelivery,canResolveFailedDelivery,ndrFailureEvents,secondDeliveryFailure,PAYMENT_PROGRESS,PREPARATION_STATUSES,SHIPPING_STATUSES} from './shared/accountOrderRules';
+import {accountBanned,FULFILMENT_STATUSES,EXCHANGE_STATUSES,REFUND_NEXT,refundDeadline,refundTotal,canRequestDelayedCancellation,dispatchTime,DELAYED_CANCEL_NEXT,delayedCancellationOpen,canReattemptDelivery,canResolveFailedDelivery,ndrFailureEvents,secondDeliveryFailure,lossResolutionPatch,PAYMENT_PROGRESS,PREPARATION_STATUSES,SHIPPING_STATUSES} from './shared/accountOrderRules';
 import {syncGoogleSheets} from './server/googleSheets';
 import {normalizeExpiryEdits,validCouponExpiry} from './shared/couponExpiry';
 import {generateCouponCode,normalizeCouponPrefix,MAX_COUPON_BATCH,uniqueCouponUnavailable} from './shared/uniqueCoupons';
@@ -2482,6 +2482,17 @@ async function startServer() {
   });
   // New claims are refunds; historical exchange records remain readable.
   app.post('/api/customers/orders/:id/exchange',requireClientHeader,async(req,res)=>res.status(410).json({success:false,error:'New exchanges are unavailable. Please request a refund or contact mail@jamebouquets.in.'}));
+  // Recover legacy confirmed loss events recorded before loss management was deployed.
+  app.post('/api/admin/orders/:id/parcel-loss',requireOwner,requireClientHeader,async(req,res)=>{
+    if(req.body?.confirm!==true)return res.status(400).json({success:false,error:'Explicit confirmation required.'});
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const orders=db.collection('orders'),order=await orders.findOne({id:req.params.id});if(!order)return res.sendStatus(404);
+      const shipment=order.courierShipment,now=new Date().toISOString();
+      if(shipment?.provider!=='shadowfax'||shipment.trackingCode!=='lost'||!shipment.trackingEventAt)return res.status(409).json({success:false,error:'A confirmed Shadowfax lost event is required. A delay or failed delivery does not establish loss.'});
+      const fields=lossResolutionPatch(order,shipment.trackingEventAt,now);if(!fields)return res.status(409).json({success:false,error:'Loss already handled, conflicting claim or ineligible order. Review existing records.'});
+      const updated=await orders.findOneAndUpdate({_id:order._id,status:order.status,updatedAt:order.updatedAt,'courierShipment.trackingCode':'lost','courierShipment.trackingEventAt':shipment.trackingEventAt},{$set:{...fields,updatedAt:now}},{returnDocument:'after'});
+      if(!updated)return res.status(409).json({success:false,error:'Order changed. Refresh.'});return res.json({success:true,order:updated});
+    }catch{return res.status(503).json({success:false,error:'Loss reconciliation unavailable.'});}
+  });
   app.post('/api/admin/orders/:id/failed-delivery',requireOwner,requireClientHeader,async(req,res)=>{
     if(req.body?.confirm!==true)return res.status(400).json({success:false,error:'Explicit confirmation required.'});
     const action=String(req.body?.action||''),note=String(req.body?.note||'').trim().slice(0,500);
@@ -2534,10 +2545,10 @@ async function startServer() {
       if(status==='Cancellation Rejected'){fields.refundPending=false;}
       if(['Return to Origin Requested','Return in Transit'].includes(status)){const reference=rto||claim.rtoReference||order.courierShipment?.waybill;if(!reference)return res.status(400).json({success:false,error:'Enter verified return or original AWB reference.'});fields['delayedCancellation.rtoReference']=reference;}
       if(['Return Received','Parcel Lost'].includes(status)){fields[status==='Return Received'?'delayedCancellation.returnReceivedAt':'delayedCancellation.lostAt']=now;fields['delayedCancellation.refundDueAt']=refundDeadline(now);if(order.payment?.paymentStatus==='Verified'){const amount=refundTotal(order);if(!Number.isFinite(amount)||amount<=0)return res.status(409).json({success:false,error:'Check verified payment amount.'});fields['delayedCancellation.amount']=amount;fields.refundPending=true;}else if(order.payment?.method==='COD'&&order.payment?.paymentStatus==='Pending on Delivery'){fields['delayedCancellation.amount']=0;}else return res.status(409).json({success:false,error:'Reconcile payment before resolving this order.'});}
-      if(status==='Refund Initiated'||status==='Refund Completed'){if(order.payment?.paymentStatus!=='Verified'||!Number.isFinite(claim.amount)||claim.amount<=0)return res.status(409).json({success:false,error:'Verify payment and approved refund amount.'});fields.paymentProgress=status==='Refund Completed'?'Refunded':'Refund Initiated';}
+      if(status==='Refund Initiated'||status==='Refund Completed'){if(claim.paymentReviewRequired||order.payment?.paymentStatus!=='Verified'||!Number.isFinite(claim.amount)||claim.amount<=0)return res.status(409).json({success:false,error:'Verify payment and approved refund amount.'});fields.paymentProgress=status==='Refund Completed'?'Refunded':'Refund Initiated';}
       if(status==='Refund Completed'){if(!ref||!['UPI','Bank transfer'].includes(method))return res.status(400).json({success:false,error:'Record actual payment method and transfer reference after sending money.'});fields['delayedCancellation.transactionRef']=ref;fields['delayedCancellation.method']=method;fields['delayedCancellation.transferredAt']=now;fields['payment.paymentStatus']='Refunded';}
       if(status==='Cancelled - No Payment'&&(order.payment?.method!=='COD'||order.payment?.paymentStatus!=='Pending on Delivery'))return res.status(409).json({success:false,error:'Only unpaid COD orders may be closed without refund.'});
-      if(['Refund Completed','Cancelled - No Payment'].includes(status)){fields.status='Cancelled';fields.cancelledAt=now;fields.cancelledBy='admin';fields.cancellationReason=claim.kind==='failed_delivery'?'Verified customer-side delivery failure':'Delayed delivery';fields.refundPending=false;}
+      if(['Refund Completed','Cancelled - No Payment'].includes(status)){fields.status='Cancelled';fields.cancelledAt=now;fields.cancelledBy='admin';fields.cancellationReason=claim.lostAt?'Carrier confirmed parcel loss':claim.kind==='failed_delivery'?'Verified customer-side delivery failure':'Delayed delivery';fields.refundPending=false;}
       const updated=await orders.findOneAndUpdate({_id:order._id,status:order.status,'delayedCancellation.status':claim.status,updatedAt:order.updatedAt},{$set:fields},{returnDocument:'after'});if(!updated)return res.status(409).json({success:false,error:'Order changed. Refresh and retry.'});return res.json({success:true,order:updated});
     }catch{return res.status(503).json({success:false,error:'Could not update delayed cancellation.'});}
   });
@@ -2636,7 +2647,7 @@ async function startServer() {
       const kind=req.body?.kind,status=String(req.body?.status||''),now=new Date().toISOString();let fields:any={updatedAt:now};
       if(kind==='exchange'&&EXCHANGE_STATUSES.some(s=>s===status)&&order.status==='Delivered'&&order.exchangeRequest){fields['exchangeRequest.status']=status;fields['exchangeRequest.updatedAt']=now;}
       else if(kind==='payment'&&PAYMENT_PROGRESS.some(s=>s===status)){
-        if(status==='Refund Initiated'||status==='Refunded'){if(order.refundRequest||delayedCancellationOpen(order))return res.status(409).json({success:false,error:'Use refund management to record this claim.'});if(order.payment?.paymentStatus!=='Verified'&&order.payment?.paymentStatus!=='Refunded'&&!order.refundPending)return res.status(409).json({success:false,error:'No verified payment to refund.'});fields.refundPending=status!=='Refunded';if(status==='Refunded')fields['payment.paymentStatus']='Refunded';}
+        if(status==='Refund Initiated'||status==='Refunded'){if(order.courierShipment?.trackingCode==='lost'||order.refundRequest||delayedCancellationOpen(order))return res.status(409).json({success:false,error:'Use refund management to record this claim.'});if(order.payment?.paymentStatus!=='Verified'&&order.payment?.paymentStatus!=='Refunded'&&!order.refundPending)return res.status(409).json({success:false,error:'No verified payment to refund.'});fields.refundPending=status!=='Refunded';if(status==='Refunded')fields['payment.paymentStatus']='Refunded';}
         else if(order.payment?.paymentStatus==='Verified'||order.payment?.paymentStatus==='Refunded')return res.status(409).json({success:false,error:'Payment already verified or refunded.'});
         fields.paymentProgress=status;
       }else return res.status(400).json({success:false,error:'Invalid progress update.'});
@@ -2655,6 +2666,7 @@ async function startServer() {
       const database=await getMongoDb();if(!database)return res.status(503).json({success:false,error:'Database unavailable.'});
       const orders=database.collection('orders'),order=await orders.findOne({id:req.params.id});
       if(!order)return res.status(404).json({success:false,error:'Order not found.'});
+      if(order.courierShipment?.trackingCode==='lost'&&status!==order.status)return res.status(409).json({success:false,error:'Use confirmed parcel-loss management instead of changing shipment status.'});
       if(order.status==='Cancelled'&&status!=='Cancelled')return res.status(409).json({success:false,error:'Cancelled orders cannot be reopened. Create a new order.'});
       if(status==='Cancelled'&&order.status!=='Cancelled'){const cancelled=await mongoCancelOrder(order.id,null,'Cancelled by administrator',ADMIN_EMAIL);if(!cancelled)return res.status(409).json({success:false,error:'Reconcile shipment before cancelling.'});return res.json({success:true,connected:true,order:cancelled});}
       if(status==='Order Placed'&&order.orderType==='Custom'&&order.payment?.paymentStatus!=='Verified')return res.status(409).json({success:false,error:'Custom orders must be prepaid and marked Paid before they are placed.'});
