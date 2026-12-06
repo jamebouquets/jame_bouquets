@@ -1,5 +1,5 @@
 export function accountBanned(until:unknown,now=Date.now()){return until==='permanent'||(typeof until==='string'&&Date.parse(until)>now);}
-export function canCancelOrder(order:any){return ['Order Placed','Pending'].includes(order?.status)&&!order?.courierShipment;}
+export function canCancelOrder(order:any){return PREPARATION_STATUSES.includes(order?.status)&&!order?.courierShipment&&!order?.shippedAt&&!order?.refundRequest&&!order?.delayedCancellation;}
 export function canDeleteOrder(order:any){return order?.status==='Cancelled'&&!order?.courierShipment&&!order?.refundPending&&['Awaiting Confirmation','Pending on Delivery','Not Required','Refunded'].includes(order?.payment?.paymentStatus);}
 
 export const FULFILMENT_STATUSES=['Order Placed','Confirmed','Pending','In Preparation','Ready for Ship','Shipped','In Transit','Out for Delivery','Delivered','Delivery Delayed','Delivery Attempted','Undeliverable','Returning to Origin (RTO)','Cancelled'] as const;
@@ -54,3 +54,5 @@ export function lossResolutionPatch(order:any,eventAt:string,now=new Date().toIS
  const clean=Object.fromEntries(Object.entries(claim).filter(([,v])=>v!==undefined));
  return {delayedCancellation:clean,refundPending:!unpaidCod,status:unpaidCod?'Cancelled':'Undeliverable',...(unpaidCod?{cancelledAt:now,cancelledBy:'admin',cancellationReason:'Carrier confirmed parcel loss'}:{})};
 }
+
+export function refundNext(claim:any):readonly RefundStatus[]{if(claim?.kind==='pre_dispatch'){if(claim.status==='Refund Approved')return ['Refund Initiated'];if(claim.status==='Refund Initiated')return ['Refund Completed','Refund Failed'];if(claim.status==='Refund Failed')return ['Refund Initiated'];return [];}return REFUND_NEXT[claim?.status as RefundStatus]||[];}
