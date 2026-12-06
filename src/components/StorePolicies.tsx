@@ -35,7 +35,7 @@ export default function StorePolicies({
       <div className="jb-customer-panel flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden bg-[#FCFAF7] text-stone-800 shadow-2xl">
         <div className="flex items-start justify-between border-b border-stone-200 px-6 py-5 sm:px-9">
           <div>
-            <p className="text-[11px] uppercase tracking-[0.2em] text-stone-500"><CustomerCopy id={"policies.0"} fallback={"Jame Bouquets · Customer information"}/></p>
+            <p className="text-[11px] uppercase tracking-[0.2em] text-stone-500">Jame Bouquets · Customer information</p>
             <h2 id="policy-title" className="mt-2 font-serif text-3xl font-normal">{titles[selected]}</h2>
           </div>
           <button type="button" onClick={onClose} aria-label="Close policies"
