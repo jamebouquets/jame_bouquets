@@ -114,7 +114,7 @@ export default function Footer({
                 className="inline-flex h-11 w-11 items-center justify-center border border-stone-600 text-stone-200 transition-colors hover:border-stone-300 hover:bg-stone-800">
                 <WhatsAppIcon className="h-5 w-5"/>
               </a>
-              <a href="mailto:contactjamebouquets@gmail.com" aria-label="Email Jame Bouquets" title="Email"
+              <a href="mailto:mail@jamebouquets.in" aria-label="Email Jame Bouquets" title="Email"
                 className="inline-flex h-11 w-11 items-center justify-center border border-stone-600 text-stone-200 transition-colors hover:border-stone-300 hover:bg-stone-800">
                 <Mail className="h-5 w-5" strokeWidth={1.7}/>
               </a>
@@ -194,7 +194,7 @@ export default function Footer({
                 <span><CustomerCopy id={"footer.6"} fallback={"Berhampore, Murshidabad, West Bengal"}/></span>
               </div>
               <p>All India Delivery · subject to PIN serviceability</p>
-              <a className="block break-all hover:text-white" href="mailto:contactjamebouquets@gmail.com">contactjamebouquets@gmail.com</a>
+              <a className="block break-all hover:text-white" href="mailto:mail@jamebouquets.in">mail@jamebouquets.in</a>
               <a className="block hover:text-white" href="https://www.instagram.com/jamebouquets" target="_blank" rel="noopener noreferrer">Enquiries: Instagram @jamebouquets</a>
               <p>Our team contacts customers for custom orders and prepaid payment arrangements. We never ask for OTPs.</p>
             </div>
