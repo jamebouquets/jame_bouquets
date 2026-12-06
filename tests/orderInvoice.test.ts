@@ -1,0 +1,7 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {invoiceHtml,invoiceModel} from '../shared/orderInvoice';
+const base={orderNumber:'O-071226#1-1',status:'Confirmed',items:[{bouquet:{title:'Ribbon bouquet',price:149},quantity:2}],subtotal:298,deliveryFee:58,codHandlingCharge:10,discountAmount:20,totalAmount:346,customer:{fullName:'<script>alert(1)</script>'},payment:{method:'COD',paymentStatus:'Pending on Delivery'}};
+test('invoice uses saved item prices, discount, shipping and COD charges',()=>{const m=invoiceModel(base);assert.ok(m);assert.equal(m.total,346);assert.equal(m.due,346);assert.equal(m.title,'Commercial invoice');assert.ok(invoiceHtml(base)?.includes('&lt;script&gt;'));assert.ok(!invoiceHtml(base)?.includes('<script>'));});
+test('never print mismatched totals or unconfirmed custom enquiries',()=>{assert.equal(invoiceModel({...base,totalAmount:300}),null);assert.equal(invoiceModel({...base,orderType:'Custom',customDetails:{finalPrice:346}}),null);assert.equal(invoiceModel({...base,status:'Order Placed'})?.title,'Order summary');});
+test('verified and refunded payments are not amounts due',()=>{assert.equal(invoiceModel({...base,payment:{method:'COD',paymentStatus:'Verified'}})?.due,0);assert.equal(invoiceModel({...base,payment:{method:'COD',paymentStatus:'Refunded'},refundRequest:{status:'Refund Completed',amount:346}})?.refundAmount,346);assert.equal(invoiceModel({...base,status:'Cancelled'})?.title,'Cancelled order statement');});
