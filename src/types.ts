@@ -65,6 +65,7 @@ export interface CustomOrderDetails {
   deliveryCharge?: number;
   finalPrice?: number;
   finalPriceSetAt?: string;
+  quoteConsent?: import('../shared/orderConsent').CustomQuoteConsent;
   referenceImageUrl?: string;
   referenceImagePublicId?: string;
   referenceImageExpiresAt?: string;
@@ -77,6 +78,7 @@ export interface CustomOrderDetails {
 }
 
 export interface Order {
+  orderConsent?: import('../shared/orderConsent').OrderConsent;
   rewardGift?:{versionId:string;tierId:string;productId:string;title:string;size?:string};
   cancelledBy?:'customer'|'admin';cancelledAt?:string;cancellationReason?:string;refundPending?:boolean;stockReserved?:boolean;
   deliveredAt?:string;shippedAt?:string;
