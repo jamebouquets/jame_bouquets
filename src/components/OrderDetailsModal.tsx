@@ -1,3 +1,4 @@
+import {openOrderInvoice} from '../services/orderInvoice';
 import {ORDER_MAIL_LABELS} from '../../shared/orderMail';
 import {apiRetryOrderEmail} from '../services/api';
 import {hasCustomQuoteConsent} from '../../shared/orderConsent';
@@ -71,7 +72,7 @@ export default function OrderDetailsModal({ order, onClose, onUpdateStatus, onSh
   };
 
   const handlePrint = () => {
-    window.print();
+    try{openOrderInvoice(order);}catch(e){setMessage(e instanceof Error?e.message:'Invoice unavailable.');}
   };
 
   return (
@@ -102,7 +103,7 @@ export default function OrderDetailsModal({ order, onClose, onUpdateStatus, onSh
           <div className="flex items-center gap-2">
             <button
               onClick={handlePrint}
-              title="Print Order Receipt"
+              title="Print invoice / order summary" aria-label="Print invoice / order summary"
               className="p-2 text-stone-300 hover:text-white rounded-full hover:bg-white/10 transition-colors"
             >
               <Printer className="w-4 h-4" />
