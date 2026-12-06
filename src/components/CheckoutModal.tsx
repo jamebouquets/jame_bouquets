@@ -1,3 +1,4 @@
+import {orderConsentInput} from '../../shared/orderConsent';
 import { DELIVERY_ADDRESS_LIMIT, normalizeDeliveryAddress, normalizeDeliveryAddressBook, type SavedDeliveryAddress } from '../../shared/deliveryAddress';
 import type { DeliveryMode } from '../../shared/deliveryModes';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
@@ -25,6 +26,7 @@ const displayDate = (date: string) => new Date(date + 'T12:00:00Z').toLocaleDate
 export default function CheckoutModal({
   isOpen, initialDeliveryMode = 'standard', onClose, cartItems, storeSettings, activeUser, onAddressSaved, onTrackOrder, onOrderSuccess,
 }: CheckoutModalProps) {
+  const [adult,setAdult]=useState(false),[agree,setAgree]=useState(false);
   const [step, setStep] = useState<'details' | 'payment' | 'confirmed'>('details');
   const [submittedOrder, setSubmittedOrder] = useState<Order | null>(null);
   const [busy, setBusy] = useState(false);
@@ -143,6 +145,7 @@ export default function CheckoutModal({
   const configuredCodFee = Math.max(0, Number(storeSettings.codHandlingCharge || 0));
   const codFee = paymentMethod === 'COD' && validCoupon?.sellingAt==null ? configuredCodFee : 0;
   const finalTotal = deliveryFee === null ? 0 : Math.max(0, subtotal - discount) + deliveryFee + codFee;
+  useEffect(()=>{setAdult(false);setAgree(false);},[isOpen,finalTotal,paymentMethod]);
 
   const update = (key: keyof CustomerDetails, value: string) => {
     if (key === 'pincode') {
@@ -249,6 +252,7 @@ export default function CheckoutModal({
 
   const submitOrder = async () => {
     if (!cartItems.length || busy) return;
+    if(!adult||!agree){setError('Confirm your age and accept the current order policies.');return;}
     if (!addressLine || !customer.city.trim() || !areaConfirmed || !noPreferredDate) {
       setStep('details');
       setError('Review and confirm your delivery details first.');
@@ -289,6 +293,7 @@ export default function CheckoutModal({
         couponCode: validCoupon?.code, discountAmount: discount, deliveryMode,
         deliveryFee, codHandlingCharge: codFee, totalAmount: finalTotal,
         customer: orderCustomer,
+        orderConsent:orderConsentInput(adult,agree),
         payment: { method: paymentMethod, paymentStatus: paymentMethod === 'COD' ? 'Pending on Delivery' : 'Awaiting Confirmation', paidAt: '' },
       });
       setSubmittedOrder(saved);
@@ -521,8 +526,9 @@ export default function CheckoutModal({
                 <p>{addressLine}</p><p>{customer.city} · {customer.pincode}</p>
                 <p className="mt-3">{minimumDeliveryDate ? 'Approx. delivery within ' + displayDate(minimumDeliveryDate) + ' (may vary).' : 'The delivery date is approximate and will be updated when available.'}</p>
               </div>
+              <fieldset className="mt-5 space-y-3 border-t pt-4 text-xs leading-5"><legend className="font-semibold text-stone-800">Before placing your order</legend><label className="flex items-start gap-2"><input type="checkbox" checked={adult} onChange={e=>setAdult(e.target.checked)} className="mt-1 accent-[#650c2c]"/><span>I confirm that I am at least 18 years old.</span></label><label className="flex items-start gap-2"><input type="checkbox" checked={agree} onChange={e=>setAgree(e.target.checked)} className="mt-1 accent-[#650c2c]"/><span>I have read and agree to the <a className="underline" href="/?policy=terms" target="_blank" rel="noopener noreferrer">Terms &amp; Conditions</a>, <a className="underline" href="/?policy=privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>, and <a className="underline" href="/?policy=returns" target="_blank" rel="noopener noreferrer">Cancellation &amp; Refund Policy</a>.</span></label></fieldset>
               {error && <p role="alert" className="mt-5 text-sm text-red-700">{error}</p>}
-              <button type="button" onClick={() => { setError(''); if (paymentMethod === 'PREPAID') setPrepaidConfirmOpen(true); else void submitOrder(); }} disabled={busy || deliveryFee === null || (paymentMethod === 'COD' && !validShipping?.codAvailable)} className="mt-6 flex w-full items-center justify-center gap-2 bg-[#650c2c] px-6 py-4 text-sm font-semibold text-white transition hover:bg-[#4a071f] disabled:cursor-not-allowed disabled:opacity-50">{busy ? 'Placing your order…' : 'Place an Order'} <ArrowRight size={17}/></button>
+              <button type="button" onClick={() => { setError(''); if (paymentMethod === 'PREPAID') setPrepaidConfirmOpen(true); else void submitOrder(); }} disabled={busy || !adult || !agree || deliveryFee === null || (paymentMethod === 'COD' && !validShipping?.codAvailable)} className="mt-6 flex w-full items-center justify-center gap-2 bg-[#650c2c] px-6 py-4 text-sm font-semibold text-white transition hover:bg-[#4a071f] disabled:cursor-not-allowed disabled:opacity-50">{busy ? 'Placing your order…' : 'Place an Order'} <ArrowRight size={17}/></button>
               <p className="mt-3 text-center text-[11px] leading-5 text-stone-500">We will confirm your order and final details with you by phone.</p>
             </aside>
           </div>

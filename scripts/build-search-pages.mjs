@@ -83,8 +83,11 @@ const shell = index
 await writeFile(new URL('app-shell.html', output), shell);
 
 const routes = ['/', '/all-products', '/about', '/blog', '/returnpolicy', ...guides.map(guidePath)];
-await writeFile(new URL('sitemap.xml', output), `<?xml version="1.0" encoding="UTF-8"?>
+await writeFile(new URL('site-sitemap.xml', output), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${routes.map((route) => `  <url><loc>${origin}${route}</loc></url>`).join('\n')}
 </urlset>
 `);
+
+const sitemapFiles=['site-sitemap.xml','product-sitemap.xml','blog-sitemap.xml','collections-sitemap.xml','pages-sitemap.xml'];
+await writeFile(new URL('sitemap.xml', output), `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${sitemapFiles.map(file=>`  <sitemap><loc>${origin}/${file}</loc></sitemap>`).join('\n')}\n</sitemapindex>\n`);

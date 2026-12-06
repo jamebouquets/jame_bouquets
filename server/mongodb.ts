@@ -1,3 +1,4 @@
+import {orderMailAdd} from '../shared/orderMail';
 import {savePrivatePayout} from './refundPayout';
 import {payoutEditable,type RefundPayout} from '../shared/refundPayout';
 import { isStockAdjustmentAmount } from '../shared/stockRules';
@@ -983,7 +984,7 @@ export async function mongoCancelOrder(id:string,email:string|null,reason:string
   if(paid&&(!Number.isFinite(amount)||amount<=0))throw Error('Verified payment amount requires reconciliation');
   const patch={status:'Cancelled',cancelledBy:email?'customer':'admin',cancelledAt:at,cancellationReason:reason,refundPending:paid,updatedAt:at,...(paid?{refundRequest:{kind:'pre_dispatch',reason:'Pre-dispatch cancellation',details:reason,status:'Refund Approved',requestedAt:at,updatedAt:at,reviewDueAt:refundDeadline(at),approvedAt:at,refundDueAt:refundDeadline(at),amount}}:{})};
   const payoutSummary=paid&&payout?await savePrivatePayout(database,order,payout,session):undefined;
-  const updated=await orders.findOneAndUpdate({_id:order._id,status:order.status,courierShipment:{$exists:false},refundRequest:{$exists:false},delayedCancellation:{$exists:false},updatedAt:order.updatedAt},{$set:{...patch,...(payoutSummary?{refundPayout:payoutSummary}:{})}},{session,returnDocument:'after'});
+  const updated=await orders.findOneAndUpdate({_id:order._id,status:order.status,courierShipment:{$exists:false},refundRequest:{$exists:false},delayedCancellation:{$exists:false},updatedAt:order.updatedAt},{$set:{...patch,...(payoutSummary?{refundPayout:payoutSummary}:{})},...orderMailAdd('cancelled')},{session,returnDocument:'after'});
   if(!updated)throw Error('Cancellation changed concurrently');
   // Only restore inventory for orders with recorded reservation evidence.
   if(order.stockReserved===true&&order.orderType!=='Custom'){

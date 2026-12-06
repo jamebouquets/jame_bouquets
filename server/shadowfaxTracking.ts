@@ -1,3 +1,4 @@
+import {carrierMailEvents,orderMailAdd} from '../shared/orderMail';
 import {carrierOrderStatus,lossResolutionPatch} from '../shared/accountOrderRules.js';
 import crypto from 'node:crypto';
 import type { Collection } from 'mongodb';
@@ -57,7 +58,7 @@ export async function applyTrackingEvent(orders:Collection,order:any,event:Track
     {$set:{'courierShipment.trackingCode':event.code,'courierShipment.trackingStatus':event.label,'courierShipment.trackingEventAt':event.at,
       ...(!order.shippedAt&&['picked','received_from_client_warehouse'].includes(event.code)?{shippedAt:event.at}:{}),...(date?{'courierShipment.promisedDeliveryDate':date}:{}),...(event.code==='delivered'?{status:'Delivered',deliveredAt:event.at}:order.status!=='Delivered'&&carrierOrderStatus(event.code)?{status:carrierOrderStatus(event.code)}:{}),
       ...(loss||{}),updatedAt:now},
-      $push:{'courierShipment.trackingHistory':{$each:[event],$slice:-60}}} as any);
+      $push:{'courierShipment.trackingHistory':{$each:[event],$slice:-60}},...orderMailAdd(...carrierMailEvents(order,event.code,loss?.status||carrierOrderStatus(event.code)))} as any);
   return result.modifiedCount===1;
 }
 export function shadowfaxWebhook(environment:'production'|'staging',getOrders:()=>Promise<Collection|null>) {

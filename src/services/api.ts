@@ -605,3 +605,7 @@ export async function apiRecordParcelLoss(id:string){return parseResponse<{succe
 
 export async function apiSaveRefundPayout(id:string,payout:import('../../shared/refundPayout').RefundPayoutInput){return parseResponse<{success:boolean;order:Order}>(await fetch(API_URL+'/api/customers/orders/'+encodeURIComponent(id)+'/refund/payout',{method:'POST',headers:jsonHeaders,credentials:'include',body:JSON.stringify({payout})}));}
 export async function apiReadRefundPayout(id:string){return parseResponse<{success:boolean;payout:import('../../shared/refundPayout').RefundPayout}>(await fetch(API_URL+'/api/admin/orders/'+encodeURIComponent(id)+'/refund/payout',{headers:jsonHeaders,credentials:'include',cache:'no-store'}));}
+
+export async function apiAcceptCustomQuote(id:string,body:{agree:boolean;version:string;quoteRevision:string;amount:number}){return parseResponse<{success:boolean;order:Order}>(await fetch(API_URL+'/api/customers/orders/'+encodeURIComponent(id)+'/custom-consent',{method:'POST',headers:jsonHeaders,credentials:'include',body:JSON.stringify(body)}));}
+
+export async function apiRetryOrderEmail(id:string,event:import('../../shared/orderMail').OrderMailEvent){return parseResponse<{success:boolean;order:Order}>(await fetch(API_URL+'/api/admin/orders/'+encodeURIComponent(id)+'/retry-email',{method:'POST',headers:jsonHeaders,credentials:'include',body:JSON.stringify({event})}));}

@@ -1,3 +1,4 @@
+import {ORDER_MAIL_LABELS,type OrderMailEvent} from '../shared/orderMail';
 import {productSizeFor, PRODUCT_SIZE_LABELS} from '../shared/productSizes';
 const brand='#650c2c',ink='#292326',muted='#74666c',site='https://jamebouquets.in';
 const support='mail@jamebouquets.in';
@@ -43,4 +44,25 @@ export function orderEmail(order:any,logo?:unknown,kind:'placed'|'paid'='placed'
  '<table role="presentation" cellspacing="0" cellpadding="0" style="margin:24px 0"><tr><td bgcolor="'+brand+'" style="border-radius:3px"><a href="'+escapeEmail(tracking)+'" style="display:inline-block;padding:14px 24px;color:#fff;text-decoration:none;font-size:14px">Track your order</a></td></tr></table><p style="font-size:12px;line-height:1.6;color:'+muted+'">Sign in using the email used at checkout to see delivery updates. This is an order summary'+(verified?' and payment acknowledgement':' (not a paid receipt)')+', not a GST tax invoice.</p>';
  const text=title+'\nOrder: '+reference+'\n'+items.map((i:any)=>String(i.bouquet?.title||'Product')+' × '+i.quantity+' — '+rupees(Number(i.bouquet?.price)*Number(i.quantity))).join('\n')+'\nSubtotal: '+rupees(order.subtotal)+(discount?'\nCoupon '+String(order.couponCode||'')+': −'+rupees(discount):'')+'\nDelivery: '+rupees(fee)+(codFee?'\nCOD fee: '+rupees(codFee):'')+'\n'+(verified?'Paid: ':'Payable: ')+rupees(total)+'\nTrack: '+tracking+'\nQuestions: '+support;
  return {subject:'Jame Bouquets | '+(kind==='paid'?'Payment received':'Order confirmation')+' · '+reference,html:frame(body,logo,title+' · '+reference),text};
+}
+
+export function orderStatusEmail(order:any,event:OrderMailEvent,logo?:unknown){
+ if(event==='confirmed'){
+  const safe=order.orderType==='Custom'?{...order,items:(order.items||[]).map((i:any)=>({...i,bouquet:{...i.bouquet,title:'Custom bouquet',imageUrl:''}}))}:order;
+  return orderEmail(safe,logo);
+ }
+ const reference=String(order.orderNumber||''),title=ORDER_MAIL_LABELS[event],tracking=site+'/?track='+encodeURIComponent(reference);
+ const claim=order.refundRequest?.status==='Refund Completed'?order.refundRequest:order.delayedCancellation?.status==='Refund Completed'?order.delayedCancellation:null;
+ const sentences:Record<Exclude<OrderMailEvent,'confirmed'>,string>={
+ shipped:'Your parcel has been dispatched. Track your order for the latest delivery information.',
+ delivered:'Your order has been marked delivered. Thank you for choosing Jame Bouquets! If something is wrong, please contact support.',
+ cancelled:'Your order has been cancelled. Any applicable refund will be processed separately. Check your order for its current status.',
+ delivery_failed:'Delivery could not be completed. Please check your tracking details and contact our support team if assistance is needed.',
+ refund_completed:'Your refund has been recorded as completed. Please check your original refund destination. Bank processing times may vary.'
+ };
+ const info=sentences[event],lines:string[]=[];
+ if(event==='shipped'&&order.courierShipment?.waybill)lines.push('Tracking reference: '+String(order.courierShipment.waybill));
+ if(event==='refund_completed'&&claim){if(Number.isFinite(claim.amount))lines.push('Refund amount: '+rupees(claim.amount));if(claim.transactionRef)lines.push('Transaction reference: '+String(claim.transactionRef));if(claim.transferredAt){const d=new Date(claim.transferredAt);if(Number.isFinite(d.getTime()))lines.push('Transfer date: '+d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}));}}
+ const body=heading(title)+p('Hello '+escapeEmail(order.customer?.fullName||'there')+',')+p(info)+p('Order reference: <strong>'+escapeEmail(reference)+'</strong>')+lines.map(l=>p(escapeEmail(l))).join('')+p('<a href="'+escapeEmail(tracking)+'" style="color:'+brand+'">View your order</a>')+p('For help, email <a href="mailto:'+support+'">'+support+'</a>.');
+ return {subject:'Jame Bouquets | '+title+' · '+reference,html:frame(body,logo,title+' · '+reference),text:[title,info,'Order: '+reference,...lines,'Track: '+tracking,'Support: '+support].join('\n')};
 }

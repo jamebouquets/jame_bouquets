@@ -82,7 +82,7 @@
     },
     {
       "source": "/products/:productId",
-      "destination": "/app-shell.html"
+      "destination": "https://jame-bouquets.onrender.com/products/:productId"
     },
     {
       "source": "/owner-login",
@@ -135,7 +135,16 @@
       ]
     },
     {
-      "source": "/catalogue.html",
+      "source": "/login",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex"
+        }
+      ]
+    },
+    {
+      "source": "/signup",
       "headers": [
         {
           "key": "X-Robots-Tag",

@@ -286,7 +286,7 @@ export default function App() {
   const [readyShipIntent,setReadyShipIntent]=useState(false);
   const [bouquetEditorOpen, setBouquetEditorOpen] = useState(false);
   const [bouquetToEdit, setBouquetToEdit] = useState<RibbonBouquet | null>(null);
-  const [policyOpen, setPolicyOpen] = useState<PolicyType | null>(()=>{const p=new URLSearchParams(location.search).get("policy");return p==="terms"||p==="privacy"?p:null;});
+  const [policyOpen, setPolicyOpen] = useState<PolicyType | null>(()=>{const p=new URLSearchParams(location.search).get("policy");return p==="terms"||p==="privacy"||p==="delivery"||p==="returns"?p:null;});
 
   // Toast feedback
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -424,7 +424,7 @@ export default function App() {
       allProducts,
       productId,
       product: bouquets.find(product => product.id === productId),
-      privatePage: profileOpen || editorRoute || isOwnerView || window.location.pathname === '/owner-login' || new URLSearchParams(window.location.search).has('owner'),
+      privatePage: profileOpen || editorRoute || isOwnerView || ['/owner-login','/login','/signup'].includes(window.location.pathname) || new URLSearchParams(window.location.search).has('owner'),
       missingProduct: Boolean(productId && catalogStatus === 'ready' && !bouquets.some(product => product.id === productId)),
       logoUrl: storeSettings.logoUrl,
       reviewSummary: productId ? reviewSummaries[productId] : undefined,
@@ -1107,7 +1107,7 @@ export default function App() {
           {/* Header & Navigation */}
           {overlayNavigation ? <div className="seasonal-hero-shell seasonal-fixed-nav">{storefrontNavigation}</div> : storefrontNavigation}
           {pro.pages.some(p=>p.enabled&&p.showInNav)&&<nav aria-label="Campaign pages" data-flow-box="navbar.campaigns" className="flex flex-wrap justify-center gap-4 border-b border-current/10 px-3 py-2 text-xs">{pro.pages.filter(p=>p.enabled&&p.showInNav).map(p=><a key={p.id} href={'/pages/'+p.slug} className="hover:underline">{p.title}</a>)}</nav>}
-          {customOrdersOpen ? <CustomOrdersPage theme={siteContent.theme} pricing={storeSettings.customPricing} deliveryFee={storeSettings.customPricing?.deliveryFee ?? storeSettings.deliveryFee} user={activeUser} orders={orders} onBack={goHome} onSignIn={()=>setAuthModalOpen(true)} onSubmit={async payload=>{
+          {customOrdersOpen ? <CustomOrdersPage theme={siteContent.theme} pricing={storeSettings.customPricing} deliveryFee={storeSettings.customPricing?.deliveryFee ?? storeSettings.deliveryFee} user={activeUser} orders={orders} onBack={goHome} onSignIn={()=>setAuthModalOpen(true)} onTrack={id=>{setPreselectedTrackingId(id);setTrackingModalOpen(true);}} onSubmit={async payload=>{
             if(studioPreview)throw new Error('Preview cannot submit enquiries.');
             const result=await apiSendCustomEnquiry(payload);
             void apiGetMyOrders().then(response=>{if(response.connected)setOrders(response.orders);}).catch(()=>{});

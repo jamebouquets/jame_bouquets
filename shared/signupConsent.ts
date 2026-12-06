@@ -1,4 +1,5 @@
-export const SIGNUP_CONSENT_VERSION='2026-12-01-v1';
+import {POLICY_VERSION} from './orderConsent';
+export const SIGNUP_CONSENT_VERSION=POLICY_VERSION;
 export type SignupConsent={adult:true;termsAccepted:true;privacyAccepted:true;version:string;acceptedAt:string};
 export function validSignupConsent(value:unknown):boolean{
  if(!value||typeof value!=='object')return false;

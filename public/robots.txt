@@ -1,19 +1,16 @@
 User-agent: *
 Allow: /
 Disallow: /api/
+Disallow: /backend/api/
 
 User-agent: OAI-SearchBot
 Allow: /
 Disallow: /api/
+Disallow: /backend/api/
 
 User-agent: PerplexityBot
 Allow: /
 Disallow: /api/
+Disallow: /backend/api/
 
 Sitemap: https://jamebouquets.in/sitemap.xml
-Sitemap: https://jamebouquets.in/blog-sitemap.xml
-Sitemap: https://jamebouquets.in/product-sitemap.xml
-
-Sitemap: https://jamebouquets.in/collections-sitemap.xml
-
-Sitemap: https://jamebouquets.in/pages-sitemap.xml
