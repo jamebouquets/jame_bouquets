@@ -78,6 +78,8 @@ export interface CustomOrderDetails {
 }
 
 export interface Order {
+  orderMailEvents?: import('../shared/orderMail').OrderMailEvent[];
+  orderMailState?: Partial<Record<import('../shared/orderMail').OrderMailEvent,import('../shared/orderMail').OrderMailState>>;
   orderConsent?: import('../shared/orderConsent').OrderConsent;
   rewardGift?:{versionId:string;tierId:string;productId:string;title:string;size?:string};
   cancelledBy?:'customer'|'admin';cancelledAt?:string;cancellationReason?:string;refundPending?:boolean;stockReserved?:boolean;
