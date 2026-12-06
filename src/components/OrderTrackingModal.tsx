@@ -352,7 +352,7 @@ export default function OrderTrackingModal({
                   <p className="font-bold text-stone-800"><CustomerCopy id={"trackingExtra.1"} fallback={"Need immediate help with this order?"}/></p>
                   <p className="text-stone-500 text-[11px]"><CustomerCopy id={"trackingExtra.2"} fallback={"Contact Jame Bouquets ribbon studio"}/></p>
                 </div>
-                <a className="underline font-semibold" href={'mailto:contactjamebouquets@gmail.com?subject='+encodeURIComponent('Order '+selectedOrder.orderNumber)}>Email us</a><a className="underline" href="https://www.instagram.com/jamebouquets" target="_blank" rel="noopener noreferrer">Instagram</a>
+                <a className="underline font-semibold" href={'mailto:mail@jamebouquets.in?subject='+encodeURIComponent('Order '+selectedOrder.orderNumber)}>Email us</a><a className="underline" href="https://www.instagram.com/jamebouquets" target="_blank" rel="noopener noreferrer">Instagram</a>
               </div>
 
             </div>

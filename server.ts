@@ -1,3 +1,7 @@
+import {GRIEVANCE_CATEGORIES,GRIEVANCE_NEXT,grievanceDeadlines,grievanceText,type GrievanceStatus} from './shared/grievance';
+import {normalizeRefundPayout,payoutEditable,validateRefundCompletion} from './shared/refundPayout';
+import {readPrivatePayout,erasePrivatePayout} from './server/refundPayout';
+import {mongoRefundWithPayout} from './server/mongodb';
 import { isStockAdjustmentAmount } from './shared/stockRules';
 import {OAuth2Client} from 'google-auth-library';
 import {validSignupConsent,recordSignupConsent} from './shared/signupConsent';
@@ -6,7 +10,7 @@ import {VIP_RANKS,DEFAULT_VIP_BADGES,resolveVipBadge,type VipBadgeVersion,type V
 import {customerRewards} from './server/rewards';
 import {hasProductSizes as rewardHasSizes,productSizeFor as rewardSizeFor,PRODUCT_SIZE_LABELS as rewardSizeLabels} from './shared/productSizes';
 import {otpEmail,orderEmail} from './server/emailTemplates';
-import {accountBanned,FULFILMENT_STATUSES,EXCHANGE_STATUSES,PAYMENT_PROGRESS,PREPARATION_STATUSES,SHIPPING_STATUSES} from './shared/accountOrderRules';
+import {accountBanned,FULFILMENT_STATUSES,EXCHANGE_STATUSES,REFUND_NEXT,refundNext,refundDeadline,refundTotal,canRequestDelayedCancellation,dispatchTime,DELAYED_CANCEL_NEXT,delayedCancellationOpen,canReattemptDelivery,canResolveFailedDelivery,ndrFailureEvents,secondDeliveryFailure,lossResolutionPatch,PAYMENT_PROGRESS,PREPARATION_STATUSES,SHIPPING_STATUSES} from './shared/accountOrderRules';
 import {syncGoogleSheets} from './server/googleSheets';
 import {normalizeExpiryEdits,validCouponExpiry} from './shared/couponExpiry';
 import {generateCouponCode,normalizeCouponPrefix,MAX_COUPON_BATCH,uniqueCouponUnavailable} from './shared/uniqueCoupons';
@@ -309,13 +313,14 @@ const AGENTMAIL_ORDERS_INBOX_ID = process.env.AGENTMAIL_ORDERS_INBOX_ID?.trim() 
 async function sendEmailWithAgentMail({
   to,
   subject,
-  html,text,channel='security',
+  html,text,channel='security',replyTo,
 }: {
   to: string;
   subject: string;
   html: string;
   text?:string;
   channel?:'security'|'orders';
+  replyTo?:string;
 }) {
   const inbox=channel==='orders'?AGENTMAIL_ORDERS_INBOX_ID:AGENTMAIL_INBOX_ID;
   if (!AGENTMAIL_API_KEY || !inbox) {
@@ -335,6 +340,7 @@ async function sendEmailWithAgentMail({
         subject,
         html,
         ...(text?{text}:{}),
+        ...(replyTo?{reply_to:[replyTo]}:{}),
       }),
       signal:AbortSignal.timeout(12000),
     },
@@ -1332,6 +1338,58 @@ async function startServer() {
     }
   });
 
+
+
+  // Customer support cases are independent from order/refund decisions.
+  const grievancePublic=(g:any)=>{const {_id,customerId,notification,customerEmail,...rest}=g;return rest;};
+  const grievanceEmail=(to:'support'|'customer',subject:string,text:string)=>({id:crypto.randomUUID(),to,subject,text,state:'pending'});
+  const supportAddress='mail@jamebouquets.in';
+  async function sendGrievanceNotice(db:any,g:any,n:any){
+    const col=db.collection('grievances');
+    const locked=await col.updateOne({id:g.id,notification:{$elemMatch:{id:n.id,state:{$in:['pending','failed']}}}},{$set:{'notification.$.state':'sending','notification.$.attemptedAt':new Date().toISOString()}});
+    if(!locked.modifiedCount)return;
+    let state='sent';
+    try{const escaped=String(n.text).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]||ch));await sendEmailWithAgentMail({to:n.to==='support'?supportAddress:g.customerEmail,subject:n.subject,text:n.text,html:'<p style="white-space:pre-wrap">'+escaped+'</p>',channel:'orders',replyTo:n.to==='support'?g.customerEmail:supportAddress});}
+    catch{state='failed';}
+    await col.updateOne({id:g.id,notification:{$elemMatch:{id:n.id,state:'sending'}}},{$set:{'notification.$.state':state}});
+  }
+  async function grievanceIdentity(db:any,email:string){const account=await db.collection('customers').findOne({email});return account?{customerEmail:email,customerId:String(account.id||account._id)}:null;}
+  app.get('/api/customers/grievances',requireClientHeader,async(req,res)=>{
+    res.set('Cache-Control','no-store');try{const auth=await getCustomerAuth(req);if(!auth?.email)return res.sendStatus(401);const db=await getMongoDb();if(!db)return res.sendStatus(503);const identity=await grievanceIdentity(db,auth.email);if(!identity)return res.sendStatus(401);const rows=await db.collection('grievances').find(identity).sort({createdAt:-1}).limit(100).toArray();return res.json({grievances:rows.map(grievancePublic)});}catch{return res.status(503).json({error:'Could not load complaints.'});}
+  });
+  app.post('/api/customers/grievances',requireClientHeader,async(req,res)=>{
+    const auth=await getCustomerAuth(req);if(!auth?.email)return res.sendStatus(401);if(!allowLoginAttempt('grievance:'+auth.email,5))return res.sendStatus(429);
+    const category=req.body?.category,description=grievanceText(req.body?.description),orderId=typeof req.body?.orderId==='string'?req.body.orderId:'';
+    if(!(GRIEVANCE_CATEGORIES as readonly string[]).includes(category)||description.length<10)return res.status(400).json({error:'Select a category and describe the complaint in at least 10 characters.'});
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const identity=await grievanceIdentity(db,auth.email);if(!identity)return res.sendStatus(401);
+      const order=orderId?await db.collection('orders').findOne({id:orderId,...await accountOrderFilter(db,auth.email)}):null;if(orderId&&!order)return res.status(404).json({error:'Order not found.'});
+      const now=new Date().toISOString(),id='GR-'+now.slice(0,10).replaceAll('-','')+'-'+crypto.randomUUID().slice(0,8).toUpperCase();
+      const g={...identity,id,category,...(order?{orderNumber:order.orderNumber}:{}),status:'Complaint Received',createdAt:now,updatedAt:now,...grievanceDeadlines(now),messages:[{id:crypto.randomUUID(),by:'customer',text:description,at:now}],notification:[grievanceEmail('support','New complaint '+id,'Complaint: '+id+'\nCustomer: '+auth.email+'\nCategory: '+category+'\nOrder: '+(order?.orderNumber||'Not applicable')+'\n\n'+description+'\n\nReply to this email to contact the customer, or use Admin > Grievances to record a response and update status.'),grievanceEmail('customer','Complaint received: '+id,'We have received your complaint '+id+'. Track its status in Help & Support in your account. Our team will acknowledge within 48 hours. Contact '+supportAddress+' with this reference.') ]};
+      await db.collection('grievances').insertOne(g);await Promise.allSettled(g.notification.map(n=>sendGrievanceNotice(db,g,n)));return res.status(201).json({grievance:grievancePublic(g)});
+    }catch{return res.status(503).json({error:'Could not save complaint. Check Help & Support before retrying.'});}
+  });
+  app.post('/api/customers/grievances/:id/reply',requireClientHeader,async(req,res)=>{
+    const auth=await getCustomerAuth(req);if(!auth?.email)return res.sendStatus(401);if(!allowLoginAttempt('grievance-reply:'+auth.email,10))return res.sendStatus(429);const message=grievanceText(req.body?.message);if(!message)return res.status(400).json({error:'Enter a message.'});
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const identity=await grievanceIdentity(db,auth.email);if(!identity)return res.sendStatus(401);const col=db.collection('grievances'),g=await col.findOne({id:req.params.id,...identity});if(!g||['Resolved','Closed'].includes(g.status))return res.status(409).json({error:'This complaint is closed or resolved. Email support with your reference to reopen it.'});
+      const now=new Date().toISOString(),n=grievanceEmail('support','Customer reply: '+g.id,message+'\n\nComplaint '+g.id+' | '+auth.email),status=g.status==='Awaiting Customer Response'?'Under Investigation':g.status;
+      const updated=await col.findOneAndUpdate({_id:g._id,updatedAt:g.updatedAt},{$set:{status,updatedAt:now},$push:{messages:{id:crypto.randomUUID(),by:'customer',text:message,at:now,status},notification:n}},{returnDocument:'after'});if(!updated)return res.status(409).json({error:'Complaint changed. Refresh and retry.'});await sendGrievanceNotice(db,updated,n).catch(()=>{});return res.json({grievance:grievancePublic(updated)});
+    }catch{return res.status(503).json({error:'Could not save response.'});}
+  });
+  app.get('/api/admin/grievances',requireOwner,requireClientHeader,async(req,res)=>{
+    res.set('Cache-Control','no-store');try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const filter=req.query.status==='all'?{}:{status:{$nin:['Resolved','Closed']}};const rows=await db.collection('grievances').find(filter,{projection:{'notification.text':0,'notification.subject':0,customerId:0}}).sort({createdAt:-1}).limit(200).toArray();return res.json({grievances:rows});}catch{return res.status(503).json({error:'Could not load grievances.'});}
+  });
+  app.patch('/api/admin/grievances/:id',requireOwner,requireClientHeader,async(req,res)=>{
+    const message=grievanceText(req.body?.message),status=req.body?.status;
+    if(!message)return res.status(400).json({error:'Enter a customer-visible response or status explanation.'});
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const col=db.collection('grievances'),g=await col.findOne({id:req.params.id});if(!g)return res.sendStatus(404);
+      if(status!==g.status&&!(GRIEVANCE_NEXT[g.status as GrievanceStatus]||[]).includes(status))return res.status(409).json({error:'Invalid status transition.'});const now=new Date().toISOString(),n=grievanceEmail('customer','Complaint update: '+g.id,'Status: '+status+'\n\n'+message+'\n\nTrack complaint '+g.id+' in Help & Support. Reply to '+supportAddress+' if you need assistance.');
+      const fields:any={status,updatedAt:now};if(status==='Acknowledged'&&!g.acknowledgedAt)fields.acknowledgedAt=now;if(status==='Resolved')fields.resolvedAt=now;if(status==='Under Investigation'&&['Resolved','Closed'].includes(g.status))fields.resolvedAt=null;
+      const updated=await col.findOneAndUpdate({_id:g._id,updatedAt:g.updatedAt},{$set:fields,$push:{messages:{id:crypto.randomUUID(),by:'support',text:message,at:now,status},notification:n}},{returnDocument:'after'});if(!updated)return res.status(409).json({error:'Complaint changed. Refresh and retry.'});await sendGrievanceNotice(db,updated,n).catch(()=>{});return res.json({success:true});
+    }catch{return res.status(503).json({error:'Could not save response.'});}
+  });
+  app.post('/api/admin/grievances/:id/retry-email',requireOwner,requireClientHeader,async(req,res)=>{
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const g=await db.collection('grievances').findOne({id:req.params.id});if(!g)return res.sendStatus(404);const n=g.notification?.find((n:any)=>n.id===req.body?.notificationId&&['pending','failed'].includes(n.state));if(!n)return res.status(409).json({error:'Email is not eligible for retry.'});await sendGrievanceNotice(db,g,n);return res.json({success:true});}catch{return res.status(503).json({error:'Email retry failed.'});}
+  });
 
   // Promote only an explicitly scheduled immutable snapshot. Compare revision to avoid
   // overwriting a concurrent save/publish. Public reads also promote due schedules.
@@ -2478,20 +2536,188 @@ async function startServer() {
   });
   app.post('/api/customers/orders/:id/cancel',requireClientHeader,async(req,res)=>{
     const auth=await getCustomerAuth(req);if(!auth?.email)return res.sendStatus(401);
-    try{const order=await mongoCancelOrder(req.params.id,auth.email,String(req.body?.reason||'').trim().slice(0,500),auth.email);if(!order)return res.status(409).json({success:false,error:'Order cannot be cancelled after packing or courier booking.'});return res.json({success:true,order});}catch{return res.status(503).json({success:false,error:'Cancellation unavailable.'});}
+    try{const payout=req.body?.payout?normalizeRefundPayout(req.body.payout):undefined;if(req.body?.payout&&!payout)return res.status(400).json({success:false,error:'Enter valid refund payout details.'});const order=await mongoCancelOrder(req.params.id,auth.email,String(req.body?.reason||'').trim().slice(0,500),auth.email,payout||undefined);if(!order)return res.status(409).json({success:false,error:'Order can be cancelled before Ready to Ship, provided courier booking has not started. Contact support if you need assistance.'});return res.json({success:true,order});}catch{return res.status(503).json({success:false,error:'Cancellation unavailable.'});}
   });
-  app.post('/api/customers/orders/:id/exchange',requireClientHeader,async(req,res)=>{
+  // New claims are refunds; historical exchange records remain readable.
+  app.post('/api/customers/orders/:id/exchange',requireClientHeader,async(req,res)=>res.status(410).json({success:false,error:'New exchanges are unavailable. Please request a refund or contact mail@jamebouquets.in.'}));
+  // Recover legacy confirmed loss events recorded before loss management was deployed.
+  app.post('/api/admin/orders/:id/parcel-loss',requireOwner,requireClientHeader,async(req,res)=>{
+    if(req.body?.confirm!==true)return res.status(400).json({success:false,error:'Explicit confirmation required.'});
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const orders=db.collection('orders'),order=await orders.findOne({id:req.params.id});if(!order)return res.sendStatus(404);
+      const shipment=order.courierShipment,now=new Date().toISOString();
+      if(shipment?.provider!=='shadowfax'||shipment.trackingCode!=='lost'||!shipment.trackingEventAt)return res.status(409).json({success:false,error:'A confirmed Shadowfax lost event is required. A delay or failed delivery does not establish loss.'});
+      const fields=lossResolutionPatch(order,shipment.trackingEventAt,now);if(!fields)return res.status(409).json({success:false,error:'Loss already handled, conflicting claim or ineligible order. Review existing records.'});
+      const updated=await orders.findOneAndUpdate({_id:order._id,status:order.status,updatedAt:order.updatedAt,'courierShipment.trackingCode':'lost','courierShipment.trackingEventAt':shipment.trackingEventAt},{$set:{...fields,updatedAt:now}},{returnDocument:'after'});
+      if(!updated)return res.status(409).json({success:false,error:'Order changed. Refresh.'});return res.json({success:true,order:updated});
+    }catch{return res.status(503).json({success:false,error:'Loss reconciliation unavailable.'});}
+  });
+  app.post('/api/admin/orders/:id/failed-delivery',requireOwner,requireClientHeader,async(req,res)=>{
+    if(req.body?.confirm!==true)return res.status(400).json({success:false,error:'Explicit confirmation required.'});
+    const action=String(req.body?.action||''),note=String(req.body?.note||'').trim().slice(0,500);
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const orders=db.collection('orders'),order=await orders.findOne({id:req.params.id});if(!order)return res.sendStatus(404);
+      const f=order.deliveryFailure,s=order.courierShipment,now=new Date().toISOString();
+      if(action==='confirm-customer-failure'){
+        if(!note||!canResolveFailedDelivery(order))return res.status(409).json({success:false,error:'A separate customer-side failure after the reattempt and a verification note are required. Carrier failures do not qualify.'});
+        const second=secondDeliveryFailure(order)!,at=dispatchTime(order);if(at===null)return res.status(409).json({success:false,error:'Verify actual dispatch history before cancellation.'});
+        const updated=await orders.findOneAndUpdate({_id:order._id,status:order.status,updatedAt:order.updatedAt,'deliveryFailure.state':'reattempt_requested',delayedCancellation:{$exists:false},refundRequest:{$exists:false}},{$set:{'deliveryFailure.state':'customer_rejection_verified','deliveryFailure.secondEventAt':second.at,'deliveryFailure.verificationNote':note,'deliveryFailure.updatedAt':now,delayedCancellation:{kind:'failed_delivery',status:'Cancellation Approved',requestedAt:now,reviewDueAt:refundDeadline(now),shippedAt:new Date(at).toISOString(),reason:'Verified customer-side second delivery failure',decisionReason:note,rtoReference:s?.waybill},refundPending:order.payment?.paymentStatus==='Verified',updatedAt:now}},{returnDocument:'after'});
+        if(!updated)return res.status(409).json({success:false,error:'Order changed; refresh.'});return res.json({success:true,order:updated});
+      }
+      if(action!=='reattempt'&&action!=='record-reattempt')return res.status(400).json({success:false,error:'Unknown action.'});
+      const uncertain=action==='record-reattempt'&&['requesting_reattempt','needs_reconciliation'].includes(f?.state)&&!order.delayedCancellation&&!order.refundRequest&&!['Delivered','Cancelled','Undeliverable','Returning to Origin (RTO)'].includes(order.status);
+      if(!canReattemptDelivery(order)&&!uncertain)return res.status(409).json({success:false,error:'A verified active delivery failure with no existing reattempt is required.'});
+      const first=ndrFailureEvents(order).at(-1);if(!first&&!f)return res.status(409).json({success:false,error:'No verified failure event.'});
+      if(action==='record-reattempt'){
+        if(!note)return res.status(400).json({success:false,error:'Record evidence of the actual reattempt in Shadowfax360.'});
+        const updated=await orders.findOneAndUpdate({_id:order._id,status:order.status,updatedAt:order.updatedAt},{$set:{deliveryFailure:{state:'reattempt_requested',firstEventAt:f?.firstEventAt||first!.at,firstCode:f?.firstCode||first!.code,reattemptAt:now,updatedAt:now,verificationNote:note},updatedAt:now}},{returnDocument:'after'});
+        if(!updated)return res.status(409).json({success:false,error:'Order changed; refresh.'});return res.json({success:true,order:updated});
+      }
+      if(process.env.SHADOWFAX_NDR_ENABLED!=='true'||!useShadowfax()||s?.environment!==shadowfaxEnv()||!process.env.SHADOWFAX_API_TOKEN?.trim())return res.status(503).json({success:false,error:'NDR API disabled or environment mismatch. Use Shadowfax360 and record the verified reattempt manually.'});
+      const lock=await orders.updateOne({_id:order._id,status:order.status,updatedAt:order.updatedAt,deliveryFailure:{$exists:false},delayedCancellation:{$exists:false}},{$set:{deliveryFailure:{state:'requesting_reattempt',firstEventAt:first!.at,firstCode:first!.code,updatedAt:now},updatedAt:now}});
+      if(!lock.matchedCount)return res.status(409).json({success:false,error:'Reattempt already requested or order changed.'});
+      try{
+        const response=await shadowfaxRequest('/v3/clients/order_update/',{awb_number:s.waybill,status_update:{status:'reopen_ndr'}});
+        if(response?.message!=='Request accepted.')throw Error('Unconfirmed reattempt');
+        const updated=await orders.findOneAndUpdate({_id:order._id,'deliveryFailure.state':'requesting_reattempt'},{$set:{'deliveryFailure.state':'reattempt_requested','deliveryFailure.reattemptAt':now,'deliveryFailure.updatedAt':new Date().toISOString(),updatedAt:new Date().toISOString()}},{returnDocument:'after'});
+        if(!updated)throw Error('Reconcile reattempt');return res.json({success:true,order:updated});
+      }catch{await orders.updateOne({_id:order._id,'deliveryFailure.state':'requesting_reattempt'},{$set:{'deliveryFailure.state':'needs_reconciliation','deliveryFailure.updatedAt':new Date().toISOString(),updatedAt:new Date().toISOString()}});return res.status(502).json({success:false,error:'Reattempt outcome uncertain. Verify the original AWB in Shadowfax360 before any retry.'});}
+    }catch{return res.status(503).json({success:false,error:'Failed delivery action unavailable.'});}
+  });
+  app.post('/api/customers/orders/:id/delayed-cancellation',requireClientHeader,async(req,res)=>{
     const auth=await getCustomerAuth(req);if(!auth?.email)return res.sendStatus(401);
-    const reason=String(req.body?.reason||'');const details=String(req.body?.details||'').trim().slice(0,1000);
-    if(!['Damaged or defective','Wrong item','Not as described','Delivery issue','Other concern'].includes(reason)||!details)return res.status(400).json({success:false,error:'Choose a reason and describe the issue.'});
-    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const order=await db.collection('orders').findOneAndUpdate({id:req.params.id,...await accountOrderFilter(db,auth.email),status:'Delivered',deliveredAt:{$gte:new Date(Date.now()-30*3600000).toISOString(),$lte:new Date().toISOString()},returnRequest:{$exists:false},exchangeRequest:{$exists:false}},{$set:{exchangeRequest:{reason,details,status:'Exchange Requested',requestedAt:new Date().toISOString()},updatedAt:new Date().toISOString()}},{returnDocument:'after'});if(!order)return res.status(409).json({success:false,error:'Exchange unavailable, already requested, or the 30-hour window has closed.'});return res.json({success:true,order});}catch{return res.status(503).json({success:false,error:'Could not submit request.'});}
+    if(!allowLoginAttempt('delay-cancel:'+auth.email,10))return res.sendStatus(429);
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const orders=db.collection('orders'),filter={id:req.params.id,...await accountOrderFilter(db,auth.email)},order=await orders.findOne(filter);
+      if(!order||!canRequestDelayedCancellation(order))return res.status(409).json({success:false,error:'Not eligible for the standard delayed cancellation window. Contact mail@jamebouquets.in for assistance, including earlier statutory claims.'});
+      if(req.body?.payout){const payout=normalizeRefundPayout(req.body.payout);if(!payout)return res.status(400).json({success:false,error:'Enter valid payout details.'});const updated=await mongoRefundWithPayout(auth.email,req.params.id,payout,'delay',String(req.body?.reason||'Delayed delivery').trim().slice(0,500));if(!updated)return res.status(409).json({success:false,error:'Order changed. Refresh and retry.'});return res.json({success:true,order:updated});}
+      const now=new Date().toISOString();const updated=await orders.findOneAndUpdate({_id:order._id,status:order.status,updatedAt:order.updatedAt,delayedCancellation:{$exists:false},refundRequest:{$exists:false}},{$set:{delayedCancellation:{status:'Cancellation Requested',requestedAt:now,reviewDueAt:refundDeadline(now),shippedAt:new Date(dispatchTime(order)!).toISOString(),reason:String(req.body?.reason||'Delayed delivery').trim().slice(0,500)},updatedAt:now}},{returnDocument:'after'});
+      if(!updated)return res.status(409).json({success:false,error:'Order changed. Refresh and retry.'});return res.json({success:true,order:updated});
+    }catch{return res.status(503).json({success:false,error:'Delayed cancellation unavailable.'});}
+  });
+  app.patch('/api/admin/orders/:id/delayed-cancellation',requireOwner,requireClientHeader,async(req,res)=>{
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const orders=db.collection('orders'),order=await orders.findOne({id:req.params.id}),claim=order?.delayedCancellation;if(!order||!claim)return res.sendStatus(404);
+      const status=String(req.body?.status||''),now=new Date().toISOString(),note=String(req.body?.decisionReason||'').trim().slice(0,500),rto=String(req.body?.rtoReference||'').trim().slice(0,100),ref=String(req.body?.transactionRef||'').trim().slice(0,100),method=req.body?.method;
+      if(!(DELAYED_CANCEL_NEXT[claim.status as keyof typeof DELAYED_CANCEL_NEXT] as readonly string[]|undefined)?.includes(status))return res.status(409).json({success:false,error:'Invalid delayed cancellation transition.'});
+      if(order.status==='Delivered'&&status!=='Cancellation Rejected')return res.status(409).json({success:false,error:'Order has been delivered. Review the request and direct the customer to the appropriate refund procedure.'});
+      const fields:any={'delayedCancellation.status':status,'delayedCancellation.updatedAt':now,updatedAt:now};
+      if(['Cancellation Rejected','Return to Origin Requested','Return in Transit','Return Received','Parcel Lost','Refund Failed'].includes(status)&&!note)return res.status(400).json({success:false,error:'Record the verified courier event or decision reason.'});
+      if(note)fields['delayedCancellation.decisionReason']=note;
+      if(status==='Cancellation Approved'){fields.refundPending=order.payment?.paymentStatus==='Verified';}
+      if(status==='Cancellation Rejected'){fields.refundPending=false;}
+      if(['Return to Origin Requested','Return in Transit'].includes(status)){const reference=rto||claim.rtoReference||order.courierShipment?.waybill;if(!reference)return res.status(400).json({success:false,error:'Enter verified return or original AWB reference.'});fields['delayedCancellation.rtoReference']=reference;}
+      if(['Return Received','Parcel Lost'].includes(status)){fields[status==='Return Received'?'delayedCancellation.returnReceivedAt':'delayedCancellation.lostAt']=now;fields['delayedCancellation.refundDueAt']=refundDeadline(now);if(order.payment?.paymentStatus==='Verified'){const amount=refundTotal(order);if(!Number.isFinite(amount)||amount<=0)return res.status(409).json({success:false,error:'Check verified payment amount.'});fields['delayedCancellation.amount']=amount;fields.refundPending=true;}else if(order.payment?.method==='COD'&&order.payment?.paymentStatus==='Pending on Delivery'){fields['delayedCancellation.amount']=0;}else return res.status(409).json({success:false,error:'Reconcile payment before resolving this order.'});}
+      if(status==='Refund Initiated'||status==='Refund Completed'){if(claim.paymentReviewRequired||order.payment?.paymentStatus!=='Verified'||!Number.isFinite(claim.amount)||claim.amount<=0)return res.status(409).json({success:false,error:'Verify payment and approved refund amount.'});fields.paymentProgress=status==='Refund Completed'?'Refunded':'Refund Initiated';}
+      if(status==='Refund Initiated'||status==='Refund Completed'){const payout=await readPrivatePayout(db,order);if(!payout||payout.method!==method||req.body?.recipientVerified!==true||req.body?.payoutVersion!==order.refundPayout?.version)return res.status(409).json({success:false,error:'Review and confirm the customer’s current payout details first.'});if(status==='Refund Completed'){const transferredAt=validateRefundCompletion(req.body,claim.amount,payout.method);if(!transferredAt)return res.status(400).json({success:false,error:'Enter the actual transfer amount, reference, date and matching method.'});fields['delayedCancellation.transactionRef']=ref;fields['delayedCancellation.method']=method;fields['delayedCancellation.transferredAt']=transferredAt;fields['payment.paymentStatus']='Refunded';}}
+      if(status==='Cancelled - No Payment'&&(order.payment?.method!=='COD'||order.payment?.paymentStatus!=='Pending on Delivery'))return res.status(409).json({success:false,error:'Only unpaid COD orders may be closed without refund.'});
+      if(['Refund Completed','Cancelled - No Payment'].includes(status)){fields.status='Cancelled';fields.cancelledAt=now;fields.cancelledBy='admin';fields.cancellationReason=claim.lostAt?'Carrier confirmed parcel loss':claim.kind==='failed_delivery'?'Verified customer-side delivery failure':'Delayed delivery';fields.refundPending=false;}
+      const updated=await orders.findOneAndUpdate({_id:order._id,status:order.status,'delayedCancellation.status':claim.status,updatedAt:order.updatedAt},{$set:fields},{returnDocument:'after'});if(!updated)return res.status(409).json({success:false,error:'Order changed. Refresh and retry.'});if(status==='Refund Completed'||status==='Cancelled - No Payment')await erasePrivatePayout(db,order).catch(()=>console.warn('Refund payout cleanup requires retry'));return res.json({success:true,order:updated});
+    }catch{return res.status(503).json({success:false,error:'Could not update delayed cancellation.'});}
+  });
+  app.post('/api/customers/orders/:id/refund',requireClientHeader,async(req,res)=>{
+    const auth=await getCustomerAuth(req);if(!auth?.email)return res.sendStatus(401);
+    if(!allowLoginAttempt('refund:'+auth.email,10))return res.sendStatus(429);
+    const reason=String(req.body?.reason||''),details=String(req.body?.details||'').trim().slice(0,1000);
+    if(!['Damaged or defective','Wrong item','Missing item','Not as described','Other concern'].includes(reason)||!details)return res.status(400).json({success:false,error:'Choose a reason and describe the issue.'});
+    const payout=normalizeRefundPayout(req.body?.payout);if(!payout)return res.status(400).json({success:false,error:'Choose UPI or bank transfer and enter confirmed payout details.'});
+    try{const order=await mongoRefundWithPayout(auth.email,req.params.id,payout,'claim',reason,details);
+      if(!order)return res.status(409).json({success:false,error:'Claim already exists or order is not eligible. Contact mail@jamebouquets.in for assistance.'});return res.json({success:true,order});
+    }catch{return res.status(503).json({success:false,error:'Could not submit refund request.'});}
+  });
+  app.post('/api/customers/orders/:id/refund/payout',requireClientHeader,async(req,res)=>{
+    const auth=await getCustomerAuth(req);if(!auth?.email)return res.sendStatus(401);if(!allowLoginAttempt('refund-payout:'+auth.email,10))return res.sendStatus(429);
+    const payout=normalizeRefundPayout(req.body?.payout);if(!payout)return res.status(400).json({success:false,error:'Enter valid confirmed payout details.'});
+    try{const order=await mongoRefundWithPayout(auth.email,req.params.id,payout,'update');if(!order)return res.status(409).json({success:false,error:'Payout details cannot be changed at this stage. Contact support.'});res.set('Cache-Control','no-store');return res.json({success:true,order});}catch{return res.status(503).json({success:false,error:'Could not save payout details securely. Contact support.'});}
+  });
+  app.get('/api/admin/orders/:id/refund/payout',requireOwner,requireClientHeader,async(req,res)=>{
+    res.set('Cache-Control','no-store');try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const order=await db.collection('orders').findOne({id:req.params.id}),claim=order?.refundRequest||order?.delayedCancellation;
+      if(!order||!claim||['Refund Completed','Cancelled - No Payment','Claim Rejected','Cancellation Rejected'].includes(claim.status)||!order.refundPayout)return res.sendStatus(404);
+      const payout=await readPrivatePayout(db,order);if(!payout)return res.sendStatus(404);await db.collection('admin_audit').insertOne({action:'refund_payout_view',targetId:order.id,actor:ADMIN_EMAIL,at:new Date().toISOString()});return res.json({success:true,payout});
+    }catch{return res.status(503).json({success:false,error:'Payout details unavailable.'});}
+  });
+  app.post('/api/customers/orders/:id/refund/evidence',requireClientHeader,async(req,res)=>{
+    const auth=await getCustomerAuth(req);if(!auth?.email)return res.sendStatus(401);
+    if(!allowLoginAttempt('refund-evidence:'+auth.email,8))return res.sendStatus(429);
+    const value=typeof req.body?.evidence==='string'?req.body.evidence:'';
+    const match=/^data:(image\/(?:jpeg|png|webp)|video\/(?:mp4|webm));base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
+    if(!match||match[2].length>Math.ceil(5*1024*1024/3)*4)return res.status(400).json({success:false,error:'Upload a supported image or video up to 5 MB.'});
+    const bytes=Buffer.from(match[2],'base64'),mime=match[1];
+    const signature=mime==='image/jpeg'?bytes[0]===255&&bytes[1]===216:mime==='image/png'?bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):mime==='image/webp'?bytes.toString('ascii',0,4)==='RIFF'&&bytes.toString('ascii',8,12)==='WEBP':mime==='video/mp4'?bytes.toString('ascii',4,8)==='ftyp':bytes.subarray(0,4).equals(Buffer.from([26,69,223,163]));
+    if(!signature||bytes.length>5*1024*1024)return res.status(400).json({success:false,error:'Invalid or oversized evidence file.'});
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const orders=db.collection('orders');const filter={id:req.params.id,...await accountOrderFilter(db,auth.email),'refundRequest.status':{$in:['Refund Requested','Under Verification']}};
+      const order=await orders.findOne(filter);if(!order)return res.sendStatus(404);
+      await db.collection('refund_evidence').updateOne({orderId:order.id,claimAt:order.refundRequest.requestedAt},{$set:{mime,base64:match[2],uploadedAt:new Date().toISOString()}},{upsert:true});
+      const updated=await orders.findOneAndUpdate(filter,{$set:{'refundRequest.evidenceReceived':true,updatedAt:new Date().toISOString()}},{returnDocument:'after'});if(!updated)return res.status(409).json({success:false,error:'Claim changed; contact support.'});return res.json({success:true,order:updated});
+    }catch{return res.status(503).json({success:false,error:'Evidence upload failed.'});}
+  });
+  app.get('/api/admin/orders/:id/refund/evidence',requireOwner,requireClientHeader,async(req,res)=>{
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const order=await db.collection('orders').findOne({id:req.params.id});if(!order?.refundRequest)return res.sendStatus(404);const row=await db.collection('refund_evidence').findOne({orderId:order.id,claimAt:order.refundRequest.requestedAt});if(!row)return res.sendStatus(404);res.set({'Content-Type':row.mime,'Content-Disposition':'attachment; filename="refund-evidence"','X-Content-Type-Options':'nosniff','Cache-Control':'no-store'});return res.send(Buffer.from(row.base64,'base64'));}catch{return res.sendStatus(503);}
+  });
+  // Reverse shipments are independent of the original forward AWB.
+  app.post('/api/admin/orders/:id/refund/reverse-pickup',requireOwner,requireClientHeader,async(req,res)=>{
+    if(req.body?.confirmBooking!==true)return res.status(400).json({success:false,error:'Confirm the chargeable booking.'});
+    if(process.env.SHADOWFAX_REVERSE_ENABLED!=='true'||!useShadowfax())return res.status(503).json({success:false,error:'Reverse booking is disabled. Configure SHADOWFAX_REVERSE_ENABLED after staging testing.'});
+    try{
+      const db=await getMongoDb();if(!db)return res.sendStatus(503);const orders=db.collection('orders'),order=await orders.findOne({id:req.params.id});const claim=order?.refundRequest;
+      if(!order||!claim||claim.kind==='pre_dispatch'||claim.status!=='Refund Approved'||claim.returnWaybill||claim.reverseBookingState)return res.status(409).json({success:false,error:'Claim is not eligible or a booking already exists. Reconcile in Shadowfax360 before retrying.'});
+      if(order.courierShipment?.provider!=='shadowfax'||order.courierShipment.environment!==shadowfaxEnv())return res.status(409).json({success:false,error:'Original shipment provider or environment does not match. Book manually after verification.'});
+      const customer=order.customer, seller={return_type:'seller',name:process.env.SHADOWFAX_PICKUP_NAME?.trim()||'Jame Bouquets',contact:process.env.SHADOWFAX_PICKUP_PHONE?.trim()||'',address:process.env.SHADOWFAX_PICKUP_ADDRESS?.trim()||'',city:process.env.SHADOWFAX_PICKUP_CITY?.trim()||'Berhampore',pincode:Number(shadowfaxOrigin())};
+      const phone=(s:unknown)=>/^\+?[0-9]{10,13}$/.test(String(s||''));
+      if(!customer?.fullName||!customer.deliveryAddress||!customer.city||!phone(customer.phone)||!/^[1-9][0-9]{5}$/.test(String(customer.pincode))||!seller.address||!phone(seller.contact))return res.status(400).json({success:false,error:'Verify pickup and seller address/contact details first.'});
+      const items=Array.isArray(order.items)?order.items:[],parcel=order.courierShipment.parcel;
+      if(!items.length||items.some((i:any)=>!i.bouquet?.title||!Number.isFinite(i.bouquet.price)||i.bouquet.price<0||!Number.isSafeInteger(i.quantity)||i.quantity<1)||!validParcel(parcel))return res.status(400).json({success:false,error:'Item details or original parcel measurements unavailable. Book manually.'});
+      const price=items.reduce((n:number,i:any)=>n+i.bouquet.price*i.quantity,0);if(price>=50000||!Number.isFinite(order.totalAmount)||order.totalAmount<=0)return res.status(400).json({success:false,error:'High-value or invalid order: manual booking required.'});
+      const clientId='JB-RET-'+String(order.id).slice(0,100);
+      const now=new Date().toISOString();
+      const lock=await orders.updateOne({_id:order._id,'refundRequest.status':'Refund Approved','refundRequest.returnWaybill':{$exists:false},'refundRequest.reverseBookingState':{$exists:false},updatedAt:order.updatedAt},{$set:{'refundRequest.reverseBookingState':'booking','refundRequest.reverseClientId':clientId,'refundRequest.reverseEnvironment':shadowfaxEnv(),updatedAt:now}});
+      if(!lock.matchedCount)return res.status(409).json({success:false,error:'Claim changed or booking already attempted.'});
+      try{
+        const raw=await shadowfaxRequest('/v1/clients/pickup/orders/',{customer_details:{name:customer.fullName,contact:customer.phone,address:customer.deliveryAddress,city:customer.city,pincode:Number(customer.pincode)},return_details:seller,order_details:{client_order_id:clientId,price,total_amount:order.totalAmount,actual_weight:parcel.parcelWeightGrams/1000,volumetric_weight:parcel.parcelLengthCm*parcel.parcelWidthCm*parcel.parcelHeightCm/5000},sku_details:items.map((i:any)=>({sku_name:String(i.bouquet.title).slice(0,200),price:i.bouquet.price,return_reason:String(claim.reason).slice(0,200),qc_required:false,additional_details:{quantity_value:i.quantity,quantity_unit:'pcs'}}))});
+        const record=raw?.message==='Success'?raw.data:raw;const awb=String(record?.awb_number||record?.client_request_id||'');
+        if(!/^[A-Za-z0-9_-]{1,100}$/.test(awb)||String(record?.client_order_id||record?.client_order_number||'')!==clientId)throw Error('Unconfirmed reverse booking');
+        const updated=await orders.findOneAndUpdate({_id:order._id,'refundRequest.reverseBookingState':'booking','refundRequest.status':'Refund Approved'},{$set:{'refundRequest.reverseBookingState':'booked','refundRequest.returnWaybill':awb,'refundRequest.status':'Reverse Pickup Requested','refundRequest.updatedAt':new Date().toISOString(),updatedAt:new Date().toISOString()}},{returnDocument:'after'});
+        if(!updated)throw Error('Booking reconciliation required');return res.json({success:true,order:updated});
+      }catch{await orders.updateOne({_id:order._id,'refundRequest.reverseBookingState':'booking'},{$set:{'refundRequest.reverseBookingState':'needs_reconciliation',updatedAt:new Date().toISOString()}});return res.status(502).json({success:false,error:'Booking outcome uncertain. Check Shadowfax360 using return reference '+clientId+'. Do not create another booking blindly.'});}
+    }catch{return res.status(503).json({success:false,error:'Reverse booking unavailable.'});}
+  });
+  app.post('/api/admin/orders/:id/refund/reverse-track',requireOwner,requireClientHeader,async(req,res)=>{
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const orders=db.collection('orders'),order=await orders.findOne({id:req.params.id}),claim=order?.refundRequest;
+      if(!order||!claim?.returnWaybill||claim.reverseEnvironment!==shadowfaxEnv()||!claim.reverseClientId)return res.status(409).json({success:false,error:'No verified API reverse booking in this environment.'});
+      const raw=await shadowfaxRequest('/v4/clients/requests/'+encodeURIComponent(claim.returnWaybill));
+      if(raw?.request_type!=='pickup'||String(raw.client_request_id)!==claim.returnWaybill||String(raw.client_order_number)!==claim.reverseClientId)return res.status(502).json({success:false,error:'Reverse tracking identity mismatch.'});
+      const event=Date.parse(raw.status_last_updated_at||''),now=new Date().toISOString();if(!Number.isFinite(event)||event>Date.now()+300000||event<Date.parse(claim.reverseTrackingAt||claim.approvedAt||claim.requestedAt))return res.status(409).json({success:false,error:'Missing or stale carrier event.'});
+      const status=String(raw.status||'').slice(0,100),fields:any={'refundRequest.reverseTrackingStatus':status,'refundRequest.reverseTrackingAt':new Date(event).toISOString(),updatedAt:now};
+      const collected=['Picked','Received','Bag In Transit','Returned To Client','In Transit for RTS','In Transit for RTO'].includes(status);
+      if(collected&&['Reverse Pickup Requested','Pickup Failed','Return Picked Up','Return in Transit','Return Received'].includes(claim.status)){
+        const history=Array.isArray(raw.pickup_request_state_histories)?raw.pickup_request_state_histories:[];const times=history.filter((h:any)=>h.state==='Picked').map((h:any)=>Date.parse(h.created_at)).filter((t:number)=>Number.isFinite(t)&&t<=event&&t>=Date.parse(claim.approvedAt||claim.requestedAt));
+        if(!claim.pickedUpAt&&(status==='Picked'||times.length)){const at=new Date(times.length?Math.min(...times):event).toISOString();fields['refundRequest.pickedUpAt']=at;fields['refundRequest.refundDueAt']=refundDeadline(at);}
+        if(status==='Returned To Client'){fields['refundRequest.status']='Return Received';fields['refundRequest.returnReceivedAt']=new Date(event).toISOString();if(!claim.refundDueAt&&!fields['refundRequest.refundDueAt'])fields['refundRequest.refundDueAt']=refundDeadline(new Date(event).toISOString());}
+        else if(claim.status!=='Return Received'&&(claim.pickedUpAt||fields['refundRequest.pickedUpAt']))fields['refundRequest.status']=status==='Picked'&&claim.status!=='Return in Transit'?'Return Picked Up':'Return in Transit';
+      }
+      const updated=await orders.findOneAndUpdate({_id:order._id,updatedAt:order.updatedAt},{$set:fields},{returnDocument:'after'});if(!updated)return res.status(409).json({success:false,error:'Claim changed. Refresh again.'});return res.json({success:true,order:updated});
+    }catch{return res.status(502).json({success:false,error:'Reverse tracking unavailable. Check Shadowfax360.'});}
+  });
+  app.patch('/api/admin/orders/:id/refund',requireOwner,requireClientHeader,async(req,res)=>{
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const orders=db.collection('orders'),order=await orders.findOne({id:req.params.id});if(!order?.refundRequest)return res.sendStatus(404);
+      const claim=order.refundRequest,status=String(req.body?.status||''),now=new Date().toISOString();
+      if(!(refundNext(claim) as readonly string[]).includes(status))return res.status(409).json({success:false,error:'Invalid refund status transition.'});
+      const note=String(req.body?.decisionReason||'').trim().slice(0,500),waybill=String(req.body?.returnWaybill||'').trim().slice(0,100),ref=String(req.body?.transactionRef||'').trim().slice(0,100),method=req.body?.method;
+      const fields:any={'refundRequest.status':status,'refundRequest.updatedAt':now,updatedAt:now,refundPending:status!=='Claim Rejected'&&status!=='Refund Completed'};
+      if(['Claim Rejected','Pickup Failed','Refund Failed'].includes(status)&&!note)return res.status(400).json({success:false,error:'Record the reason before rejecting or marking a failure.'});
+      if(note)fields['refundRequest.decisionReason']=note;
+      if(status==='Under Verification'&&claim.status==='Claim Rejected')fields['refundRequest.reviewDueAt']=refundDeadline(now);
+      if(status==='Refund Approved'){const amount=refundTotal(order);if(!Number.isFinite(amount)||amount<=0)return res.status(409).json({success:false,error:'Invalid paid amount; contact support.'});fields['refundRequest.amount']=amount;fields['refundRequest.approvedAt']=now;fields['refundRequest.pickupDueAt']=refundDeadline(now);}
+      if(status==='Reverse Pickup Requested'){if(claim.reverseBookingState==='booking')return res.status(409).json({success:false,error:'Booking in progress; verify with Shadowfax before recording a reference.'});if(!waybill&&!claim.returnWaybill)return res.status(400).json({success:false,error:'Book reverse pickup and enter its reference first.'});fields['refundRequest.returnWaybill']=waybill||claim.returnWaybill;}
+      if(status==='Return Picked Up'){fields['refundRequest.pickedUpAt']=now;fields['refundRequest.refundDueAt']=refundDeadline(now);}
+      if(status==='Return Received'){fields['refundRequest.returnReceivedAt']=now;}
+      if(status==='Refund Initiated'||status==='Refund Completed'){if(claim.kind==='pre_dispatch'&&(order.status!=='Cancelled'||order.courierShipment||!Number.isFinite(claim.amount)||claim.amount<=0))return res.status(409).json({success:false,error:'Reconcile cancelled order before refund.'});if(order.payment?.paymentStatus!=='Verified')return res.status(409).json({success:false,error:'Verify receipt of payment before recording the refund.'});fields.paymentProgress=status==='Refund Completed'?'Refunded':'Refund Initiated';}
+      if(status==='Refund Initiated'||status==='Refund Completed'){const payout=await readPrivatePayout(db,order);if(!payout||payout.method!==method||req.body?.recipientVerified!==true||req.body?.payoutVersion!==order.refundPayout?.version)return res.status(409).json({success:false,error:'Review and confirm the customer’s current payout details first.'});if(status==='Refund Completed'){const transferredAt=validateRefundCompletion(req.body,claim.amount,payout.method);if(!transferredAt)return res.status(400).json({success:false,error:'Enter the actual transfer amount, reference, date and matching method.'});fields['refundRequest.transactionRef']=ref;fields['refundRequest.method']=method;fields['refundRequest.transferredAt']=transferredAt;fields['payment.paymentStatus']='Refunded';}}
+      const updated=await orders.findOneAndUpdate({_id:order._id,'refundRequest.status':claim.status,updatedAt:order.updatedAt},{$set:fields},{returnDocument:'after'});if(!updated)return res.status(409).json({success:false,error:'Order changed. Refresh and retry.'});if(status==='Refund Completed'||status==='Cancelled - No Payment')await erasePrivatePayout(db,order).catch(()=>console.warn('Refund payout cleanup requires retry'));return res.json({success:true,order:updated});
+    }catch{return res.status(503).json({success:false,error:'Could not update refund progress.'});}
   });
   app.patch('/api/admin/orders/:id/progress',requireOwner,requireClientHeader,async(req,res)=>{
     try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const orders=db.collection('orders'),order=await orders.findOne({id:req.params.id});if(!order)return res.sendStatus(404);
       const kind=req.body?.kind,status=String(req.body?.status||''),now=new Date().toISOString();let fields:any={updatedAt:now};
       if(kind==='exchange'&&EXCHANGE_STATUSES.some(s=>s===status)&&order.status==='Delivered'&&order.exchangeRequest){fields['exchangeRequest.status']=status;fields['exchangeRequest.updatedAt']=now;}
       else if(kind==='payment'&&PAYMENT_PROGRESS.some(s=>s===status)){
-        if(status==='Refund Initiated'||status==='Refunded'){if(order.payment?.paymentStatus!=='Verified'&&order.payment?.paymentStatus!=='Refunded'&&!order.refundPending)return res.status(409).json({success:false,error:'No verified payment to refund.'});fields.refundPending=status!=='Refunded';if(status==='Refunded')fields['payment.paymentStatus']='Refunded';}
+        if(status==='Refund Initiated'||status==='Refunded'){if(order.courierShipment?.trackingCode==='lost'||order.refundRequest||delayedCancellationOpen(order))return res.status(409).json({success:false,error:'Use refund management to record this claim.'});if(order.payment?.paymentStatus!=='Verified'&&order.payment?.paymentStatus!=='Refunded'&&!order.refundPending)return res.status(409).json({success:false,error:'No verified payment to refund.'});fields.refundPending=status!=='Refunded';if(status==='Refunded')fields['payment.paymentStatus']='Refunded';}
         else if(order.payment?.paymentStatus==='Verified'||order.payment?.paymentStatus==='Refunded')return res.status(409).json({success:false,error:'Payment already verified or refunded.'});
         fields.paymentProgress=status;
       }else return res.status(400).json({success:false,error:'Invalid progress update.'});
@@ -2510,6 +2736,7 @@ async function startServer() {
       const database=await getMongoDb();if(!database)return res.status(503).json({success:false,error:'Database unavailable.'});
       const orders=database.collection('orders'),order=await orders.findOne({id:req.params.id});
       if(!order)return res.status(404).json({success:false,error:'Order not found.'});
+      if(order.courierShipment?.trackingCode==='lost'&&status!==order.status)return res.status(409).json({success:false,error:'Use confirmed parcel-loss management instead of changing shipment status.'});
       if(order.status==='Cancelled'&&status!=='Cancelled')return res.status(409).json({success:false,error:'Cancelled orders cannot be reopened. Create a new order.'});
       if(status==='Cancelled'&&order.status!=='Cancelled'){const cancelled=await mongoCancelOrder(order.id,null,'Cancelled by administrator',ADMIN_EMAIL);if(!cancelled)return res.status(409).json({success:false,error:'Reconcile shipment before cancelling.'});return res.json({success:true,connected:true,order:cancelled});}
       if(status==='Order Placed'&&order.orderType==='Custom'&&order.payment?.paymentStatus!=='Verified')return res.status(409).json({success:false,error:'Custom orders must be prepaid and marked Paid before they are placed.'});
@@ -2527,7 +2754,7 @@ async function startServer() {
       if(order.status==='Delivered'&&status!=='Delivered')return res.status(409).json({success:false,error:'Delivered orders cannot be reopened; use exchange management.'});
       // Do not mark an order cancelled/reopened while a courier shipment is active or uncertain.
       if(order.courierShipment&&status!==order.status&&(!SHIPPING_STATUSES.includes(status)||!order.courierShipment.waybill||order.courierShipment.state!=='pickup_requested'))return res.status(409).json({success:false,error:'Reconcile the courier shipment in its portal before changing this order status.'});
-      const updatedResult=await orders.updateOne({id:order.id,status:order.status,...(order.courierShipment?{'courierShipment.state':order.courierShipment.state}:{courierShipment:{$exists:false}})},{$set:{status,updatedAt:new Date().toISOString(),...(status==='Delivered'&&order.status!=='Delivered'?{deliveredAt:new Date().toISOString()}:{})}});
+      const updatedResult=await orders.updateOne({id:order.id,status:order.status,...(order.courierShipment?{'courierShipment.state':order.courierShipment.state}:{courierShipment:{$exists:false}})},{$set:{status,updatedAt:new Date().toISOString(),...(status==='Shipped'&&!order.shippedAt?{shippedAt:new Date().toISOString()}:{}),...(status==='Delivered'&&order.status!=='Delivered'?{deliveredAt:new Date().toISOString()}:{})}});
       if(!updatedResult.matchedCount)return res.status(409).json({success:false,error:'Order changed. Refresh before retrying.'});
       const updated=await orders.findOne({id:order.id});
       if (!updated) return res.status(404).json({ success: false, error: 'Order not found.' });
@@ -2542,7 +2769,7 @@ async function startServer() {
       // Translate old business-name defaults without overwriting intentional custom names.
       const legacyName = /^(jerry(?:'s|s)? garden|jericasgarden)$/i;
       const displaySettings = settings
-        ? { ...settings, ownerEmail:'contactjamebouquets@gmail.com',address:'Berhampore, Murshidabad, West Bengal', codHandlingCharge:Number.isInteger(Number(settings.codHandlingCharge))&&Number(settings.codHandlingCharge)>=0?Number(settings.codHandlingCharge):0, preparationDays:preparationDaysFor(settings),standardDeliveryEnabled:settings.standardDeliveryEnabled!==false,expressDeliveryEnabled:settings.expressDeliveryEnabled!==false,customPricing:sanitizeCustomPricing(settings.customPricing||DEFAULT_CUSTOM_PRICING),customSizeFlowers: customSizeMap(settings.customSizeFlowers), storeName: legacyName.test(String(settings.storeName || '').trim())
+        ? { ...settings, ownerEmail:'mail@jamebouquets.in',address:'Berhampore, Murshidabad, West Bengal', codHandlingCharge:Number.isInteger(Number(settings.codHandlingCharge))&&Number(settings.codHandlingCharge)>=0?Number(settings.codHandlingCharge):0, preparationDays:preparationDaysFor(settings),standardDeliveryEnabled:settings.standardDeliveryEnabled!==false,expressDeliveryEnabled:settings.expressDeliveryEnabled!==false,customPricing:sanitizeCustomPricing(settings.customPricing||DEFAULT_CUSTOM_PRICING),customSizeFlowers: customSizeMap(settings.customSizeFlowers), storeName: legacyName.test(String(settings.storeName || '').trim())
             ? 'Jame Bouquets' : (settings.storeName || 'Jame Bouquets') }
         : null;
       return res.json({ success: true, connected: settings !== null, settings: displaySettings });
@@ -2577,7 +2804,7 @@ async function startServer() {
       if(!Number.isInteger(preparationDays)||preparationDays<0||preparationDays>30||typeof standardDeliveryEnabled!=='boolean'||typeof expressDeliveryEnabled!=='boolean'||(!standardDeliveryEnabled&&!expressDeliveryEnabled))return res.status(400).json({success:false,error:'Set preparation time to 0–30 whole days and enable at least one courier mode.'});
       const saved = await mongoUpdateSettings({
         ...(existing || {
-          tagline: 'Everlasting, by hand.', ownerEmail: 'contactjamebouquets@gmail.com', upiId: '', upiName: '',
+          tagline: 'Everlasting, by hand.', ownerEmail: 'mail@jamebouquets.in', upiId: '', upiName: '',
           city: 'Berhampore', deliveryFee: 0, freeDeliveryThreshold: 0,
         }), storeName, logoUrl, freeDeliveryThreshold: threshold,codHandlingCharge,preparationDays,standardDeliveryEnabled,expressDeliveryEnabled,
         customPricing: sanitizeCustomPricing(settings.customPricing||existing?.customPricing||DEFAULT_CUSTOM_PRICING),
@@ -2589,7 +2816,7 @@ async function startServer() {
         })(),
         phone: String(settings.phone || '').slice(0, 100),
         whatsapp: String(settings.whatsapp || '').slice(0, 100),
-        address: 'Berhampore, Murshidabad, West Bengal',ownerEmail:'contactjamebouquets@gmail.com',
+        address: 'Berhampore, Murshidabad, West Bengal',ownerEmail:'mail@jamebouquets.in',
       });
       if (!saved) return res.status(503).json({ success: false, error: 'Unable to save settings.' });
       const cleanup = existing?.logoUrl && existing.logoUrl !== saved.logoUrl

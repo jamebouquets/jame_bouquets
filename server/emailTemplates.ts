@@ -1,6 +1,6 @@
 import {productSizeFor, PRODUCT_SIZE_LABELS} from '../shared/productSizes';
 const brand='#650c2c',ink='#292326',muted='#74666c',site='https://jamebouquets.in';
-const support='contactjamebouquets@gmail.com';
+const support='mail@jamebouquets.in';
 export const escapeEmail=(v:unknown)=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]!));
 function imageUrl(value:unknown,fallback=''){try{const u=new URL(String(value),site);return u.protocol==='https:'&&['res.cloudinary.com','jamebouquets.in','www.jamebouquets.in','jamebouquets.vercel.app'].includes(u.hostname)&&!u.username&&!u.password&&/\.(png|jpe?g|webp|gif|avif)(?:$)/i.test(u.pathname)?u.href:fallback;}catch{return fallback;}}
 const rupees=(v:unknown)=>'₹'+(typeof v==='number'&&Number.isFinite(v)?v:0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});

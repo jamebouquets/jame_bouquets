@@ -53,7 +53,7 @@ export default function StorePolicies({
           ))}
         </div>
         <div className="overflow-y-auto px-6 py-7 text-sm leading-7 text-stone-700 sm:px-9">
-          {selected !== 'terms' && policyCopy?.[selected]?.trim() ? <div className="whitespace-pre-wrap"><RichText value={policyCopy[selected]} presentation={policyStyle}/></div> : null}
+          {selected !== 'terms' && policyCopy?.[selected]?.trim() ? <div className="whitespace-pre-wrap"><RichText value={policyCopy[selected].replace(/contactjamebouquets@gmail\.com/gi,'mail@jamebouquets.in')} presentation={policyStyle}/></div> : null}
           {!policyCopy?.[selected]?.trim() && selected === 'delivery' && (
             <div className="space-y-5">
               <p><strong>Where we deliver:</strong> We deliver across India to serviceable PIN codes. Enter your PIN code on the product page to check delivery availability and charges.</p>

@@ -1,3 +1,4 @@
+import GrievancePanel from './GrievancePanel';
 import { canAdjustStock, stockStatus } from '../../shared/stockRules';
 import AdminTrustedDevices from './AdminTrustedDevices';
 import {FULFILMENT_STATUSES,orderStatusLabel,PREPARATION_STATUSES} from '../../shared/accountOrderRules';
@@ -97,7 +98,7 @@ export default function OwnerDashboard({
 }: OwnerDashboardProps) {
   const [rewardCustomerFilter,setRewardCustomerFilter]=useState<'all'|'restricted'>('all');
   const [mobileNavOpen,setMobileNavOpen]=useState(false);
-  const [activeTab, setActiveTab] = useState<'orders' | 'catalog' | 'stock' | 'customers' | 'coupons' | 'rewards' | 'rewardCustomers' | 'accountDeletion' | 'reviews' | 'blog' | 'about' | 'seoCollections' | 'customPricing' | 'settings'>('orders');
+  const [activeTab, setActiveTab] = useState<'orders' | 'catalog' | 'stock' | 'customers' | 'coupons' | 'rewards' | 'rewardCustomers' | 'accountDeletion' | 'reviews' | 'blog' | 'about' | 'seoCollections' | 'customPricing' | 'grievances' | 'settings'>('orders');
   const [statusFilter, setStatusFilter] = useState<'ALL' | OrderStatus>('ALL');
   const [catalogSearch,setCatalogSearch]=useState('');
   const [orderSearch, setOrderSearch] = useState('');
@@ -209,12 +210,12 @@ export default function OwnerDashboard({
     {label:'Cancelled',value:cancelledOrdersCount,color:'bg-rose-500'},
   ];
   const maxStatusCount=Math.max(1,...statusSeries.map(item=>item.value));
-  const tabTitles:Record<typeof activeTab,string>={orders:'Dashboard',catalog:'Products',stock:'Stock Manager',customers:'Customer insights',coupons:'Offers',rewards:'Rewards',rewardCustomers:'Reward customers',accountDeletion:'Account deletion',reviews:'Reviews',blog:'Blog',about:'About Us',seoCollections:'SEO pages',customPricing:'Custom Order Pricing',settings:'Settings'};
+  const tabTitles:Record<typeof activeTab,string>={orders:'Dashboard',catalog:'Products',stock:'Stock Manager',customers:'Customer insights',coupons:'Offers',rewards:'Rewards',rewardCustomers:'Reward customers',accountDeletion:'Account deletion',reviews:'Reviews',blog:'Blog',about:'About Us',seoCollections:'SEO pages',customPricing:'Custom Order Pricing',grievances:'Grievances',settings:'Settings'};
   const sidebarGroups=[
     {heading:'OVERVIEW',items:[{tab:'orders' as const,label:'Dashboard',icon:LayoutDashboard,count:null}]},
     {heading:'COMMERCE',items:[{tab:'customers' as const,label:'Customers',icon:Users,count:customers.length},{tab:'catalog' as const,label:'Products',icon:Layers,count:bouquets.length},{tab:'stock' as const,label:'Stock manager',icon:Package,count:null},{tab:'coupons' as const,label:'Offers',icon:Tag,count:null},{tab:'rewards' as const,label:'Rewards',icon:Sparkles,count:null}]},
     {heading:'STUDIO',items:[{tab:'reviews' as const,label:'Reviews',icon:CheckCircle2,count:null},{tab:'blog' as const,label:'Blog',icon:Edit,count:null},{tab:'about' as const,label:'About us',icon:Mail,count:null},{tab:'seoCollections' as const,label:'SEO pages',icon:Search,count:null},{tab:'customPricing' as const,label:'Custom order pricing',icon:DollarSign,count:null}]},
-    {heading:'ADMIN',items:[{tab:'accountDeletion' as const,label:'Account deletion',icon:ShieldAlert,count:null},{tab:'settings' as const,label:'Settings',icon:Sliders,count:null}]},
+    {heading:'ADMIN',items:[{tab:'grievances' as const,label:'Grievances',icon:Mail,count:null},{tab:'accountDeletion' as const,label:'Account deletion',icon:ShieldAlert,count:null},{tab:'settings' as const,label:'Settings',icon:Sliders,count:null}]},
   ];
 
   // Filtered Orders
@@ -574,7 +575,7 @@ export default function OwnerDashboard({
                               <Eye className="w-3.5 h-3.5" />
                               <span>View Details</span>
                             </button>
-                            {order.rewardGift&&<p className="mt-1 text-xs text-emerald-700">Free reward: {order.rewardGift.title}</p>}{order.refundPending&&<p className="mt-1 text-xs text-red-700">Refund review required</p>}{order.exchangeRequest&&<p className="mt-1 text-xs text-amber-700">{order.exchangeRequest.status}</p>}{order.paymentProgress&&<p className="mt-1 text-xs text-stone-600">{order.paymentProgress}</p>}{order.returnRequest&&<p className="mt-1 text-xs text-amber-700" title={order.returnRequest.details}>Previous issue: {order.returnRequest.reason}</p>}
+                            {order.rewardGift&&<p className="mt-1 text-xs text-emerald-700">Free reward: {order.rewardGift.title}</p>}{order.refundPending&&<p className="mt-1 text-xs text-red-700">Refund review required</p>}{order.deliveryFailure&&!order.delayedCancellation&&<p className="mt-1 text-xs text-amber-700">Delivery reattempt: {order.deliveryFailure.state.replaceAll('_',' ')}</p>}{order.delayedCancellation&&<p className="mt-1 text-xs font-semibold text-amber-700">{order.delayedCancellation.status}</p>}{order.refundRequest&&<p className="mt-1 text-xs font-semibold text-rose-700">{order.refundRequest.status}</p>}{order.exchangeRequest&&<p className="mt-1 text-xs text-amber-700">{order.exchangeRequest.status}</p>}{order.paymentProgress&&<p className="mt-1 text-xs text-stone-600">{order.paymentProgress}</p>}{order.returnRequest&&<p className="mt-1 text-xs text-amber-700" title={order.returnRequest.details}>Previous issue: {order.returnRequest.reason}</p>}
                             <button type="button" className="ml-2 text-xs text-red-700 underline" onClick={async()=>{const confirmation=prompt('Type DELETE ORDER to permanently remove this order from the active list.');if(confirmation!=='DELETE ORDER')return;try{await apiDeleteOrder(order.id,confirmation);onOrderDeleted(order.id);}catch(e){alert(e instanceof Error?e.message:'Could not delete order.');}}}>Delete</button>
                           </td>
 
@@ -720,6 +721,7 @@ export default function OwnerDashboard({
 
         {activeTab === 'rewards' && <RewardManager products={bouquets} onOpenCustomers={filter=>{setRewardCustomerFilter(filter);setActiveTab('rewardCustomers')}}/>}
         {activeTab==='rewardCustomers'&&<RewardCustomerList initialFilter={rewardCustomerFilter} onBack={()=>setActiveTab('rewards')}/>}
+        {activeTab==='grievances'&&<GrievancePanel admin/>}
         {activeTab==='accountDeletion'&&<AccountDeletionManager/>}
         {activeTab === 'reviews' && <ReviewModerationPanel/>}
         {activeTab === 'blog' && <BlogEditor/>}
