@@ -4,7 +4,7 @@ export function normalizeRefundPayout(raw:any):RefundPayout|null{
  if(!raw||raw.confirmed!==true||typeof raw.holder!=='string')return null;
  const holder=raw.holder.trim();if(holder.length<2||holder.length>100||/[\x00-\x1f<>]/.test(holder))return null;
  if(raw.method==='UPI'){const upiId=typeof raw.upiId==='string'?raw.upiId.trim():'';if(upiId.length>100||!/^[a-zA-Z0-9._+-]{2,}@[a-zA-Z0-9.-]{2,}$/.test(upiId))return null;return {method:'UPI',holder,upiId};}
- if(raw.method==='Bank transfer'){const accountNumber=typeof raw.accountNumber==='string'?raw.accountNumber.trim():'';const ifsc=typeof raw.ifsc==='string'?raw.ifsc.trim().toUpperCase():'';if(!/^\d{6,18}$/.test(accountNumber)||accountNumber!==raw.confirmAccountNumber?.trim()||!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc))return null;return {method:'Bank transfer',holder,accountNumber,ifsc};}
+ if(raw.method==='Bank transfer'){const accountNumber=typeof raw.accountNumber==='string'?raw.accountNumber.trim():'';const ifsc=typeof raw.ifsc==='string'?raw.ifsc.trim().toUpperCase():'';if(!/^\d{6,18}$/.test(accountNumber)||(typeof raw.confirmAccountNumber!=='string'||accountNumber!==raw.confirmAccountNumber.trim())||!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc))return null;return {method:'Bank transfer',holder,accountNumber,ifsc};}
  return null;
 }
 export function payoutEditable(order:any){const c=order?.refundRequest||order?.delayedCancellation;if(!c||order.payment?.paymentStatus==='Refunded'||['Refund Initiated','Refund Completed','Cancelled - No Payment','Claim Rejected','Cancellation Rejected'].includes(c.status))return false;return order.payment?.paymentStatus==='Verified'||(order.status==='Delivered'&&order.payment?.method==='COD'&&order.payment?.paymentStatus==='Pending on Delivery');}
