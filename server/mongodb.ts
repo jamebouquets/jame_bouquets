@@ -1019,6 +1019,7 @@ export async function mongoRefundWithPayout(email:string,id:string,payout:Refund
  const database=await getMongoDb();if(!database||!client)throw Error('Database unavailable');
  let result:any=null;
  await client.withSession(session=>session.withTransaction(async()=>{
+  result=null;
   const orders=database.collection('orders'),order=await orders.findOne({id,...await accountOrderFilter(database,email,session)},{session});
   if(!order)return;
   if(mode==='claim'&&!canRequestRefund(order))return;
