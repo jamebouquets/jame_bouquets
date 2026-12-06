@@ -1,3 +1,5 @@
+import {renderProductSeoPage,productSitemapEntry} from './server/productSearchPage';
+import {readFile as readSeoFile} from 'node:fs/promises';
 import {ORDER_MAIL_EVENTS,orderMailAdd,statusMailEvent,type OrderMailEvent} from './shared/orderMail';
 import {recordOrderConsent,recordCustomQuoteConsent,hasCustomQuoteConsent} from './shared/orderConsent';
 import {GRIEVANCE_CATEGORIES,GRIEVANCE_NEXT,grievanceDeadlines,grievanceText,type GrievanceStatus} from './shared/grievance';
@@ -1735,11 +1737,10 @@ async function startServer() {
     try {
       const database = await getMongoDb();
       if (!database) return res.status(503).send('Catalogue temporarily unavailable.');
-      const records = await database.collection('products').find({}, { projection: { _id: 0, id: 1 } }).toArray();
-      const ids = [...new Set(records.map(record => record.id).filter((id): id is string => typeof id === 'string' && id.length > 0))];
-      const urls = ids.map(id => '<url><loc>https://jamebouquets.in/products/' + encodeURIComponent(id).replace(/'/g, '%27') + '</loc></url>');
+      const records = await database.collection('products').find({}, { projection: { _id: 0, id: 1, updatedAt: 1, imageUrl: 1 } }).toArray();
+      const urls = [...new Map(records.filter(record=>typeof record.id==='string'&&record.id.length>0).map(record=>[record.id,productSitemapEntry(record)])).values()];
       res.set('Cache-Control', 'public, max-age=300, s-maxage=900');
-      return res.type('application/xml').send('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + urls.join('\n') + '\n</urlset>');
+      return res.type('application/xml').send('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n' + urls.join('\n') + '\n</urlset>');
     } catch {
       return res.status(503).send('Catalogue temporarily unavailable.');
     }
@@ -2890,9 +2891,10 @@ async function startServer() {
       try {
         const db = await getMongoDb();
         if (!db) return res.status(503).set('Cache-Control', 'no-store').send('Catalogue temporarily unavailable.');
-        const item = await db.collection('products').findOne({ id: req.params.productId }, { projection: { _id: 1 } });
+        const item = await db.collection('products').findOne({ id: req.params.productId });
         if (!item) return res.status(404).sendFile(path.join(distPath, '404.html'));
-        return res.sendFile(path.join(distPath, 'app-shell.html'));
+        const shell=await readSeoFile(path.join(distPath,'app-shell.html'),'utf8');
+        return res.set('Cache-Control','public, max-age=0, must-revalidate').type('html').send(renderProductSeoPage(shell,item));
       } catch { return res.status(503).set('Cache-Control', 'no-store').send('Catalogue temporarily unavailable.'); }
     });
     app.get('*', (_req, res) => res.status(404).sendFile(path.join(distPath, '404.html')));
