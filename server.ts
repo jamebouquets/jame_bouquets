@@ -1,3 +1,4 @@
+import {GRIEVANCE_CATEGORIES,GRIEVANCE_NEXT,grievanceDeadlines,grievanceText,type GrievanceStatus} from './shared/grievance';
 import {normalizeRefundPayout,payoutEditable,validateRefundCompletion} from './shared/refundPayout';
 import {readPrivatePayout,erasePrivatePayout} from './server/refundPayout';
 import {mongoRefundWithPayout} from './server/mongodb';
@@ -312,13 +313,14 @@ const AGENTMAIL_ORDERS_INBOX_ID = process.env.AGENTMAIL_ORDERS_INBOX_ID?.trim() 
 async function sendEmailWithAgentMail({
   to,
   subject,
-  html,text,channel='security',
+  html,text,channel='security',replyTo,
 }: {
   to: string;
   subject: string;
   html: string;
   text?:string;
   channel?:'security'|'orders';
+  replyTo?:string;
 }) {
   const inbox=channel==='orders'?AGENTMAIL_ORDERS_INBOX_ID:AGENTMAIL_INBOX_ID;
   if (!AGENTMAIL_API_KEY || !inbox) {
@@ -338,6 +340,7 @@ async function sendEmailWithAgentMail({
         subject,
         html,
         ...(text?{text}:{}),
+        ...(replyTo?{reply_to:[replyTo]}:{}),
       }),
       signal:AbortSignal.timeout(12000),
     },
@@ -1335,6 +1338,58 @@ async function startServer() {
     }
   });
 
+
+
+  // Customer support cases are independent from order/refund decisions.
+  const grievancePublic=(g:any)=>{const {_id,customerId,notification,customerEmail,...rest}=g;return rest;};
+  const grievanceEmail=(to:'support'|'customer',subject:string,text:string)=>({id:crypto.randomUUID(),to,subject,text,state:'pending'});
+  const supportAddress='mail@jamebouquets.in';
+  async function sendGrievanceNotice(db:any,g:any,n:any){
+    const col=db.collection('grievances');
+    const locked=await col.updateOne({id:g.id,notification:{$elemMatch:{id:n.id,state:{$in:['pending','failed']}}}},{$set:{'notification.$.state':'sending','notification.$.attemptedAt':new Date().toISOString()}});
+    if(!locked.modifiedCount)return;
+    let state='sent';
+    try{const escaped=String(n.text).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]||ch));await sendEmailWithAgentMail({to:n.to==='support'?supportAddress:g.customerEmail,subject:n.subject,text:n.text,html:'<p style="white-space:pre-wrap">'+escaped+'</p>',channel:'orders',replyTo:n.to==='support'?g.customerEmail:supportAddress});}
+    catch{state='failed';}
+    await col.updateOne({id:g.id,notification:{$elemMatch:{id:n.id,state:'sending'}}},{$set:{'notification.$.state':state}});
+  }
+  async function grievanceIdentity(db:any,email:string){const account=await db.collection('customers').findOne({email});return account?{customerEmail:email,customerId:String(account.id||account._id)}:null;}
+  app.get('/api/customers/grievances',requireClientHeader,async(req,res)=>{
+    res.set('Cache-Control','no-store');try{const auth=await getCustomerAuth(req);if(!auth?.email)return res.sendStatus(401);const db=await getMongoDb();if(!db)return res.sendStatus(503);const identity=await grievanceIdentity(db,auth.email);if(!identity)return res.sendStatus(401);const rows=await db.collection('grievances').find(identity).sort({createdAt:-1}).limit(100).toArray();return res.json({grievances:rows.map(grievancePublic)});}catch{return res.status(503).json({error:'Could not load complaints.'});}
+  });
+  app.post('/api/customers/grievances',requireClientHeader,async(req,res)=>{
+    const auth=await getCustomerAuth(req);if(!auth?.email)return res.sendStatus(401);if(!allowLoginAttempt('grievance:'+auth.email,5))return res.sendStatus(429);
+    const category=req.body?.category,description=grievanceText(req.body?.description),orderId=typeof req.body?.orderId==='string'?req.body.orderId:'';
+    if(!(GRIEVANCE_CATEGORIES as readonly string[]).includes(category)||description.length<10)return res.status(400).json({error:'Select a category and describe the complaint in at least 10 characters.'});
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const identity=await grievanceIdentity(db,auth.email);if(!identity)return res.sendStatus(401);
+      const order=orderId?await db.collection('orders').findOne({id:orderId,...await accountOrderFilter(db,auth.email)}):null;if(orderId&&!order)return res.status(404).json({error:'Order not found.'});
+      const now=new Date().toISOString(),id='GR-'+now.slice(0,10).replaceAll('-','')+'-'+crypto.randomUUID().slice(0,8).toUpperCase();
+      const g={...identity,id,category,...(order?{orderNumber:order.orderNumber}:{}),status:'Complaint Received',createdAt:now,updatedAt:now,...grievanceDeadlines(now),messages:[{id:crypto.randomUUID(),by:'customer',text:description,at:now}],notification:[grievanceEmail('support','New complaint '+id,'Complaint: '+id+'\nCustomer: '+auth.email+'\nCategory: '+category+'\nOrder: '+(order?.orderNumber||'Not applicable')+'\n\n'+description+'\n\nReply to this email to contact the customer, or use Admin > Grievances to record a response and update status.'),grievanceEmail('customer','Complaint received: '+id,'We have received your complaint '+id+'. Track its status in Help & Support in your account. Our team will acknowledge within 48 hours. Contact '+supportAddress+' with this reference.') ]};
+      await db.collection('grievances').insertOne(g);await Promise.allSettled(g.notification.map(n=>sendGrievanceNotice(db,g,n)));return res.status(201).json({grievance:grievancePublic(g)});
+    }catch{return res.status(503).json({error:'Could not save complaint. Check Help & Support before retrying.'});}
+  });
+  app.post('/api/customers/grievances/:id/reply',requireClientHeader,async(req,res)=>{
+    const auth=await getCustomerAuth(req);if(!auth?.email)return res.sendStatus(401);if(!allowLoginAttempt('grievance-reply:'+auth.email,10))return res.sendStatus(429);const message=grievanceText(req.body?.message);if(!message)return res.status(400).json({error:'Enter a message.'});
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const identity=await grievanceIdentity(db,auth.email);if(!identity)return res.sendStatus(401);const col=db.collection('grievances'),g=await col.findOne({id:req.params.id,...identity});if(!g||['Resolved','Closed'].includes(g.status))return res.status(409).json({error:'This complaint is closed or resolved. Email support with your reference to reopen it.'});
+      const now=new Date().toISOString(),n=grievanceEmail('support','Customer reply: '+g.id,message+'\n\nComplaint '+g.id+' | '+auth.email),status=g.status==='Awaiting Customer Response'?'Under Investigation':g.status;
+      const updated=await col.findOneAndUpdate({_id:g._id,updatedAt:g.updatedAt},{$set:{status,updatedAt:now},$push:{messages:{id:crypto.randomUUID(),by:'customer',text:message,at:now,status},notification:n}},{returnDocument:'after'});if(!updated)return res.status(409).json({error:'Complaint changed. Refresh and retry.'});await sendGrievanceNotice(db,updated,n).catch(()=>{});return res.json({grievance:grievancePublic(updated)});
+    }catch{return res.status(503).json({error:'Could not save response.'});}
+  });
+  app.get('/api/admin/grievances',requireOwner,requireClientHeader,async(req,res)=>{
+    res.set('Cache-Control','no-store');try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const filter=req.query.status==='all'?{}:{status:{$nin:['Resolved','Closed']}};const rows=await db.collection('grievances').find(filter,{projection:{'notification.text':0,'notification.subject':0,customerId:0}}).sort({createdAt:-1}).limit(200).toArray();return res.json({grievances:rows});}catch{return res.status(503).json({error:'Could not load grievances.'});}
+  });
+  app.patch('/api/admin/grievances/:id',requireOwner,requireClientHeader,async(req,res)=>{
+    const message=grievanceText(req.body?.message),status=req.body?.status;
+    if(!message)return res.status(400).json({error:'Enter a customer-visible response or status explanation.'});
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const col=db.collection('grievances'),g=await col.findOne({id:req.params.id});if(!g)return res.sendStatus(404);
+      if(status!==g.status&&!(GRIEVANCE_NEXT[g.status as GrievanceStatus]||[]).includes(status))return res.status(409).json({error:'Invalid status transition.'});const now=new Date().toISOString(),n=grievanceEmail('customer','Complaint update: '+g.id,'Status: '+status+'\n\n'+message+'\n\nTrack complaint '+g.id+' in Help & Support. Reply to '+supportAddress+' if you need assistance.');
+      const fields:any={status,updatedAt:now};if(status==='Acknowledged'&&!g.acknowledgedAt)fields.acknowledgedAt=now;if(status==='Resolved')fields.resolvedAt=now;if(status==='Under Investigation'&&['Resolved','Closed'].includes(g.status))fields.resolvedAt=null;
+      const updated=await col.findOneAndUpdate({_id:g._id,updatedAt:g.updatedAt},{$set:fields,$push:{messages:{id:crypto.randomUUID(),by:'support',text:message,at:now,status},notification:n}},{returnDocument:'after'});if(!updated)return res.status(409).json({error:'Complaint changed. Refresh and retry.'});await sendGrievanceNotice(db,updated,n).catch(()=>{});return res.json({success:true});
+    }catch{return res.status(503).json({error:'Could not save response.'});}
+  });
+  app.post('/api/admin/grievances/:id/retry-email',requireOwner,requireClientHeader,async(req,res)=>{
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const g=await db.collection('grievances').findOne({id:req.params.id});if(!g)return res.sendStatus(404);const n=g.notification?.find((n:any)=>n.id===req.body?.notificationId&&['pending','failed'].includes(n.state));if(!n)return res.status(409).json({error:'Email is not eligible for retry.'});await sendGrievanceNotice(db,g,n);return res.json({success:true});}catch{return res.status(503).json({error:'Email retry failed.'});}
+  });
 
   // Promote only an explicitly scheduled immutable snapshot. Compare revision to avoid
   // overwriting a concurrent save/publish. Public reads also promote due schedules.
