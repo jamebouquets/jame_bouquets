@@ -2699,7 +2699,7 @@ async function startServer() {
       // Translate old business-name defaults without overwriting intentional custom names.
       const legacyName = /^(jerry(?:'s|s)? garden|jericasgarden)$/i;
       const displaySettings = settings
-        ? { ...settings, ownerEmail:'contactjamebouquets@gmail.com',address:'Berhampore, Murshidabad, West Bengal', codHandlingCharge:Number.isInteger(Number(settings.codHandlingCharge))&&Number(settings.codHandlingCharge)>=0?Number(settings.codHandlingCharge):0, preparationDays:preparationDaysFor(settings),standardDeliveryEnabled:settings.standardDeliveryEnabled!==false,expressDeliveryEnabled:settings.expressDeliveryEnabled!==false,customPricing:sanitizeCustomPricing(settings.customPricing||DEFAULT_CUSTOM_PRICING),customSizeFlowers: customSizeMap(settings.customSizeFlowers), storeName: legacyName.test(String(settings.storeName || '').trim())
+        ? { ...settings, ownerEmail:'mail@jamebouquets.in',address:'Berhampore, Murshidabad, West Bengal', codHandlingCharge:Number.isInteger(Number(settings.codHandlingCharge))&&Number(settings.codHandlingCharge)>=0?Number(settings.codHandlingCharge):0, preparationDays:preparationDaysFor(settings),standardDeliveryEnabled:settings.standardDeliveryEnabled!==false,expressDeliveryEnabled:settings.expressDeliveryEnabled!==false,customPricing:sanitizeCustomPricing(settings.customPricing||DEFAULT_CUSTOM_PRICING),customSizeFlowers: customSizeMap(settings.customSizeFlowers), storeName: legacyName.test(String(settings.storeName || '').trim())
             ? 'Jame Bouquets' : (settings.storeName || 'Jame Bouquets') }
         : null;
       return res.json({ success: true, connected: settings !== null, settings: displaySettings });
@@ -2734,7 +2734,7 @@ async function startServer() {
       if(!Number.isInteger(preparationDays)||preparationDays<0||preparationDays>30||typeof standardDeliveryEnabled!=='boolean'||typeof expressDeliveryEnabled!=='boolean'||(!standardDeliveryEnabled&&!expressDeliveryEnabled))return res.status(400).json({success:false,error:'Set preparation time to 0–30 whole days and enable at least one courier mode.'});
       const saved = await mongoUpdateSettings({
         ...(existing || {
-          tagline: 'Everlasting, by hand.', ownerEmail: 'contactjamebouquets@gmail.com', upiId: '', upiName: '',
+          tagline: 'Everlasting, by hand.', ownerEmail: 'mail@jamebouquets.in', upiId: '', upiName: '',
           city: 'Berhampore', deliveryFee: 0, freeDeliveryThreshold: 0,
         }), storeName, logoUrl, freeDeliveryThreshold: threshold,codHandlingCharge,preparationDays,standardDeliveryEnabled,expressDeliveryEnabled,
         customPricing: sanitizeCustomPricing(settings.customPricing||existing?.customPricing||DEFAULT_CUSTOM_PRICING),
@@ -2746,7 +2746,7 @@ async function startServer() {
         })(),
         phone: String(settings.phone || '').slice(0, 100),
         whatsapp: String(settings.whatsapp || '').slice(0, 100),
-        address: 'Berhampore, Murshidabad, West Bengal',ownerEmail:'contactjamebouquets@gmail.com',
+        address: 'Berhampore, Murshidabad, West Bengal',ownerEmail:'mail@jamebouquets.in',
       });
       if (!saved) return res.status(503).json({ success: false, error: 'Unable to save settings.' });
       const cleanup = existing?.logoUrl && existing.logoUrl !== saved.logoUrl
