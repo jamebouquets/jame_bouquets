@@ -286,7 +286,7 @@ export default function App() {
   const [readyShipIntent,setReadyShipIntent]=useState(false);
   const [bouquetEditorOpen, setBouquetEditorOpen] = useState(false);
   const [bouquetToEdit, setBouquetToEdit] = useState<RibbonBouquet | null>(null);
-  const [policyOpen, setPolicyOpen] = useState<PolicyType | null>(()=>{const p=new URLSearchParams(location.search).get("policy");return p==="terms"||p==="privacy"?p:null;});
+  const [policyOpen, setPolicyOpen] = useState<PolicyType | null>(()=>{const p=new URLSearchParams(location.search).get("policy");return p==="terms"||p==="privacy"||p==="delivery"||p==="returns"?p:null;});
 
   // Toast feedback
   const [toastMessage, setToastMessage] = useState<string | null>(null);
