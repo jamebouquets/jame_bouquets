@@ -1,3 +1,4 @@
+import CustomQuoteConsent from './CustomQuoteConsent';
 import OrderCustomerActions from './OrderCustomerActions';
 import CarrierTracking from './CarrierTracking';
 import CustomerCopy from './CustomerCopy';
@@ -198,6 +199,7 @@ export default function OrderTrackingModal({
               </div>
 
               <CarrierTracking order={selectedOrder}/>
+              {email&&currentLookup?.order&&<CustomQuoteConsent key={'quote-'+selectedOrder.id} order={selectedOrder} onUpdated={order=>setLookup({reference,email,order})}/>}
               {email&&currentLookup?.order&&<OrderCustomerActions key={selectedOrder.id} order={selectedOrder} onUpdated={order=>setLookup({reference,email,order})}/> }
               {/* Status Stepper: Order Placed | Pending | Delivered | Cancelled */}
               {selectedOrder.status === 'Cancelled' ? (
