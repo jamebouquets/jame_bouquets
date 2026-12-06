@@ -1,7 +1,9 @@
+import {savePrivatePayout} from './refundPayout';
+import {payoutEditable,type RefundPayout} from '../shared/refundPayout';
 import { isStockAdjustmentAmount } from '../shared/stockRules';
 import {productSizeFor as rewardSizeFor,hasProductSizes as rewardHasSizes} from '../shared/productSizes';
 import {customerRewards} from './rewards';
-import {accountBanned,canCancelOrder,canDeleteOrder,refundTotal,refundDeadline} from '../shared/accountOrderRules';
+import {accountBanned,canCancelOrder,canDeleteOrder,refundTotal,refundDeadline,canRequestRefund,canRequestDelayedCancellation,dispatchTime} from '../shared/accountOrderRules';
 import { DELIVERY_ADDRESS_LIMIT, normalizeDeliveryAddressBook } from '../shared/deliveryAddress.js';
 import 'dotenv/config';
 import { MongoClient, Db } from 'mongodb';
@@ -969,7 +971,7 @@ export async function mongoManageCustomer(id:string,action:'delete'|'ban'|'unban
  }));
  return result;
 }
-export async function mongoCancelOrder(id:string,email:string|null,reason:string,actor:string){
+export async function mongoCancelOrder(id:string,email:string|null,reason:string,actor:string,payout?:RefundPayout){
  const database=await getMongoDb();if(!database||!client)return null;
  let result:any=false;
  await client.withSession(session=>session.withTransaction(async()=>{
@@ -980,8 +982,9 @@ export async function mongoCancelOrder(id:string,email:string|null,reason:string
   const paid=order.payment?.paymentStatus==='Verified',amount=refundTotal(order);
   if(paid&&(!Number.isFinite(amount)||amount<=0))throw Error('Verified payment amount requires reconciliation');
   const patch={status:'Cancelled',cancelledBy:email?'customer':'admin',cancelledAt:at,cancellationReason:reason,refundPending:paid,updatedAt:at,...(paid?{refundRequest:{kind:'pre_dispatch',reason:'Pre-dispatch cancellation',details:reason,status:'Refund Approved',requestedAt:at,updatedAt:at,reviewDueAt:refundDeadline(at),approvedAt:at,refundDueAt:refundDeadline(at),amount}}:{})};
-  const updated=await orders.findOneAndUpdate({_id:order._id,status:order.status,courierShipment:{$exists:false},refundRequest:{$exists:false},delayedCancellation:{$exists:false},updatedAt:order.updatedAt},{$set:patch},{session,returnDocument:'after'});
-  if(!updated)return;
+  const payoutSummary=paid&&payout?await savePrivatePayout(database,order,payout,session):undefined;
+  const updated=await orders.findOneAndUpdate({_id:order._id,status:order.status,courierShipment:{$exists:false},refundRequest:{$exists:false},delayedCancellation:{$exists:false},updatedAt:order.updatedAt},{$set:{...patch,...(payoutSummary?{refundPayout:payoutSummary}:{})}},{session,returnDocument:'after'});
+  if(!updated)throw Error('Cancellation changed concurrently');
   // Only restore inventory for orders with recorded reservation evidence.
   if(order.stockReserved===true&&order.orderType!=='Custom'){
    for(const item of order.items||[]){
@@ -1008,6 +1011,25 @@ export async function mongoDeleteSafeOrder(id:string,actor:string){
   await orders.deleteOne({_id:order._id},{session});
   await database.collection('admin_audit').insertOne({action:'order_delete',targetId:id,actor,at:new Date().toISOString()},{session});
   result=true;
+ }));
+ return result;
+}
+
+export async function mongoRefundWithPayout(email:string,id:string,payout:RefundPayout,mode:'claim'|'update'|'delay',reason='',details=''){
+ const database=await getMongoDb();if(!database||!client)throw Error('Database unavailable');
+ let result:any=null;
+ await client.withSession(session=>session.withTransaction(async()=>{
+  const orders=database.collection('orders'),order=await orders.findOne({id,...await accountOrderFilter(database,email,session)},{session});
+  if(!order)return;
+  if(mode==='claim'&&!canRequestRefund(order))return;
+  if(mode==='delay'&&!canRequestDelayedCancellation(order))return;
+  if(mode==='update'&&!payoutEditable(order))return;
+  const now=new Date().toISOString(),summary=await savePrivatePayout(database,order,payout,session);
+  const fields:any={refundPayout:summary,updatedAt:now};
+  if(mode==='claim'){fields.refundRequest={reason,details,status:'Refund Requested',requestedAt:now,reviewDueAt:refundDeadline(now)};fields.refundPending=true;}
+  if(mode==='delay')fields.delayedCancellation={status:'Cancellation Requested',requestedAt:now,reviewDueAt:refundDeadline(now),shippedAt:new Date(dispatchTime(order)!).toISOString(),reason};
+  result=await orders.findOneAndUpdate({_id:order._id,status:order.status,updatedAt:order.updatedAt},{$set:fields},{session,returnDocument:'after'});
+  if(!result)throw Error('Order changed');
  }));
  return result;
 }
