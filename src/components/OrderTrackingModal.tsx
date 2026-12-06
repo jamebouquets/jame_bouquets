@@ -1,3 +1,5 @@
+import {openOrderInvoice} from '../services/orderInvoice';
+import {invoiceModel} from '../../shared/orderInvoice';
 import CustomQuoteConsent from './CustomQuoteConsent';
 import OrderCustomerActions from './OrderCustomerActions';
 import CarrierTracking from './CarrierTracking';
@@ -198,6 +200,7 @@ export default function OrderTrackingModal({
                 </div>
               </div>
 
+              {email&&currentLookup?.order&&invoiceModel(currentLookup.order)&&<button type="button" className="rounded-lg border border-stone-300 px-4 py-2 text-xs font-medium" onClick={()=>{try{openOrderInvoice(currentLookup.order!);}catch(e){window.alert(e instanceof Error?e.message:'Invoice unavailable.');}}}>View / print {invoiceModel(currentLookup.order)?.title.toLowerCase()}</button>}
               <CarrierTracking order={selectedOrder}/>
               {email&&currentLookup?.order&&<CustomQuoteConsent key={'quote-'+selectedOrder.id} order={selectedOrder} onUpdated={order=>setLookup({reference,email,order})}/>}
               {email&&currentLookup?.order&&<OrderCustomerActions key={selectedOrder.id} order={selectedOrder} onUpdated={order=>setLookup({reference,email,order})}/> }
