@@ -1,3 +1,4 @@
+import {recordOrderConsent,recordCustomQuoteConsent,hasCustomQuoteConsent} from './shared/orderConsent';
 import {GRIEVANCE_CATEGORIES,GRIEVANCE_NEXT,grievanceDeadlines,grievanceText,type GrievanceStatus} from './shared/grievance';
 import {normalizeRefundPayout,payoutEditable,validateRefundCompletion} from './shared/refundPayout';
 import {readPrivatePayout,erasePrivatePayout} from './server/refundPayout';
@@ -2221,7 +2222,8 @@ async function startServer() {
   app.post('/api/orders/custom', requireClientHeader, async (req, res) => {
     try {
       if (!allowLoginAttempt(`custom:${String(req.ip || 'unknown')}`, 8)) return res.status(429).json({success:false,error:'Too many enquiries. Please try again later.'});
-      const input=req.body||{},flowers=Number(input.flowers),wrapperType=String(input.wrapperType||'') as any;
+      const input=req.body||{},orderConsent=recordOrderConsent(input.orderConsent);if(!orderConsent)return res.status(400).json({success:false,error:'Accept the current order policies and confirm your age.'});
+      const flowers=Number(input.flowers),wrapperType=String(input.wrapperType||'') as any;
       const allowedWrappers=['paper','net','waterproof','mixed','other'];
       const flowerColors=String(input.flowerColors||'').trim(),wrapperColor=String(input.wrapperColor||'').trim();
       const name=String(input.name||'').trim(),phone=String(input.phone||'').trim(),email=String(input.email||'').trim().toLowerCase();
@@ -2239,8 +2241,8 @@ async function startServer() {
       if(!isValidCustomDeliveryDate(deliveryDate))return res.status(400).json({success:false,error:'Choose a delivery date at least 10 days ahead.'});
       if(!name||name.length>120||!isValidCustomPhone(phone)||!address||address.length>500||!city||city.length>100||!/^\d{6}$/.test(pincode)||extraNotes.length>1200||!slots.includes(callTimeSlot)||(email&&!isValidCustomEmail(email)))return res.status(400).json({success:false,error:'Review your contact details, delivery address, PIN code and call time.'});
       if(referenceImageData&&(referenceImageData.length>7*1024*1024||!/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(referenceImageData)))return res.status(413).json({success:false,error:'Use one JPG, PNG or WebP image up to 5 MB.'});
-      const auth=await getCustomerAuth(req);
-      const registered=email?await mongoFindCustomerByEmail(email):null;
+      const auth=await getCustomerAuth(req);if(!auth?.email)return res.status(401).json({success:false,error:'Sign in to submit a custom enquiry.'});
+      const registered=await mongoFindCustomerByEmail(auth.email);
       if(accountBanned(registered?.bannedUntil))return res.status(403).json({success:false,error:'Account ordering is suspended.'});
       const settings=await mongoGetSettings();
       const customPricing=sanitizeCustomPricing(settings?.customPricing||DEFAULT_CUSTOM_PRICING);
@@ -2258,7 +2260,7 @@ async function startServer() {
       const now=new Date().toISOString(),customerEmail=auth?.email||email;
       const customDetails:any={occasion:'Custom Bouquet',flowerCount:flowers,flowerColors,wrapperColor,wrapperType,wrapperCount:0,gypsy:decorations.gypsy,glitter:decorations.glitter,decorations,customDecoration,extraNotes,customMessage,callTimeSlot,estimatedMin:estimate.ready?estimate.minimum:0,estimatedMax:estimate.ready?estimate.maximum:0,pricingEstimateComplete:estimate.ready,deliveryCharge:estimate.delivery,...(referenceImageUrl?{referenceImageUrl,referenceImagePublicId,referenceImageExpiresAt}:{})};
       const order={
-        id:`ord-${crypto.randomUUID()}`,orderNumber:'',orderType:'Custom',customDetails,status:'Pending',createdAt:now,updatedAt:now,
+        id:`ord-${crypto.randomUUID()}`,orderNumber:'',orderType:'Custom',customDetails,orderConsent,authenticatedCustomer:true,status:'Pending',createdAt:now,updatedAt:now,
         items:[{bouquet:{id:'custom-enquiry',title:'Custom Bouquet Enquiry',price:0,imageUrl:referenceImageUrl,description:extraNotes,flowerCount:flowers,category:'Custom',ribbonColors:[flowerColors],ribbonMaterial:wrapperType,inStock:true,createdAt:now},quantity:1}],
         subtotal:0,deliveryFee:estimate.delivery,codHandlingCharge:0,totalAmount:0,
         customer:{fullName:name,email:email||customerEmail,phone,deliveryAddress:address,city,pincode,deliveryDate,deliveryTimeSlot:callTimeSlot,specialInstructions:extraNotes,giftNote:''},
@@ -2280,19 +2282,27 @@ async function startServer() {
       if(order.payment?.paymentStatus==='Verified')return res.status(409).json({success:false,error:'A paid custom order cannot be repriced.'});
       const deliveryFee=Math.max(0,Number(order.customDetails?.deliveryCharge||order.deliveryFee||0));
       const subtotal=Math.max(0,price-deliveryFee),now=new Date().toISOString();
-      const customDetails={...order.customDetails,finalPrice:price,finalPriceSetAt:now};
+      const customDetails={...order.customDetails,finalPrice:price,finalPriceSetAt:now};delete customDetails.quoteConsent;
       const items=(order.items||[]).map((item:any)=>({...item,bouquet:{...item.bouquet,price:subtotal}}));
-      const updated=await orders.findOneAndUpdate({id:order.id,status:order.status,'payment.paymentStatus':order.payment?.paymentStatus},{$set:{customDetails,items,subtotal,deliveryFee,totalAmount:price,status:'Confirmed','payment.method':'PREPAID','payment.paymentStatus':'Awaiting Payment',updatedAt:now}},{returnDocument:'after'});
+      const updated=await orders.findOneAndUpdate({id:order.id,status:order.status,updatedAt:order.updatedAt,'payment.paymentStatus':order.payment?.paymentStatus},{$set:{customDetails,items,subtotal,deliveryFee,totalAmount:price,status:'Confirmed','payment.method':'PREPAID','payment.paymentStatus':'Awaiting Payment',updatedAt:now}},{returnDocument:'after'});
       if(!updated)return res.status(409).json({success:false,error:'Order changed. Refresh before retrying.'});
       return res.json({success:true,order:updated});
     }catch{return res.status(500).json({success:false,error:'Unable to save the custom-order quote.'});}
+  });
+
+  app.post('/api/customers/orders/:id/custom-consent',requireClientHeader,async(req,res)=>{
+    const auth=await getCustomerAuth(req);if(!auth?.email)return res.sendStatus(401);
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const orders=db.collection('orders'),order=await orders.findOne({id:req.params.id,...await accountOrderFilter(db,auth.email),orderType:'Custom'});const consent=recordCustomQuoteConsent(order,req.body);if(!order||!consent)return res.status(409).json({success:false,error:'Review the current quotation and terms before accepting.'});
+      const updated=await orders.findOneAndUpdate({_id:order._id,status:order.status,updatedAt:order.updatedAt,'customDetails.finalPriceSetAt':consent.quoteRevision},{$set:{'customDetails.quoteConsent':consent,updatedAt:new Date().toISOString()}},{returnDocument:'after'});if(!updated)return res.status(409).json({success:false,error:'Quote changed. Refresh and review again.'});return res.json({success:true,order:updated});
+    }catch{return res.status(503).json({success:false,error:'Unable to save quote acceptance.'});}
   });
 
   // Authoritative order creation: server calculates product prices, fees and IDs.
   app.post('/api/orders', requireClientHeader, async (req, res) => {
     try {
       if (!allowLoginAttempt(`order:${String(req.ip || 'unknown')}`, 20)) return res.status(429).json({ success: false, error: 'Too many order attempts. Please try again later.' });
-      const body = req.body || {};
+      const body = req.body || {},orderConsent=recordOrderConsent(body.orderConsent);
+      if(!orderConsent)return res.status(400).json({success:false,error:'Confirm your age and accept the current order policies. Refresh checkout if the policies changed.'});
       const rawItems = Array.isArray(body.items) ? body.items : [];
       if (!rawItems.length) return res.status(400).json({ success: false, error: 'Your cart is empty.' });
       const c = body.customer || {};
@@ -2407,7 +2417,7 @@ async function startServer() {
       const order = {
         id, orderNumber, createdAt: now, updatedAt: now, status: 'Order Placed', items: normalizedItems, subtotal, deliveryFee, codHandlingCharge, totalAmount, shippingEstimate, deliveryMode,
         couponCode: couponCode || undefined, discountAmount,
-        customer: safeCustomer,
+        customer: safeCustomer,orderConsent,
         authenticatedCustomer: customerAuth?.role === 'customer',
         customerEmail: customerAuth?.role === 'customer' ? customerAuth.email : safeCustomer.email,
         payment: {
@@ -2522,11 +2532,12 @@ async function startServer() {
       if(order.status==='Cancelled'||order.payment?.paymentStatus==='Refunded')return res.status(409).json({success:false,error:'Cancelled or refunded orders cannot be marked paid.'});
       if(order.payment?.paymentStatus==='Verified')return res.json({success:true,order});
       if(order.orderType==='Custom'&&(!order.customDetails?.finalPrice||order.status!=='Confirmed'))return res.status(409).json({success:false,error:'Set the final quote and confirm the custom order before verifying prepayment.'});
+      if(order.orderType==='Custom'&&!hasCustomQuoteConsent(order))return res.status(409).json({success:false,error:'Customer must accept the current quotation and conditions before payment can be verified.'});
       const cod=order.payment?.method==='COD';
       if(cod&&order.status!=='Delivered')return res.status(409).json({success:false,error:'Verify COD payment only after delivery and collection confirmation.'});
       if(!cod&&order.courierShipment)return res.status(409).json({success:false,error:'Reconcile the existing shipment before editing payment.'});
       const now=new Date().toISOString();
-      const filter={id:order.id,status:order.status,'payment.method':order.payment?.method,'payment.paymentStatus':order.payment?.paymentStatus,...(cod?{}:{courierShipment:{$exists:false}})};
+      const filter={id:order.id,status:order.status,updatedAt:order.updatedAt,'payment.method':order.payment?.method,'payment.paymentStatus':order.payment?.paymentStatus,...(cod?{}:{courierShipment:{$exists:false}})};
       const result=await orders.updateOne(filter,{$set:{'payment.paymentStatus':'Verified','payment.paidAt':now,paymentProgress:null,...(order.orderType==='Custom'?{status:'Order Placed'}:{}),updatedAt:now}});
       if(!result.matchedCount)return res.status(409).json({success:false,error:'Order changed. Refresh and try again.'});
       const updated=await orders.findOne({id:order.id});
