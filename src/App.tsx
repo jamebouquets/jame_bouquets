@@ -424,7 +424,7 @@ export default function App() {
       allProducts,
       productId,
       product: bouquets.find(product => product.id === productId),
-      privatePage: profileOpen || editorRoute || isOwnerView || window.location.pathname === '/owner-login' || new URLSearchParams(window.location.search).has('owner'),
+      privatePage: profileOpen || editorRoute || isOwnerView || ['/owner-login','/login','/signup'].includes(window.location.pathname) || new URLSearchParams(window.location.search).has('owner'),
       missingProduct: Boolean(productId && catalogStatus === 'ready' && !bouquets.some(product => product.id === productId)),
       logoUrl: storeSettings.logoUrl,
       reviewSummary: productId ? reviewSummaries[productId] : undefined,
