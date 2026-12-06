@@ -1,0 +1,12 @@
+import {useEffect,useState} from 'react';
+import {CUSTOM_CONDITIONS,POLICY_VERSION,hasCustomQuoteConsent} from '../../shared/orderConsent';
+import {apiAcceptCustomQuote} from '../services/api';
+import type {Order} from '../types';
+export default function CustomQuoteConsent({order,onUpdated}:{order:Order;onUpdated:(o:Order)=>void}){
+ const [agree,setAgree]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const revision=order.customDetails?.finalPriceSetAt,amount=order.customDetails?.finalPrice,accepted=hasCustomQuoteConsent(order);
+ useEffect(()=>{setAgree(false);setError('');},[order.id,revision,amount]);
+ if(order.orderType!=='Custom'||order.payment.paymentStatus!=='Awaiting Payment'||order.status!=='Confirmed'||!revision||!amount)return null;
+ const submit=async()=>{if(!agree||busy)return;setBusy(true);setError('');try{const r=await apiAcceptCustomQuote(order.id,{agree,version:POLICY_VERSION,quoteRevision:revision,amount});onUpdated(r.order);}catch(e){setError(e instanceof Error?e.message:'Could not accept quote.');}finally{setBusy(false);}};
+ return <section className="space-y-3 rounded-lg border p-4 text-sm"><h3 className="font-semibold">Custom order quotation</h3><p>Final price: <strong>₹{amount.toLocaleString('en-IN')}</strong></p>{accepted?<p className="text-emerald-800">Quotation and conditions accepted. Contact our team to complete manual payment. Do not share OTPs or UPI PINs.</p>:<><ul className="list-disc space-y-1 pl-5 text-xs">{CUSTOM_CONDITIONS.map(c=><li key={c}>{c}</li>)}</ul><p className="text-xs"><a className="underline" href="/?policy=terms" target="_blank" rel="noopener noreferrer">Full Terms</a> · <a className="underline" href="/?policy=returns" target="_blank" rel="noopener noreferrer">Refund Policy</a> · <a className="underline" href="/?policy=privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a></p><label className="flex items-start gap-2 text-xs"><input type="checkbox" checked={agree} onChange={e=>setAgree(e.target.checked)}/>I accept this final quotation and the customised order conditions.</label><button type="button" disabled={!agree||busy} className="rounded bg-stone-900 px-3 py-2 text-xs text-white disabled:opacity-50" onClick={()=>void submit()}>Accept quotation &amp; conditions</button><p className="text-xs">Do not pay before accepting the current quote.</p></>}{error&&<p role="alert" className="text-xs text-red-700">{error}</p>}</section>;
+}
