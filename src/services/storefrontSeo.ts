@@ -25,6 +25,8 @@ export function updateStorefrontSeo(options: {
   reviewSummary?: { average: number; count: number };
 }) {
   const { home, allProducts, productId, product, privatePage, missingProduct } = options;
+  // Preserve server product metadata while the initial catalogue request is loading.
+  if(productId&&!product&&!missingProduct&&!privatePage&&document.getElementById('storefront-product-data'))return;
   const brandData = document.getElementById('storefront-brand-data');
   if (privatePage || productId || allProducts) brandData?.remove();
   else {
