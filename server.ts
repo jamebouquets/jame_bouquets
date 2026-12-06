@@ -6,7 +6,7 @@ import {VIP_RANKS,DEFAULT_VIP_BADGES,resolveVipBadge,type VipBadgeVersion,type V
 import {customerRewards} from './server/rewards';
 import {hasProductSizes as rewardHasSizes,productSizeFor as rewardSizeFor,PRODUCT_SIZE_LABELS as rewardSizeLabels} from './shared/productSizes';
 import {otpEmail,orderEmail} from './server/emailTemplates';
-import {accountBanned,FULFILMENT_STATUSES,EXCHANGE_STATUSES,REFUND_NEXT,refundDeadline,refundTotal,canRequestDelayedCancellation,dispatchTime,DELAYED_CANCEL_NEXT,delayedCancellationOpen,canReattemptDelivery,canResolveFailedDelivery,ndrFailureEvents,secondDeliveryFailure,lossResolutionPatch,PAYMENT_PROGRESS,PREPARATION_STATUSES,SHIPPING_STATUSES} from './shared/accountOrderRules';
+import {accountBanned,FULFILMENT_STATUSES,EXCHANGE_STATUSES,REFUND_NEXT,refundNext,refundDeadline,refundTotal,canRequestDelayedCancellation,dispatchTime,DELAYED_CANCEL_NEXT,delayedCancellationOpen,canReattemptDelivery,canResolveFailedDelivery,ndrFailureEvents,secondDeliveryFailure,lossResolutionPatch,PAYMENT_PROGRESS,PREPARATION_STATUSES,SHIPPING_STATUSES} from './shared/accountOrderRules';
 import {syncGoogleSheets} from './server/googleSheets';
 import {normalizeExpiryEdits,validCouponExpiry} from './shared/couponExpiry';
 import {generateCouponCode,normalizeCouponPrefix,MAX_COUPON_BATCH,uniqueCouponUnavailable} from './shared/uniqueCoupons';
@@ -2478,7 +2478,7 @@ async function startServer() {
   });
   app.post('/api/customers/orders/:id/cancel',requireClientHeader,async(req,res)=>{
     const auth=await getCustomerAuth(req);if(!auth?.email)return res.sendStatus(401);
-    try{const order=await mongoCancelOrder(req.params.id,auth.email,String(req.body?.reason||'').trim().slice(0,500),auth.email);if(!order)return res.status(409).json({success:false,error:'Order cannot be cancelled after packing or courier booking.'});return res.json({success:true,order});}catch{return res.status(503).json({success:false,error:'Cancellation unavailable.'});}
+    try{const order=await mongoCancelOrder(req.params.id,auth.email,String(req.body?.reason||'').trim().slice(0,500),auth.email);if(!order)return res.status(409).json({success:false,error:'Order can be cancelled before Ready to Ship, provided courier booking has not started. Contact support if you need assistance.'});return res.json({success:true,order});}catch{return res.status(503).json({success:false,error:'Cancellation unavailable.'});}
   });
   // New claims are refunds; historical exchange records remain readable.
   app.post('/api/customers/orders/:id/exchange',requireClientHeader,async(req,res)=>res.status(410).json({success:false,error:'New exchanges are unavailable. Please request a refund or contact mail@jamebouquets.in.'}));
@@ -2586,7 +2586,7 @@ async function startServer() {
     if(process.env.SHADOWFAX_REVERSE_ENABLED!=='true'||!useShadowfax())return res.status(503).json({success:false,error:'Reverse booking is disabled. Configure SHADOWFAX_REVERSE_ENABLED after staging testing.'});
     try{
       const db=await getMongoDb();if(!db)return res.sendStatus(503);const orders=db.collection('orders'),order=await orders.findOne({id:req.params.id});const claim=order?.refundRequest;
-      if(!order||!claim||claim.status!=='Refund Approved'||claim.returnWaybill||claim.reverseBookingState)return res.status(409).json({success:false,error:'Claim is not eligible or a booking already exists. Reconcile in Shadowfax360 before retrying.'});
+      if(!order||!claim||claim.kind==='pre_dispatch'||claim.status!=='Refund Approved'||claim.returnWaybill||claim.reverseBookingState)return res.status(409).json({success:false,error:'Claim is not eligible or a booking already exists. Reconcile in Shadowfax360 before retrying.'});
       if(order.courierShipment?.provider!=='shadowfax'||order.courierShipment.environment!==shadowfaxEnv())return res.status(409).json({success:false,error:'Original shipment provider or environment does not match. Book manually after verification.'});
       const customer=order.customer, seller={return_type:'seller',name:process.env.SHADOWFAX_PICKUP_NAME?.trim()||'Jame Bouquets',contact:process.env.SHADOWFAX_PICKUP_PHONE?.trim()||'',address:process.env.SHADOWFAX_PICKUP_ADDRESS?.trim()||'',city:process.env.SHADOWFAX_PICKUP_CITY?.trim()||'Berhampore',pincode:Number(shadowfaxOrigin())};
       const phone=(s:unknown)=>/^\+?[0-9]{10,13}$/.test(String(s||''));
@@ -2627,7 +2627,7 @@ async function startServer() {
   app.patch('/api/admin/orders/:id/refund',requireOwner,requireClientHeader,async(req,res)=>{
     try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const orders=db.collection('orders'),order=await orders.findOne({id:req.params.id});if(!order?.refundRequest)return res.sendStatus(404);
       const claim=order.refundRequest,status=String(req.body?.status||''),now=new Date().toISOString();
-      if(!(REFUND_NEXT[claim.status as keyof typeof REFUND_NEXT] as readonly string[]|undefined)?.includes(status))return res.status(409).json({success:false,error:'Invalid refund status transition.'});
+      if(!(refundNext(claim) as readonly string[]).includes(status))return res.status(409).json({success:false,error:'Invalid refund status transition.'});
       const note=String(req.body?.decisionReason||'').trim().slice(0,500),waybill=String(req.body?.returnWaybill||'').trim().slice(0,100),ref=String(req.body?.transactionRef||'').trim().slice(0,100),method=req.body?.method;
       const fields:any={'refundRequest.status':status,'refundRequest.updatedAt':now,updatedAt:now,refundPending:status!=='Claim Rejected'&&status!=='Refund Completed'};
       if(['Claim Rejected','Pickup Failed','Refund Failed'].includes(status)&&!note)return res.status(400).json({success:false,error:'Record the reason before rejecting or marking a failure.'});
@@ -2637,7 +2637,7 @@ async function startServer() {
       if(status==='Reverse Pickup Requested'){if(claim.reverseBookingState==='booking')return res.status(409).json({success:false,error:'Booking in progress; verify with Shadowfax before recording a reference.'});if(!waybill&&!claim.returnWaybill)return res.status(400).json({success:false,error:'Book reverse pickup and enter its reference first.'});fields['refundRequest.returnWaybill']=waybill||claim.returnWaybill;}
       if(status==='Return Picked Up'){fields['refundRequest.pickedUpAt']=now;fields['refundRequest.refundDueAt']=refundDeadline(now);}
       if(status==='Return Received'){fields['refundRequest.returnReceivedAt']=now;}
-      if(status==='Refund Initiated'||status==='Refund Completed'){if(order.payment?.paymentStatus!=='Verified')return res.status(409).json({success:false,error:'Verify receipt of payment before recording the refund.'});fields.paymentProgress=status==='Refund Completed'?'Refunded':'Refund Initiated';}
+      if(status==='Refund Initiated'||status==='Refund Completed'){if(claim.kind==='pre_dispatch'&&(order.status!=='Cancelled'||order.courierShipment||!Number.isFinite(claim.amount)||claim.amount<=0))return res.status(409).json({success:false,error:'Reconcile cancelled order before refund.'});if(order.payment?.paymentStatus!=='Verified')return res.status(409).json({success:false,error:'Verify receipt of payment before recording the refund.'});fields.paymentProgress=status==='Refund Completed'?'Refunded':'Refund Initiated';}
       if(status==='Refund Completed'){if(!ref||!['UPI','Bank transfer'].includes(method))return res.status(400).json({success:false,error:'Record actual transfer reference and method after sending money.'});fields['refundRequest.transactionRef']=ref;fields['refundRequest.method']=method;fields['refundRequest.transferredAt']=now;fields['payment.paymentStatus']='Refunded';}
       const updated=await orders.findOneAndUpdate({_id:order._id,'refundRequest.status':claim.status,updatedAt:order.updatedAt},{$set:fields},{returnDocument:'after'});if(!updated)return res.status(409).json({success:false,error:'Order changed. Refresh and retry.'});return res.json({success:true,order:updated});
     }catch{return res.status(503).json({success:false,error:'Could not update refund progress.'});}
