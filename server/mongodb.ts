@@ -1,7 +1,7 @@
 import { isStockAdjustmentAmount } from '../shared/stockRules';
 import {productSizeFor as rewardSizeFor,hasProductSizes as rewardHasSizes} from '../shared/productSizes';
 import {customerRewards} from './rewards';
-import {accountBanned,canCancelOrder,canDeleteOrder} from '../shared/accountOrderRules';
+import {accountBanned,canCancelOrder,canDeleteOrder,refundTotal,refundDeadline} from '../shared/accountOrderRules';
 import { DELIVERY_ADDRESS_LIMIT, normalizeDeliveryAddressBook } from '../shared/deliveryAddress.js';
 import 'dotenv/config';
 import { MongoClient, Db } from 'mongodb';
@@ -977,8 +977,10 @@ export async function mongoCancelOrder(id:string,email:string|null,reason:string
   const order=await orders.findOne({id,...(email?await accountOrderFilter(database,email,session):{})},{session});
   if(!order||!canCancelOrder(order))return;
   const at=new Date().toISOString();
-  const patch={status:'Cancelled',cancelledBy:email?'customer':'admin',cancelledAt:at,cancellationReason:reason,refundPending:order.payment?.paymentStatus==='Verified',updatedAt:at};
-  const updated=await orders.findOneAndUpdate({_id:order._id,status:order.status,courierShipment:{$exists:false}},{$set:patch},{session,returnDocument:'after'});
+  const paid=order.payment?.paymentStatus==='Verified',amount=refundTotal(order);
+  if(paid&&(!Number.isFinite(amount)||amount<=0))throw Error('Verified payment amount requires reconciliation');
+  const patch={status:'Cancelled',cancelledBy:email?'customer':'admin',cancelledAt:at,cancellationReason:reason,refundPending:paid,updatedAt:at,...(paid?{refundRequest:{kind:'pre_dispatch',reason:'Pre-dispatch cancellation',details:reason,status:'Refund Approved',requestedAt:at,updatedAt:at,reviewDueAt:refundDeadline(at),approvedAt:at,refundDueAt:refundDeadline(at),amount}}:{})};
+  const updated=await orders.findOneAndUpdate({_id:order._id,status:order.status,courierShipment:{$exists:false},refundRequest:{$exists:false},delayedCancellation:{$exists:false},updatedAt:order.updatedAt},{$set:patch},{session,returnDocument:'after'});
   if(!updated)return;
   // Only restore inventory for orders with recorded reservation evidence.
   if(order.stockReserved===true&&order.orderType!=='Custom'){
@@ -989,8 +991,9 @@ export async function mongoCancelOrder(id:string,email:string|null,reason:string
     if(product)await database.collection('bouquets').updateOne({id:productId},{$set:{stockLeft:product.stockLeft}},{session});
    }
   }
+  if(order.stockReserved===true)await orders.updateOne({_id:order._id},{$set:{stockReserved:false}},{session});
   await database.collection('admin_audit').insertOne({action:'order_cancel',targetId:id,actor,at},{session});
-  result=updated;
+  result={...updated,stockReserved:false};
  }));
  return result;
 }
