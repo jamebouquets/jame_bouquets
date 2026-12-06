@@ -1,3 +1,4 @@
+import {ORDER_MAIL_EVENTS,orderMailAdd,statusMailEvent,type OrderMailEvent} from './shared/orderMail';
 import {recordOrderConsent,recordCustomQuoteConsent,hasCustomQuoteConsent} from './shared/orderConsent';
 import {GRIEVANCE_CATEGORIES,GRIEVANCE_NEXT,grievanceDeadlines,grievanceText,type GrievanceStatus} from './shared/grievance';
 import {normalizeRefundPayout,payoutEditable,validateRefundCompletion} from './shared/refundPayout';
@@ -10,7 +11,7 @@ import {setAccountDeletion,processDueAccountDeletions,finalizeAccountDeletion,ac
 import {VIP_RANKS,DEFAULT_VIP_BADGES,resolveVipBadge,type VipBadgeVersion,type VipBadgeRule} from './shared/vipBadges';
 import {customerRewards} from './server/rewards';
 import {hasProductSizes as rewardHasSizes,productSizeFor as rewardSizeFor,PRODUCT_SIZE_LABELS as rewardSizeLabels} from './shared/productSizes';
-import {otpEmail,orderEmail} from './server/emailTemplates';
+import {otpEmail,orderStatusEmail} from './server/emailTemplates';
 import {accountBanned,FULFILMENT_STATUSES,EXCHANGE_STATUSES,REFUND_NEXT,refundNext,refundDeadline,refundTotal,canRequestDelayedCancellation,dispatchTime,DELAYED_CANCEL_NEXT,delayedCancellationOpen,canReattemptDelivery,canResolveFailedDelivery,ndrFailureEvents,secondDeliveryFailure,lossResolutionPatch,PAYMENT_PROGRESS,PREPARATION_STATUSES,SHIPPING_STATUSES} from './shared/accountOrderRules';
 import {syncGoogleSheets} from './server/googleSheets';
 import {normalizeExpiryEdits,validCouponExpiry} from './shared/couponExpiry';
@@ -310,6 +311,7 @@ if (CLOUDINARY_CLOUD_NAME && CLOUDINARY_API_KEY && CLOUDINARY_API_SECRET) {
 const AGENTMAIL_API_KEY = process.env.AGENTMAIL_API_KEY || '';
 const AGENTMAIL_INBOX_ID = process.env.AGENTMAIL_INBOX_ID || '';
 const AGENTMAIL_ORDERS_INBOX_ID = process.env.AGENTMAIL_ORDERS_INBOX_ID?.trim() || '';
+const AGENTMAIL_SUPPORT_INBOX_ID = process.env.AGENTMAIL_SUPPORT_INBOX_ID?.trim() || '';
 
 async function sendEmailWithAgentMail({
   to,
@@ -320,10 +322,10 @@ async function sendEmailWithAgentMail({
   subject: string;
   html: string;
   text?:string;
-  channel?:'security'|'orders';
+  channel?:'security'|'orders'|'support';
   replyTo?:string;
 }) {
-  const inbox=channel==='orders'?AGENTMAIL_ORDERS_INBOX_ID:AGENTMAIL_INBOX_ID;
+  const inbox=channel==='orders'?AGENTMAIL_ORDERS_INBOX_ID:channel==='support'?AGENTMAIL_SUPPORT_INBOX_ID:AGENTMAIL_INBOX_ID;
   if (!AGENTMAIL_API_KEY || !inbox) {
     throw new Error('Email verification service is not configured. Please set AGENTMAIL_API_KEY and AGENTMAIL_INBOX_ID in the Render environment variables.');
   }
@@ -355,7 +357,7 @@ async function sendEmailWithAgentMail({
       data?.error?.message ||
       data?.detail ||
       `Email API returned HTTP ${response.status}`;
-    throw new Error(message);
+    throw Object.assign(new Error(message),{httpStatus:response.status});
   }
 
   return data;
@@ -1343,14 +1345,15 @@ async function startServer() {
 
   // Customer support cases are independent from order/refund decisions.
   const grievancePublic=(g:any)=>{const {_id,customerId,notification,customerEmail,...rest}=g;return rest;};
-  const grievanceEmail=(to:'support'|'customer',subject:string,text:string)=>({id:crypto.randomUUID(),to,subject,text,state:'pending'});
+  const grievanceEmail=(to:'support',subject:string,text:string)=>({id:crypto.randomUUID(),to,subject,text,state:'pending'});
   const supportAddress='mail@jamebouquets.in';
   async function sendGrievanceNotice(db:any,g:any,n:any){
+    if(n.to!=='support')return;
     const col=db.collection('grievances');
     const locked=await col.updateOne({id:g.id,notification:{$elemMatch:{id:n.id,state:{$in:['pending','failed']}}}},{$set:{'notification.$.state':'sending','notification.$.attemptedAt':new Date().toISOString()}});
     if(!locked.modifiedCount)return;
     let state='sent';
-    try{const escaped=String(n.text).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]||ch));await sendEmailWithAgentMail({to:n.to==='support'?supportAddress:g.customerEmail,subject:n.subject,text:n.text,html:'<p style="white-space:pre-wrap">'+escaped+'</p>',channel:'orders',replyTo:n.to==='support'?g.customerEmail:supportAddress});}
+    try{const escaped=String(n.text).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]||ch));await sendEmailWithAgentMail({to:n.to==='support'?supportAddress:g.customerEmail,subject:n.subject,text:n.text,html:'<p style="white-space:pre-wrap">'+escaped+'</p>',channel:'support',replyTo:g.customerEmail});}
     catch{state='failed';}
     await col.updateOne({id:g.id,notification:{$elemMatch:{id:n.id,state:'sending'}}},{$set:{'notification.$.state':state}});
   }
@@ -1365,7 +1368,7 @@ async function startServer() {
     try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const identity=await grievanceIdentity(db,auth.email);if(!identity)return res.sendStatus(401);
       const order=orderId?await db.collection('orders').findOne({id:orderId,...await accountOrderFilter(db,auth.email)}):null;if(orderId&&!order)return res.status(404).json({error:'Order not found.'});
       const now=new Date().toISOString(),id='GR-'+now.slice(0,10).replaceAll('-','')+'-'+crypto.randomUUID().slice(0,8).toUpperCase();
-      const g={...identity,id,category,...(order?{orderNumber:order.orderNumber}:{}),status:'Complaint Received',createdAt:now,updatedAt:now,...grievanceDeadlines(now),messages:[{id:crypto.randomUUID(),by:'customer',text:description,at:now}],notification:[grievanceEmail('support','New complaint '+id,'Complaint: '+id+'\nCustomer: '+auth.email+'\nCategory: '+category+'\nOrder: '+(order?.orderNumber||'Not applicable')+'\n\n'+description+'\n\nReply to this email to contact the customer, or use Admin > Grievances to record a response and update status.'),grievanceEmail('customer','Complaint received: '+id,'We have received your complaint '+id+'. Track its status in Help & Support in your account. Our team will acknowledge within 48 hours. Contact '+supportAddress+' with this reference.') ]};
+      const g={...identity,id,category,...(order?{orderNumber:order.orderNumber}:{}),status:'Complaint Received',createdAt:now,updatedAt:now,...grievanceDeadlines(now),messages:[{id:crypto.randomUUID(),by:'customer',text:description,at:now}],notification:[grievanceEmail('support','New complaint '+id,'Complaint: '+id+'\nCustomer: '+auth.email+'\nCategory: '+category+'\nOrder: '+(order?.orderNumber||'Not applicable')+'\n\n'+description+'\n\nReply to this email to contact the customer, or use Admin > Grievances to record a response and update status.') ]};
       await db.collection('grievances').insertOne(g);await Promise.allSettled(g.notification.map(n=>sendGrievanceNotice(db,g,n)));return res.status(201).json({grievance:grievancePublic(g)});
     }catch{return res.status(503).json({error:'Could not save complaint. Check Help & Support before retrying.'});}
   });
@@ -1383,13 +1386,13 @@ async function startServer() {
     const message=grievanceText(req.body?.message),status=req.body?.status;
     if(!message)return res.status(400).json({error:'Enter a customer-visible response or status explanation.'});
     try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const col=db.collection('grievances'),g=await col.findOne({id:req.params.id});if(!g)return res.sendStatus(404);
-      if(status!==g.status&&!(GRIEVANCE_NEXT[g.status as GrievanceStatus]||[]).includes(status))return res.status(409).json({error:'Invalid status transition.'});const now=new Date().toISOString(),n=grievanceEmail('customer','Complaint update: '+g.id,'Status: '+status+'\n\n'+message+'\n\nTrack complaint '+g.id+' in Help & Support. Reply to '+supportAddress+' if you need assistance.');
+      if(status!==g.status&&!(GRIEVANCE_NEXT[g.status as GrievanceStatus]||[]).includes(status))return res.status(409).json({error:'Invalid status transition.'});const now=new Date().toISOString();
       const fields:any={status,updatedAt:now};if(status==='Acknowledged'&&!g.acknowledgedAt)fields.acknowledgedAt=now;if(status==='Resolved')fields.resolvedAt=now;if(status==='Under Investigation'&&['Resolved','Closed'].includes(g.status))fields.resolvedAt=null;
-      const updated=await col.findOneAndUpdate({_id:g._id,updatedAt:g.updatedAt},{$set:fields,$push:{messages:{id:crypto.randomUUID(),by:'support',text:message,at:now,status},notification:n}},{returnDocument:'after'});if(!updated)return res.status(409).json({error:'Complaint changed. Refresh and retry.'});await sendGrievanceNotice(db,updated,n).catch(()=>{});return res.json({success:true});
+      const updated=await col.findOneAndUpdate({_id:g._id,updatedAt:g.updatedAt},{$set:fields,$push:{messages:{id:crypto.randomUUID(),by:'support',text:message,at:now,status}}},{returnDocument:'after'});if(!updated)return res.status(409).json({error:'Complaint changed. Refresh and retry.'});return res.json({success:true});
     }catch{return res.status(503).json({error:'Could not save response.'});}
   });
   app.post('/api/admin/grievances/:id/retry-email',requireOwner,requireClientHeader,async(req,res)=>{
-    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const g=await db.collection('grievances').findOne({id:req.params.id});if(!g)return res.sendStatus(404);const n=g.notification?.find((n:any)=>n.id===req.body?.notificationId&&['pending','failed'].includes(n.state));if(!n)return res.status(409).json({error:'Email is not eligible for retry.'});await sendGrievanceNotice(db,g,n);return res.json({success:true});}catch{return res.status(503).json({error:'Email retry failed.'});}
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const g=await db.collection('grievances').findOne({id:req.params.id});if(!g)return res.sendStatus(404);const n=g.notification?.find((n:any)=>n.to==='support'&&n.id===req.body?.notificationId&&['pending','failed'].includes(n.state));if(!n)return res.status(409).json({error:'Email is not eligible for retry.'});await sendGrievanceNotice(db,g,n);return res.json({success:true});}catch{return res.status(503).json({error:'Email retry failed.'});}
   });
 
   // Promote only an explicitly scheduled immutable snapshot. Compare revision to avoid
@@ -2430,11 +2433,6 @@ async function startServer() {
       if (saved === false) return res.status(409).json({ success: false, error: 'Product stock or pricing changed. Refresh your bag and try again.' });
       if (!saved) return res.status(503).json({ success: false, error: 'Order could not be saved. Please try again.' });
       order.orderNumber = saved.orderNumber;
-      if (safeCustomer.email) {
-        try {
-          await sendEmailWithAgentMail({to:safeCustomer.email,channel:'orders',...orderEmail(saved,shippingSettings?.logoUrl)});
-        } catch (emailErr) { console.error("[Jame Bouquets] Order confirmation email failed:", emailErr); }
-      }
       return res.status(201).json({ success: true, connected: true, order: saved });
     } catch (err: any) { if(err?.message==='ACCOUNT_DELETION_PENDING')return res.status(409).json({success:false,error:'Withdraw your pending account deletion request before placing an order.'});if(err?.message==='UNIQUE_COUPON_UNAVAILABLE')return res.status(409).json({success:false,error:'This coupon was redeemed, deactivated or changed. Remove it and try again.'}); console.error('Order creation error:', err); return res.status(500).json({ success: false, error: 'Could not place your order. Please try again.' }); }
   });
@@ -2538,10 +2536,9 @@ async function startServer() {
       if(!cod&&order.courierShipment)return res.status(409).json({success:false,error:'Reconcile the existing shipment before editing payment.'});
       const now=new Date().toISOString();
       const filter={id:order.id,status:order.status,updatedAt:order.updatedAt,'payment.method':order.payment?.method,'payment.paymentStatus':order.payment?.paymentStatus,...(cod?{}:{courierShipment:{$exists:false}})};
-      const result=await orders.updateOne(filter,{$set:{'payment.paymentStatus':'Verified','payment.paidAt':now,paymentProgress:null,...(order.orderType==='Custom'?{status:'Order Placed'}:{}),updatedAt:now}});
+      const result=await orders.updateOne(filter,{$set:{'payment.paymentStatus':'Verified','payment.paidAt':now,paymentProgress:null,...(order.orderType==='Custom'?{status:'Order Placed'}:{}),updatedAt:now},...orderMailAdd(order.orderType==='Custom'?'confirmed':undefined)});
       if(!result.matchedCount)return res.status(409).json({success:false,error:'Order changed. Refresh and try again.'});
       const updated=await orders.findOne({id:order.id});
-      if(updated?.customer?.email){try{const branding=await mongoGetSettings();await sendEmailWithAgentMail({to:updated.customer.email,channel:'orders',...orderEmail(updated,branding?.logoUrl,'paid')});}catch{console.warn('Payment acknowledgement email failed');}}
       return res.json({success:true,order:updated});
     }catch{return res.status(500).json({success:false,error:'Unable to update payment status.'});}
   });
@@ -2558,7 +2555,7 @@ async function startServer() {
       const shipment=order.courierShipment,now=new Date().toISOString();
       if(shipment?.provider!=='shadowfax'||shipment.trackingCode!=='lost'||!shipment.trackingEventAt)return res.status(409).json({success:false,error:'A confirmed Shadowfax lost event is required. A delay or failed delivery does not establish loss.'});
       const fields=lossResolutionPatch(order,shipment.trackingEventAt,now);if(!fields)return res.status(409).json({success:false,error:'Loss already handled, conflicting claim or ineligible order. Review existing records.'});
-      const updated=await orders.findOneAndUpdate({_id:order._id,status:order.status,updatedAt:order.updatedAt,'courierShipment.trackingCode':'lost','courierShipment.trackingEventAt':shipment.trackingEventAt},{$set:{...fields,updatedAt:now}},{returnDocument:'after'});
+      const updated=await orders.findOneAndUpdate({_id:order._id,status:order.status,updatedAt:order.updatedAt,'courierShipment.trackingCode':'lost','courierShipment.trackingEventAt':shipment.trackingEventAt},{$set:{...fields,updatedAt:now},...orderMailAdd('delivery_failed',fields.status==='Cancelled'?'cancelled':undefined)},{returnDocument:'after'});
       if(!updated)return res.status(409).json({success:false,error:'Order changed. Refresh.'});return res.json({success:true,order:updated});
     }catch{return res.status(503).json({success:false,error:'Loss reconciliation unavailable.'});}
   });
@@ -2619,7 +2616,7 @@ async function startServer() {
       if(status==='Refund Initiated'||status==='Refund Completed'){const payout=await readPrivatePayout(db,order);if(!payout||payout.method!==method||req.body?.recipientVerified!==true||req.body?.payoutVersion!==order.refundPayout?.version)return res.status(409).json({success:false,error:'Review and confirm the customer’s current payout details first.'});if(status==='Refund Completed'){const transferredAt=validateRefundCompletion(req.body,claim.amount,payout.method);if(!transferredAt)return res.status(400).json({success:false,error:'Enter the actual transfer amount, reference, date and matching method.'});fields['delayedCancellation.transactionRef']=ref;fields['delayedCancellation.method']=method;fields['delayedCancellation.transferredAt']=transferredAt;fields['payment.paymentStatus']='Refunded';}}
       if(status==='Cancelled - No Payment'&&(order.payment?.method!=='COD'||order.payment?.paymentStatus!=='Pending on Delivery'))return res.status(409).json({success:false,error:'Only unpaid COD orders may be closed without refund.'});
       if(['Refund Completed','Cancelled - No Payment'].includes(status)){fields.status='Cancelled';fields.cancelledAt=now;fields.cancelledBy='admin';fields.cancellationReason=claim.lostAt?'Carrier confirmed parcel loss':claim.kind==='failed_delivery'?'Verified customer-side delivery failure':'Delayed delivery';fields.refundPending=false;}
-      const updated=await orders.findOneAndUpdate({_id:order._id,status:order.status,'delayedCancellation.status':claim.status,updatedAt:order.updatedAt},{$set:fields},{returnDocument:'after'});if(!updated)return res.status(409).json({success:false,error:'Order changed. Refresh and retry.'});if(status==='Refund Completed'||status==='Cancelled - No Payment')await erasePrivatePayout(db,order).catch(()=>console.warn('Refund payout cleanup requires retry'));return res.json({success:true,order:updated});
+      const updated=await orders.findOneAndUpdate({_id:order._id,status:order.status,'delayedCancellation.status':claim.status,updatedAt:order.updatedAt},{$set:fields,...orderMailAdd(status==='Refund Completed'?'refund_completed':undefined,fields.status==='Cancelled'?'cancelled':undefined)},{returnDocument:'after'});if(!updated)return res.status(409).json({success:false,error:'Order changed. Refresh and retry.'});if(status==='Refund Completed'||status==='Cancelled - No Payment')await erasePrivatePayout(db,order).catch(()=>console.warn('Refund payout cleanup requires retry'));return res.json({success:true,order:updated});
     }catch{return res.status(503).json({success:false,error:'Could not update delayed cancellation.'});}
   });
   app.post('/api/customers/orders/:id/refund',requireClientHeader,async(req,res)=>{
@@ -2720,7 +2717,7 @@ async function startServer() {
       if(status==='Return Received'){fields['refundRequest.returnReceivedAt']=now;}
       if(status==='Refund Initiated'||status==='Refund Completed'){if(claim.kind==='pre_dispatch'&&(order.status!=='Cancelled'||order.courierShipment||!Number.isFinite(claim.amount)||claim.amount<=0))return res.status(409).json({success:false,error:'Reconcile cancelled order before refund.'});if(order.payment?.paymentStatus!=='Verified')return res.status(409).json({success:false,error:'Verify receipt of payment before recording the refund.'});fields.paymentProgress=status==='Refund Completed'?'Refunded':'Refund Initiated';}
       if(status==='Refund Initiated'||status==='Refund Completed'){const payout=await readPrivatePayout(db,order);if(!payout||payout.method!==method||req.body?.recipientVerified!==true||req.body?.payoutVersion!==order.refundPayout?.version)return res.status(409).json({success:false,error:'Review and confirm the customer’s current payout details first.'});if(status==='Refund Completed'){const transferredAt=validateRefundCompletion(req.body,claim.amount,payout.method);if(!transferredAt)return res.status(400).json({success:false,error:'Enter the actual transfer amount, reference, date and matching method.'});fields['refundRequest.transactionRef']=ref;fields['refundRequest.method']=method;fields['refundRequest.transferredAt']=transferredAt;fields['payment.paymentStatus']='Refunded';}}
-      const updated=await orders.findOneAndUpdate({_id:order._id,'refundRequest.status':claim.status,updatedAt:order.updatedAt},{$set:fields},{returnDocument:'after'});if(!updated)return res.status(409).json({success:false,error:'Order changed. Refresh and retry.'});if(status==='Refund Completed'||status==='Cancelled - No Payment')await erasePrivatePayout(db,order).catch(()=>console.warn('Refund payout cleanup requires retry'));return res.json({success:true,order:updated});
+      const updated=await orders.findOneAndUpdate({_id:order._id,'refundRequest.status':claim.status,updatedAt:order.updatedAt},{$set:fields,...orderMailAdd(status==='Refund Completed'?'refund_completed':undefined)},{returnDocument:'after'});if(!updated)return res.status(409).json({success:false,error:'Order changed. Refresh and retry.'});if(status==='Refund Completed'||status==='Cancelled - No Payment')await erasePrivatePayout(db,order).catch(()=>console.warn('Refund payout cleanup requires retry'));return res.json({success:true,order:updated});
     }catch{return res.status(503).json({success:false,error:'Could not update refund progress.'});}
   });
   app.patch('/api/admin/orders/:id/progress',requireOwner,requireClientHeader,async(req,res)=>{
@@ -2765,12 +2762,42 @@ async function startServer() {
       if(order.status==='Delivered'&&status!=='Delivered')return res.status(409).json({success:false,error:'Delivered orders cannot be reopened; use exchange management.'});
       // Do not mark an order cancelled/reopened while a courier shipment is active or uncertain.
       if(order.courierShipment&&status!==order.status&&(!SHIPPING_STATUSES.includes(status)||!order.courierShipment.waybill||order.courierShipment.state!=='pickup_requested'))return res.status(409).json({success:false,error:'Reconcile the courier shipment in its portal before changing this order status.'});
-      const updatedResult=await orders.updateOne({id:order.id,status:order.status,...(order.courierShipment?{'courierShipment.state':order.courierShipment.state}:{courierShipment:{$exists:false}})},{$set:{status,updatedAt:new Date().toISOString(),...(status==='Shipped'&&!order.shippedAt?{shippedAt:new Date().toISOString()}:{}),...(status==='Delivered'&&order.status!=='Delivered'?{deliveredAt:new Date().toISOString()}:{})}});
+      const updatedResult=await orders.updateOne({id:order.id,status:order.status,...(order.courierShipment?{'courierShipment.state':order.courierShipment.state}:{courierShipment:{$exists:false}})},{$set:{status,updatedAt:new Date().toISOString(),...(status==='Shipped'&&!order.shippedAt?{shippedAt:new Date().toISOString()}:{}),...(status==='Delivered'&&order.status!=='Delivered'?{deliveredAt:new Date().toISOString()}:{})},...orderMailAdd(statusMailEvent(order,status))});
       if(!updatedResult.matchedCount)return res.status(409).json({success:false,error:'Order changed. Refresh before retrying.'});
       const updated=await orders.findOne({id:order.id});
       if (!updated) return res.status(404).json({ success: false, error: 'Order not found.' });
       return res.json({ success: true, connected: true, order: updated });
     } catch (err: any) { return res.status(500).json({ success: false, error: 'Request failed. Please try again.' }); }
+  });
+
+
+  // Durable order outbox: the event is recorded atomically with the order transition.
+  // A timeout may mean the provider accepted the message, so never blindly retry it.
+  let orderMailBusy=false;
+  async function drainOrderMail(){
+    if(orderMailBusy||!AGENTMAIL_API_KEY||!AGENTMAIL_ORDERS_INBOX_ID)return;
+    orderMailBusy=true;
+    try{const db=await getMongoDb();if(!db)return;const orders=db.collection('orders'),branding=await mongoGetSettings();
+      for(const event of ORDER_MAIL_EVENTS){
+        const key='orderMailState.'+event;
+        const batch=await orders.find({orderMailEvents:event,[key]:{$exists:false}}).sort({updatedAt:1}).limit(10).toArray();
+        for(const order of batch){
+          const at=new Date().toISOString();
+          const lock=await orders.updateOne({_id:order._id,orderMailEvents:event,[key]:{$exists:false}},{$set:{[key]:{state:'sending',attemptedAt:at}}});if(!lock.modifiedCount)continue;
+          const recipient=String(order.authenticatedCustomer?order.customerEmail:order.customer?.email||order.customerEmail||'').trim();
+          let state='sent';
+          try{if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient))state='skipped';else await sendEmailWithAgentMail({to:recipient,channel:'orders',replyTo:'mail@jamebouquets.in',...orderStatusEmail(order,event,branding?.logoUrl)});}
+          catch(e:any){state=e?.httpStatus>=400&&e.httpStatus<500?'failed':'uncertain';}
+          await orders.updateOne({_id:order._id,[key+'.state']:'sending'},{$set:{[key]:{state,attemptedAt:at,...(state==='sent'?{sentAt:new Date().toISOString()}:{})}}});
+        }
+      }
+    }catch{console.warn('Order email outbox processing failed');}finally{orderMailBusy=false;}
+  }
+  app.post('/api/admin/orders/:id/retry-email',requireOwner,requireClientHeader,async(req,res)=>{
+    const event=req.body?.event as OrderMailEvent;if(!ORDER_MAIL_EVENTS.includes(event))return res.status(400).json({success:false,error:'Unknown email event.'});
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const orders=db.collection('orders'),key='orderMailState.'+event;
+      const updated=await orders.findOneAndUpdate({id:req.params.id,orderMailEvents:event,[key+'.state']:'failed'},{$unset:{[key]:''}},{returnDocument:'after'});if(!updated)return res.status(409).json({success:false,error:'Only definitively failed emails can be retried. Check the provider inbox for uncertain deliveries.'});return res.json({success:true,order:updated});
+    }catch{return res.status(503).json({success:false,error:'Unable to retry email.'});}
   });
 
   // 6. Settings Endpoints
@@ -2873,6 +2900,7 @@ async function startServer() {
 
   setInterval(()=>void getMongoDb().then(db=>db&&promoteScheduledSite(db)).catch(()=>{}),30000).unref();
   startShadowfaxReconciliation(trackingOrders);
+  void drainOrderMail();setInterval(()=>void drainOrderMail(),30000).unref();
   void processDueAccountDeletions().catch(()=>{});
   setInterval(()=>void processDueAccountDeletions().catch(()=>{}),15*60*1000).unref();
   app.listen(PORT, '0.0.0.0', () => {
