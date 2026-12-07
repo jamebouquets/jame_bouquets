@@ -1,7 +1,7 @@
 import {readCustomerImage} from '../services/customerImage';
 import CustomerCopy from './CustomerCopy';
-import { useEffect, useState, type FormEvent } from 'react';
-import { CheckCircle2, Star } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { CheckCircle2, Star, Camera, Send, X, RefreshCw, LogIn } from 'lucide-react';
 import {
   apiGetProductReviews, apiSubmitProductReview,
   type ProductReviewsResponse, type ReviewSummary,
@@ -20,12 +20,13 @@ function Stars({ value, size = 'h-4 w-4' }: { value: number; size?: string }) {
 }
 
 export default function ProductReviews({
-  productId, activeUserEmail, onSignIn, onReviewSubmitted,
+  productId, activeUserEmail, onSignIn, onReviewSubmitted, initialFocus,
 }: {
   productId: string;
   activeUserEmail?: string;
   onSignIn: () => void;
   onReviewSubmitted: () => void;
+  initialFocus?: 'write'|'photo';
 }) {
   const [data, setData] = useState<ProductReviewsResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -37,6 +38,8 @@ export default function ProductReviews({
   const [submissionError, setSubmissionError] = useState('');
   const [submittedNotice, setSubmittedNotice] = useState('');
   const [reload, setReload] = useState(0);
+  const formRef=useRef<HTMLFormElement>(null),photoRef=useRef<HTMLInputElement>(null),textRef=useRef<HTMLTextAreaElement>(null);
+  useEffect(()=>{if(!loading&&initialFocus&&data?.canReview){formRef.current?.scrollIntoView({block:'nearest',behavior:'smooth'});(initialFocus==='photo'?photoRef.current:textRef.current)?.focus({preventScroll:true});}},[loading,initialFocus,data?.canReview]);
 
   useEffect(() => {
     let active = true;
@@ -123,7 +126,7 @@ export default function ProductReviews({
             )}
 
             {data?.canReview ? (
-              <form onSubmit={submit} className="mt-6 border border-stone-200 bg-[#FAF8F5] p-4">
+              <form ref={formRef} onSubmit={submit} className="mt-6 rounded-xl border border-stone-200 bg-[#FAF8F5] p-4">
                 <h4 className="font-serif text-lg text-stone-900"><CustomerCopy id={"reviews.4"} fallback={"Review your purchase"}/></h4>
                 <p className="mt-1 text-xs leading-5 text-stone-500"><CustomerCopy id={"reviews.5"} fallback={"Your review will be shown with your first name and last initial."}/></p>
                 <div className="mt-4 flex items-center gap-1" role="group" aria-label="Choose star rating">
@@ -136,17 +139,17 @@ export default function ProductReviews({
                     </button>
                   ))}
                 </div>
-                <label className="mt-3 block text-xs">Add a product photo (optional)<input type="file" accept="image/jpeg,image/png,image/webp" className="block mt-1" onChange={async e=>{const file=e.target.files?.[0];if(!file){setImage('');return;}try{setImage(await readCustomerImage(file));}catch(err){setSubmissionError(err instanceof Error?err.message:'Invalid image');setImage('');}}}/></label>{image&&<img src={image} alt="Review photo preview" className="mt-2 h-24 rounded"/>}
+                <label className="mt-3 inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs font-medium text-stone-800 hover:bg-stone-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50 cursor-pointer focus-within:ring-2"><Camera size={17}/>Add a product photo (optional)<input ref={photoRef} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={async e=>{const file=e.target.files?.[0];if(!file){setImage('');return;}try{setImage(await readCustomerImage(file));}catch(err){setSubmissionError(err instanceof Error?err.message:'Invalid image');setImage('');}}}/></label>{image&&<div className="mt-2 flex items-center gap-2"><img src={image} alt="Review photo preview" className="h-24 rounded"/><button type="button" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs font-medium text-stone-800 hover:bg-stone-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50" onClick={()=>{setImage('');if(photoRef.current)photoRef.current.value='';}}><X size={16}/>Remove photo</button></div>}
                  <label className="mt-4 block text-xs font-medium text-stone-700" htmlFor="product-review-text">
                   Your experience
                 </label>
-                <textarea id="product-review-text" required minLength={12} maxLength={800}
+                <textarea ref={textRef} id="product-review-text" required minLength={12} maxLength={800}
                   value={comment} onChange={event => setComment(event.target.value)}
                   placeholder="Tell others about the bouquet, packaging and gifting experience."
                   className="mt-2 min-h-28 w-full resize-y border border-stone-300 bg-white p-3 text-sm text-stone-900 outline-none focus:border-stone-700"/>
                 {submissionError && <p role="alert" className="mt-2 text-xs text-red-700">{submissionError}</p>}
                 <button type="submit" disabled={submitting || comment.trim().length < 12}
-                  className="mt-3 w-full bg-stone-900 px-4 py-3 text-xs font-medium uppercase tracking-[0.12em] text-white hover:bg-stone-700 disabled:opacity-40">
+                  className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-stone-900 px-4 py-3 text-xs font-medium text-white hover:bg-stone-700 disabled:opacity-40"><Send size={16}/>
                   {submitting ? 'Submitting…' : 'Publish review'}
                 </button>
               </form>

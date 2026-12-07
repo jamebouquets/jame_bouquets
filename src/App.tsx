@@ -244,6 +244,7 @@ export default function App() {
   const [directBuyItems, setDirectBuyItems] = useState<CartItem[] | null>(null);
   const [preferredDeliveryMode,setPreferredDeliveryMode]=useState<DeliveryMode>('standard');
   const [preselectedTrackingId, setPreselectedTrackingId] = useState<string | undefined>(()=>{const value=new URLSearchParams(window.location.search).get('track');return value&&/^[A-Za-z0-9#_-]{1,120}$/.test(value)?value:undefined;});
+  const trackingPage=!studioPreview&&!editorRoute&&window.location.pathname.replace(/\/$/,'')==='/track-order';
   const [trackingModalOpen, setTrackingModalOpen] = useState(Boolean(preselectedTrackingId)&&!studioPreview&&!editorRoute);
   const [authModalOpen, setAuthModalOpen] = useState(() => ["/login","/signup"].includes(location.pathname));
   const [authInitialMode, setAuthInitialMode] = useState<'login' | 'register'>(location.pathname==='/signup'?'register':'login');
@@ -424,7 +425,7 @@ export default function App() {
       allProducts,
       productId,
       product: bouquets.find(product => product.id === productId),
-      privatePage: profileOpen || editorRoute || isOwnerView || ['/owner-login','/login','/signup'].includes(window.location.pathname) || new URLSearchParams(window.location.search).has('owner'),
+      privatePage: trackingPage || profileOpen || editorRoute || isOwnerView || ['/owner-login','/login','/signup'].includes(window.location.pathname) || new URLSearchParams(window.location.search).has('owner'),
       missingProduct: Boolean(productId && catalogStatus === 'ready' && !bouquets.some(product => product.id === productId)),
       logoUrl: storeSettings.logoUrl,
       reviewSummary: productId ? reviewSummaries[productId] : undefined,
@@ -996,7 +997,7 @@ export default function App() {
             androidApp={androidApp&&!studioPreview}
             appShop={allProducts||Boolean(productId)||customOrdersOpen}
             hideSearch={allProducts&&!productId}
-            appTracking={trackingModalOpen}
+            appTracking={trackingPage||trackingModalOpen}
             appProfile={profileOpen||authModalOpen}
             theme={siteContent.theme}
             themeExtras={siteContent.themeExtras[siteContent.theme]}
@@ -1005,6 +1006,7 @@ export default function App() {
             onOpenCart={() => setCartDrawerOpen(true)}
             wishlistCount={wishlist.ids.length} onOpenWishlist={studioPreview?undefined:()=>setWishlistOpen(true)}
             onOpenTracking={() => {
+              if(!studioPreview){window.location.assign('/track-order');return;}
               setPreselectedTrackingId(undefined);
               setTrackingModalOpen(true);
             }}
@@ -1107,12 +1109,12 @@ export default function App() {
           {/* Header & Navigation */}
           {overlayNavigation ? <div className="seasonal-hero-shell seasonal-fixed-nav">{storefrontNavigation}</div> : storefrontNavigation}
           {pro.pages.some(p=>p.enabled&&p.showInNav)&&<nav aria-label="Campaign pages" data-flow-box="navbar.campaigns" className="flex flex-wrap justify-center gap-4 border-b border-current/10 px-3 py-2 text-xs">{pro.pages.filter(p=>p.enabled&&p.showInNav).map(p=><a key={p.id} href={'/pages/'+p.slug} className="hover:underline">{p.title}</a>)}</nav>}
-          {customOrdersOpen ? <CustomOrdersPage theme={siteContent.theme} pricing={storeSettings.customPricing} deliveryFee={storeSettings.customPricing?.deliveryFee ?? storeSettings.deliveryFee} user={activeUser} orders={orders} onBack={goHome} onSignIn={()=>setAuthModalOpen(true)} onTrack={id=>{setPreselectedTrackingId(id);setTrackingModalOpen(true);}} onSubmit={async payload=>{
+          {trackingPage ? <Suspense fallback={<ModalLoading/>}><OrderTrackingModal isOpen page onClose={goHome} orders={orders} activeUser={activeUser} storeSettings={storeSettings} preselectedOrderId={preselectedTrackingId} onSignIn={()=>openAuth('login')}/></Suspense> : customOrdersOpen ? <CustomOrdersPage theme={siteContent.theme} pricing={storeSettings.customPricing} deliveryFee={storeSettings.customPricing?.deliveryFee ?? storeSettings.deliveryFee} user={activeUser} orders={orders} onBack={goHome} onSignIn={()=>setAuthModalOpen(true)} onTrack={id=>{setPreselectedTrackingId(id);setTrackingModalOpen(true);}} onSubmit={async payload=>{
             if(studioPreview)throw new Error('Preview cannot submit enquiries.');
             const result=await apiSendCustomEnquiry(payload);
             void apiGetMyOrders().then(response=>{if(response.connected)setOrders(response.orders);}).catch(()=>{});
             return {orderNumber:result.orderNumber};
-          }}/> : landingSlug ? (landing?<StudioLanding key={landing.id} page={landing} pro={pro} products={bouquets} preview={studioPreview} onProduct={navigateToProduct}/>:<main className="mx-auto max-w-3xl p-12 text-center"><h1 className="text-2xl">Page unavailable</h1><a href="/all-products" className="mt-4 inline-block underline">Browse products</a></main>) : !studioPreview&&window.location.pathname.replace(/\/$/,'')==='/vipmembersfaq' ? <main className="mx-auto min-h-[55vh] max-w-3xl px-6 py-16 text-center"><h1 className="font-serif text-3xl">VIP Membership</h1><p className="mt-4 text-sm">Membership information is coming soon.</p><a className="mt-6 inline-block underline text-sm" href="/profile#rewards">View my rewards</a></main> : profileOpen&&studioPreview ? <ProfilePage preview user={{id:'studio-sample',name:'Sample Customer',email:'preview@example.invalid',createdAt:'2026-01-01'}} orders={[]} products={bouquets} wishlist={[]} onRemove={()=>{}} onTrack={()=>{}} onSignIn={()=>{}} onReview={()=>{}} onUser={()=>{}} onAdd={()=>{}} design={getProfileDesign(siteContent.profileDesign,siteContent.theme,siteContent.studioThemes.active)}/> : profileOpen&&!studioPreview ? (activeUser?<ProfilePage design={getProfileDesign(siteContent.profileDesign,siteContent.theme,siteContent.studioThemes.active)} key={activeUser.id} user={activeUser} orders={orders} products={bouquets} recentlyViewed={recentlyViewed} onLogout={()=>void logoutProfileCustomer()} wishlist={wishlist.ids} onRemove={id=>void wishlist.toggle(id)} onTrack={id=>{setPreselectedTrackingId(id);setTrackingModalOpen(true);}} onSignIn={()=>setAuthModalOpen(true)} onReview={refreshReviewDisplays} onUser={setUser} onAdd={handleAddToCart}/>:<main className="mx-auto max-w-xl p-8 text-center"><h1 className="text-2xl">My account</h1><p className="my-4 text-sm">{ownerChecked?'Sign in to manage your account.':'Checking session…'}</p>{ownerChecked&&<button className="bg-[#650c2c] px-5 py-3 text-white" onClick={()=>setAuthModalOpen(true)}>Sign in</button>}</main>) : productId ? (
+          }}/> : landingSlug ? (landing?<StudioLanding key={landing.id} page={landing} pro={pro} products={bouquets} preview={studioPreview} onProduct={navigateToProduct}/>:<main className="mx-auto max-w-3xl p-12 text-center"><h1 className="text-2xl">Page unavailable</h1><a href="/all-products" className="mt-4 inline-block underline">Browse products</a></main>) : !studioPreview&&window.location.pathname.replace(/\/$/,'')==='/vipmembersfaq' ? <main className="mx-auto min-h-[55vh] max-w-3xl px-6 py-16 text-center"><h1 className="font-serif text-3xl">VIP Membership</h1><p className="mt-4 text-sm">Membership information is coming soon.</p><a className="mt-6 inline-block underline text-sm" href="/profile#rewards">View my rewards</a></main> : profileOpen&&studioPreview ? <ProfilePage preview user={{id:'studio-sample',name:'Sample Customer',email:'preview@example.invalid',createdAt:'2026-01-01'}} orders={[]} products={bouquets} wishlist={[]} onRemove={()=>{}} onTrack={()=>{}} onSignIn={()=>{}} onReview={()=>{}} onUser={()=>{}} onAdd={()=>{}} design={getProfileDesign(siteContent.profileDesign,siteContent.theme,siteContent.studioThemes.active)}/> : profileOpen&&!studioPreview ? (activeUser?<ProfilePage design={getProfileDesign(siteContent.profileDesign,siteContent.theme,siteContent.studioThemes.active)} key={activeUser.id} user={activeUser} orders={orders} products={bouquets} recentlyViewed={recentlyViewed} onLogout={()=>void logoutProfileCustomer()} wishlist={wishlist.ids} onRemove={id=>void wishlist.toggle(id)} onTrack={id=>window.location.assign('/track-order?track='+encodeURIComponent(id))} onSignIn={()=>setAuthModalOpen(true)} onReview={refreshReviewDisplays} onUser={setUser} onAdd={handleAddToCart}/>:<main className="mx-auto max-w-xl p-8 text-center"><h1 className="text-2xl">My account</h1><p className="my-4 text-sm">{ownerChecked?'Sign in to manage your account.':'Checking session…'}</p>{ownerChecked&&<button className="bg-[#650c2c] px-5 py-3 text-white" onClick={()=>setAuthModalOpen(true)}>Sign in</button>}</main>) : productId ? (
             bouquets.find(item => item.id === productId) ? (
               <ProductPage key={productId} product={bouquets.find(item => item.id === productId)!}
                 initialSize={isProductSize(productSize) ? productSize : undefined}
@@ -1266,7 +1268,7 @@ renderCatalogue(true)
       )}
 
       {/* Order Tracking Modal (Order Placed | Pending | Delivered | Cancelled) */}
-      {trackingModalOpen && (
+      {trackingModalOpen && !trackingPage && (
         <OrderTrackingModal
           isOpen={trackingModalOpen}
           onClose={() => setTrackingModalOpen(false)}

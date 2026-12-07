@@ -56,3 +56,6 @@ export function lossResolutionPatch(order:any,eventAt:string,now=new Date().toIS
 }
 
 export function refundNext(claim:any):readonly RefundStatus[]{if(claim?.kind==='pre_dispatch'){if(claim.status==='Refund Approved')return ['Refund Initiated'];if(claim.status==='Refund Initiated')return ['Refund Completed','Refund Failed'];if(claim.status==='Refund Failed')return ['Refund Initiated'];return [];}return REFUND_NEXT[claim?.status as RefundStatus]||[];}
+
+// Presentation only: the ordinary 48-hour reporting window does not remove statutory remedies.
+export function withinRefundReportingWindow(order:any,now=Date.now()){const at=Date.parse(order?.deliveredAt||'');return Number.isFinite(at)&&at<=now&&now-at<=48*3600000;}

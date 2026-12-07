@@ -32,6 +32,7 @@
       "source": "/profile",
       "destination": "/app-shell.html"
     },
+    {"source":"/track-order","destination":"/app-shell.html"},
     {
       "source": "/custom-orders",
       "destination": "/app-shell.html"

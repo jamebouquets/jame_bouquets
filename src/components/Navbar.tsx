@@ -1,11 +1,9 @@
-import {apiGetVipBadge} from '../services/api';
-import type {VipBadge} from '../../shared/vipBadges';
 import { productImageUrl } from '../../shared/productImages';
 import OptimizedProductImage from './OptimizedProductImage';
 import CustomerCopy from './CustomerCopy';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { suggestProducts } from '../services/productSuggestions';
-import { Heart, ShoppingBag, Search, ShieldCheck, User as UserIcon, X, Instagram, Mail, LogOut, Package, House, Store } from 'lucide-react';
+import { Heart, ShoppingBag, Search, ShieldCheck, User as UserIcon, X, Instagram, Mail, LogOut, Package, House, Store, Truck } from 'lucide-react';
 import Logo from './Logo';
 import WhatsAppIcon from './WhatsAppIcon';
 import { UserAccount, StoreSettings, RibbonBouquet } from '../types';
@@ -90,25 +88,15 @@ export default function Navbar({
   useEffect(()=>{if(!showSearchBar)return;searchInput.current?.focus();const outside=(e:PointerEvent)=>{if(e.target instanceof Node&&!searchRef.current?.contains(e.target)&&!searchToggle.current?.contains(e.target)){setShowSearchBar(false);setSearchQuery('');}};document.addEventListener('pointerdown',outside);return()=>document.removeEventListener('pointerdown',outside);},[showSearchBar,setSearchQuery]);
 
   useEffect(()=>{if(hideSearch)setShowSearchBar(false);},[hideSearch]);
-  const [vip,setVip]=useState<{userId:string;badge:VipBadge}|null>(null);
   const [failedAvatar,setFailedAvatar]=useState('');
-  const [failedBadge,setFailedBadge]=useState('');
-  useEffect(()=>{
-    if(!activeUser?.id){setVip(null);return;}
-    let cancelled=false;const userId=activeUser.id;
-    const refresh=()=>{if(document.visibilityState==='visible')apiGetVipBadge().then(badge=>{if(!cancelled)setVip({userId,badge});}).catch(()=>{});};
-    refresh();window.addEventListener('focus',refresh);document.addEventListener('visibilitychange',refresh);const timer=window.setInterval(refresh,60000);
-    return()=>{cancelled=true;window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh);window.clearInterval(timer);};
-  },[activeUser?.id]);
-  const badge=vip?.userId===activeUser?.id?vip?.badge:undefined;
   const avatar=activeUser?.avatarUrl&&activeUser.avatarUrl!==failedAvatar?<img src={activeUser.avatarUrl} alt="" className="h-full w-full rounded-full object-cover" onError={()=>setFailedAvatar(activeUser.avatarUrl||'')}/>:<span>{activeUser?.name?.charAt(0).toUpperCase()||'?'}</span>;
-  const badgeLink=activeUser&&badge?<a href="/vipmembersfaq" aria-label={badge.rank+' membership information'} title={badge.rank+' membership'} className="jb-vip-badge inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-current">{badge.iconUrl&&failedBadge!==badge.iconUrl?<img src={badge.iconUrl} alt="" className="h-4 w-4 object-contain" onError={()=>setFailedBadge(badge.iconUrl)}/>:<ShieldCheck size={14} aria-hidden="true"/>}</a>:null;
+  const openOrders=()=>window.location.assign('/profile?tab=orders');
   const [appSearchFocused,setAppSearchFocused] = useState(false);
   if(androidApp) return <>
     <header className="jb-android-header sticky top-0 z-40 border-b border-stone-200 bg-white text-stone-900 shadow-sm">
       <div className="flex items-center justify-between px-3 py-2">
         <button type="button" onClick={()=>{setAppSearchFocused(false);(onNavigateHome||onNavigateToShop)();}} aria-label="Jame Bouquets home"><Logo size="sm" showSubtitle={false} logoUrl={storeSettings.logoUrl} fallbackLogoUrl="/favicon.png" brandName={storeSettings.storeName||'Jame Bouquets'}/></button>
-        <div className="flex items-center gap-1">{activeUser&&<><button type="button" aria-label="Account options" onClick={()=>setUserDropdownOpen(v=>!v)} className="grid h-8 w-8 shrink-0 place-items-center rounded-full overflow-hidden bg-stone-100 text-stone-800 text-xs">{avatar}</button>{badgeLink}</>}{onOpenWishlist&&<button type="button" aria-label={'Open wishlist, '+wishlistCount+' saved items'} onClick={onOpenWishlist} className="relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-rose-700"><Heart size={20}/>{wishlistCount>0&&<span className="absolute right-0 top-0 rounded-full bg-rose-700 px-1 text-[10px] text-white">{wishlistCount}</span>}</button>}
+        <div className="flex items-center gap-1">{activeUser&&<><button type="button" aria-label="Account options" onClick={()=>setUserDropdownOpen(v=>!v)} className="grid h-8 w-8 shrink-0 place-items-center rounded-full overflow-hidden bg-stone-100 text-stone-800 text-xs">{avatar}</button></>}{onOpenWishlist&&<button type="button" aria-label={'Open wishlist, '+wishlistCount+' saved items'} onClick={onOpenWishlist} className="relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-rose-700"><Heart size={20}/>{wishlistCount>0&&<span className="absolute right-0 top-0 rounded-full bg-rose-700 px-1 text-[10px] text-white">{wishlistCount}</span>}</button>}
         <button type="button" data-flow-box="navbar.cart" id="cart-btn" onClick={()=>{setAppSearchFocused(false);onOpenCart();}} aria-label={`Shopping cart, ${cartCount} items`} className="relative flex h-10 w-10 items-center justify-center rounded-full bg-stone-100">
           {useCustomCartIcon?<img src={cartIconUrl} alt="" className="h-6 w-6 object-contain" onError={()=>setFailedCartIcon(cartIconUrl)}/>:<ShoppingBag size={20}/>}
           {cartCount>0&&<span className="absolute -right-1 -top-1 rounded-full bg-rose-700 px-1.5 py-0.5 text-[10px] font-bold text-white">{cartCount}</span>}
@@ -137,7 +125,7 @@ export default function Navbar({
       <div role="dialog" aria-modal="true" aria-label="Profile menu" onClick={e=>e.stopPropagation()} className="w-full rounded-t-2xl bg-white p-5 pb-8 text-stone-900 shadow-xl">
         <div className="mb-4 flex items-center justify-between"><div><p className="font-semibold">{activeUser.name}</p><p className="text-xs text-stone-500">{activeUser.email}</p></div><button aria-label="Close profile menu" onClick={()=>setUserDropdownOpen(false)}><X size={22}/></button></div>
         <button className="block w-full border-t py-3 text-left text-sm" onClick={()=>{setUserDropdownOpen(false);onOpenProfile?.();}}>My profile & saved addresses</button>
-        <button className="block w-full border-t py-3 text-left text-sm" onClick={()=>{setUserDropdownOpen(false);onOpenTracking();}}>My orders & tracking</button>
+        <button className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs font-medium text-stone-800 hover:bg-stone-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50 w-full my-1" onClick={()=>{setUserDropdownOpen(false);openOrders();}}><Package size={17}/>My Orders</button><button className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs font-medium text-stone-800 hover:bg-stone-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50 w-full my-1" onClick={()=>{setUserDropdownOpen(false);onOpenTracking();}}><Truck size={17}/>Track Order</button>
         <button className="block w-full border-t py-3 text-left text-sm text-red-700" onClick={()=>{setUserDropdownOpen(false);onLogoutUser();}}>Sign out</button>
       </div>
     </div>}
@@ -247,7 +235,7 @@ export default function Navbar({
                   <span className="hidden md:inline max-w-[90px] truncate">{activeUser.name}</span>
                 </button>
 
-                {badgeLink}
+                
                 {userDropdownOpen && (
                   <div className="jb-customer-dropdown absolute right-0 top-full mt-2 w-56 overflow-hidden rounded-xl border border-stone-200 bg-white py-2 text-stone-800 shadow-xl z-50">
                     <div className="px-4 py-2 border-b border-stone-100">
@@ -258,14 +246,14 @@ export default function Navbar({
                     <button
                       onClick={() => {
                         setUserDropdownOpen(false);
-                        onOpenTracking();
+                        openOrders();
                       }}
                       className="w-full text-left px-4 py-2 text-xs text-stone-700 hover:bg-stone-50 flex items-center gap-2"
                     >
                       <Package className="w-3.5 h-3.5 text-rose-500" />
-                      <CustomerCopy id="nav.myOrders" fallback="My Orders & Status"/>
+                      <span>My Orders</span>
                     </button>
-                    <button onClick={() => { setUserDropdownOpen(false); onOpenProfile?.(); }} className="w-full text-left px-4 py-2 text-xs text-stone-700 hover:bg-stone-50">My Profile</button>
+                    <button type="button" onClick={()=>{setUserDropdownOpen(false);onOpenTracking();}} className="flex min-h-11 w-full items-center gap-2 px-4 py-2 text-left text-xs text-stone-700 hover:bg-stone-50"><Truck size={16}/>Track Order</button><button onClick={() => { setUserDropdownOpen(false); onOpenProfile?.(); }} className="w-full text-left px-4 py-2 text-xs text-stone-700 hover:bg-stone-50">My Profile</button>
                     <button
                       onClick={() => {
                         setUserDropdownOpen(false);
@@ -314,7 +302,6 @@ export default function Navbar({
                 className="lg:hidden relative grid h-10 w-10 shrink-0 place-items-center rounded-full bg-stone-100 text-stone-800"
               >
                 <span className="jb-account-avatar grid h-8 w-8 place-items-center overflow-hidden rounded-full bg-rose-200 text-rose-800 text-xs font-semibold">{avatar}</span>
-                {badge && <span aria-hidden="true" className="absolute -bottom-1 -right-1 grid h-5 w-5 place-items-center rounded-full bg-white text-rose-700 shadow">{badge.iconUrl&&failedBadge!==badge.iconUrl?<img src={badge.iconUrl} alt="" className="h-4 w-4 object-contain" onError={()=>setFailedBadge(badge.iconUrl)}/>:<ShieldCheck size={13}/>}</span>}
               </button>
             ) : (
               <button
@@ -337,10 +324,10 @@ export default function Navbar({
           {activeUser && <div className="border-b border-stone-100 pb-3">
             <p className="text-sm font-semibold text-stone-800">{activeUser.name}</p>
             <p className="text-xs text-stone-500">{activeUser.email}</p>
-            <div className="mt-2 flex gap-4 text-xs">
-              <button onClick={() => { setMobileMenuOpen(false); onOpenProfile?.(); }} className="font-medium text-rose-700">My Profile</button>
-              <button onClick={() => { setMobileMenuOpen(false); onOpenTracking(); }} className="font-medium text-rose-700">My Orders</button>
-              <button onClick={() => { setMobileMenuOpen(false); onLogoutUser(); }} className="font-medium text-red-600">Sign Out</button>
+            <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
+              <button onClick={() => { setMobileMenuOpen(false); onOpenProfile?.(); }} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs font-medium text-stone-800 hover:bg-stone-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"><UserIcon size={16}/>My Profile</button>
+              <button onClick={()=>{setMobileMenuOpen(false);openOrders();}} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs font-medium text-stone-800 hover:bg-stone-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"><Package size={16}/>My Orders</button><button onClick={()=>{setMobileMenuOpen(false);onOpenTracking();}} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs font-medium text-stone-800 hover:bg-stone-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"><Truck size={16}/>Track Order</button>
+              <button onClick={() => { setMobileMenuOpen(false); onLogoutUser(); }} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs font-medium text-stone-800 hover:bg-stone-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50 text-red-600"><LogOut size={16}/>Sign Out</button>
             </div>
           </div>}
           <button

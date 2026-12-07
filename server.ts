@@ -2930,7 +2930,7 @@ async function startServer() {
     app.use(express.static(distPath));
     app.get('/all-products', (_req, res) => res.sendFile(path.join(distPath, 'catalogue.html')));
     app.get('/returnpolicy', (_req, res) => res.sendFile(path.join(distPath, 'return-policy.html')));
-    app.get(['/admin/editor', '/owner-login', '/vipmembersfaq', '/custom-orders'], (_req, res) => res.sendFile(path.join(distPath, 'app-shell.html')));
+    app.get(['/admin/editor', '/owner-login', '/vipmembersfaq', '/custom-orders', '/track-order'], (_req, res) => res.sendFile(path.join(distPath, 'app-shell.html')));
     app.get('/pages/:slug',async(req,res)=>{
       try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const doc=await promoteScheduledSite(db);const p=sanitizeSiteContent(doc?.published||DEFAULT_SITE_CONTENT).studioPro?.pages.find(p=>p.enabled&&p.slug===req.params.slug);
         if(!p)return res.status(404).sendFile(path.join(distPath,'404.html'));

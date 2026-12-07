@@ -6,7 +6,7 @@ import CarrierTracking from './CarrierTracking';
 import CustomerCopy from './CustomerCopy';
 import { PRODUCT_SIZE_LABELS, productSizeFor } from '../../shared/productSizes';
 import { useState, useEffect, type FormEvent } from 'react';
-import { X, Search, CheckCircle2, Clock, Truck, XCircle, PackageCheck, MapPin, Calendar, Phone, ArrowRight } from 'lucide-react';
+import { X, Search, CheckCircle2, Clock, Truck, XCircle, PackageCheck, MapPin, Calendar, Phone, ArrowRight, FileText, Mail, Instagram, ChevronRight, RefreshCw, ArrowLeft } from 'lucide-react';
 import { Order, OrderStatus, StoreSettings, UserAccount } from '../types';
 import { apiLookupOrder } from '../services/api';
 
@@ -18,6 +18,7 @@ interface OrderTrackingModalProps {
   activeUser: UserAccount | null;
   storeSettings: StoreSettings;
   preselectedOrderId?: string;
+  page?: boolean;
 }
 
 export default function OrderTrackingModal({
@@ -26,18 +27,18 @@ export default function OrderTrackingModal({
   onSignIn,
   orders,
   activeUser,
-  preselectedOrderId,
+  preselectedOrderId, page=false,
 }: OrderTrackingModalProps) {
   const [searchQuery, setSearchQuery] = useState(preselectedOrderId || '');
   const [requestedReference, setRequestedReference] = useState(preselectedOrderId || '');
   const [refreshCount, setRefreshCount] = useState(0);
   const [lookup, setLookup] = useState<{ reference: string; email: string; order?: Order; error?: string } | null>(null);
   const email = activeUser?.email.toLowerCase();
-  const userPastOrders = email ? orders.filter(order => order.customer.email.toLowerCase() === email) : [];
-  const reference = requestedReference || userPastOrders[0]?.orderNumber || '';
+  const userPastOrders = email ? orders.filter(order => order.customer?.email?.toLowerCase() === email).slice().sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt)) : [];
+  const reference = requestedReference;
   const currentLookup = lookup?.reference === reference && lookup.email === email ? lookup : null;
-  const selectedOrder = currentLookup?.order ?? (currentLookup?.error ? null :
-    userPastOrders.find(order => order.orderNumber.toUpperCase() === reference.toUpperCase()));
+  const selectedOrder = currentLookup?.order ?? null;
+  useEffect(()=>{setSearchQuery(preselectedOrderId||'');setRequestedReference(preselectedOrderId||'');setLookup(null);},[preselectedOrderId,email]);
 
   useEffect(() => {
     if (!isOpen || !email || !reference) return;
@@ -83,8 +84,8 @@ export default function OrderTrackingModal({
   const currentStep = selectedOrder ? getStatusStepIndex(selectedOrder.status) : 1;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-200">
-      <div data-flow-box="tracking.panel" className="jb-customer-panel relative w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-stone-200 overflow-hidden my-8">
+    <div className={page?'mx-auto min-h-[65vh] max-w-5xl px-3 py-5 sm:px-6 sm:py-10':'fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/60 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-200'}>
+      <div data-flow-box="tracking.panel" className={'jb-customer-panel relative w-full bg-white rounded-2xl border border-stone-200 overflow-hidden '+(page?'':'max-w-2xl shadow-2xl my-8')}>
         
         {/* Header */}
         <div className="p-6 bg-gradient-to-r from-rose-50 via-white to-amber-50 border-b border-stone-200 flex items-center justify-between">
@@ -102,10 +103,10 @@ export default function OrderTrackingModal({
             </div>
           </div>
           <button
-            data-studio-action="close-tracking" onClick={onClose}
+            data-studio-action="close-tracking" onClick={onClose} type="button" aria-label={page?'Back to shop':'Close tracking'}
             className="p-2 text-stone-400 hover:text-stone-700 rounded-full hover:bg-stone-100 transition-colors"
           >
-            <X className="w-5 h-5" />
+            {page?<ArrowLeft className="w-5 h-5"/>:<X className="w-5 h-5"/>}
           </button>
         </div>
 
@@ -132,40 +133,28 @@ export default function OrderTrackingModal({
           </form>
 
           {!email && <p className="mt-3 text-xs text-stone-600">
-            <button type="button" onClick={onSignIn} className="font-semibold text-rose-800 underline"><CustomerCopy id="tracking.signIn" fallback="Sign in"/></button>
+            <button type="button" onClick={onSignIn} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs font-medium text-stone-800 hover:bg-stone-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"><CustomerCopy id="tracking.signIn" fallback="Sign in"/></button>
             {' with the email used at checkout to track your order.'}
           </p>}
           {email && reference && !currentLookup && <p role="status" className="mt-3 text-xs text-stone-600">Checking order status…</p>}
           {currentLookup?.error && <p role="alert" className="mt-3 text-xs text-rose-800">{currentLookup.error}</p>}
 
-          {/* User past order quick tags */}
-          {userPastOrders.length > 0 && (
-            <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
-              <span className="text-stone-500 text-[11px]"><CustomerCopy id={"tracking.0"} fallback={"Your Recent Orders:"}/></span>
-              {userPastOrders.map((ord) => (
-                <button
-                  key={ord.id}
-                  onClick={() => { setSearchQuery(ord.orderNumber); setRequestedReference(ord.orderNumber); }}
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-mono border transition-all ${
-                    selectedOrder?.id === ord.id
-                      ? 'border-rose-600 bg-rose-50 text-rose-900 font-bold'
-                      : 'border-stone-200 bg-white text-stone-700 hover:border-stone-300'
-                  }`}
-                >
-                  {ord.orderNumber} ({ord.status})
-                </button>
-              ))}
-            </div>
-          )}
+          {userPastOrders.length > 0 && <section className="mt-5 space-y-3" aria-label="Choose an order to track">
+            <div className="flex items-center justify-between"><h3 className="text-sm font-semibold text-stone-800">Select an order to track</h3>{reference&&<button type="button" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs font-medium text-stone-800 hover:bg-stone-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50" onClick={()=>{setSearchQuery('');setRequestedReference('');setLookup(null);}}>Clear selection</button>}</div>
+            <div className="flex gap-3 overflow-x-auto snap-x snap-mandatory pb-3">
+              {userPastOrders.map(ord=>{const image=ord.items?.[0]?.bouquet?.imageUrl;const title=ord.items?.[0]?.bouquet?.title||'Your order';const selected=reference===ord.orderNumber;return <button type="button" key={ord.id} aria-pressed={selected} onClick={()=>{setSearchQuery(ord.orderNumber);setRequestedReference(ord.orderNumber);setLookup(null);setRefreshCount(n=>n+1);}} className={'snap-start flex w-[260px] max-w-[85vw] shrink-0 items-center gap-3 rounded-xl border p-3 text-left focus-visible:outline focus-visible:outline-2 '+(selected?'border-rose-700 bg-rose-50':'border-stone-200 bg-white hover:border-stone-400')}>
+              {image?<img src={image} alt="" loading="lazy" className="h-14 w-14 shrink-0 rounded-lg object-cover"/>:<PackageCheck className="h-10 w-10 shrink-0 text-stone-400"/>}<span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{title}</span><span className="block break-all text-[11px] text-stone-500">{ord.orderNumber}</span><span className="mt-1 block text-xs font-medium text-stone-700">{ord.status} · ₹{ord.totalAmount}</span></span><ChevronRight size={17} className="shrink-0"/></button>;})}
+            </div></section>}
+
         </div>
 
         {/* Order Details Body */}
-        <div className="p-6 sm:p-8 overflow-y-auto max-h-[60vh] space-y-6">
+        <div className={'p-4 sm:p-8 space-y-6 '+(page?'':'overflow-y-auto max-h-[48vh] sm:max-h-[60vh]')}>
           {!selectedOrder ? (
             <div className="text-center py-12 space-y-3">
               <p className="text-sm font-semibold text-stone-700">{!email ? 'Sign in to see your delivery updates' : currentLookup?.error ?
                 <CustomerCopy id={"tracking.1"} fallback={"Could not load order tracking"}/> :
-                reference ? 'Loading delivery updates' : 'Enter an order reference'}</p>
+                reference ? 'Loading delivery updates' : 'Choose an order to see its tracking details'}</p>
               <p className="text-xs text-stone-400 max-w-sm mx-auto">
                 Use the order reference from your confirmation.
               </p>
@@ -200,7 +189,7 @@ export default function OrderTrackingModal({
                 </div>
               </div>
 
-              {email&&currentLookup?.order&&invoiceModel(currentLookup.order)&&<button type="button" className="rounded-lg border border-stone-300 px-4 py-2 text-xs font-medium" onClick={()=>{try{openOrderInvoice(currentLookup.order!);}catch(e){window.alert(e instanceof Error?e.message:'Invoice unavailable.');}}}>View / print {invoiceModel(currentLookup.order)?.title.toLowerCase()}</button>}
+              <div className="flex flex-wrap gap-2"><button type="button" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs font-medium text-stone-800 hover:bg-stone-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50" onClick={()=>setRefreshCount(n=>n+1)}><RefreshCw size={16}/>Refresh tracking</button>{email&&currentLookup?.order&&invoiceModel(currentLookup.order)&&<button type="button" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs font-medium text-stone-800 hover:bg-stone-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50" onClick={()=>{try{openOrderInvoice(currentLookup.order!);}catch(e){window.alert(e instanceof Error?e.message:'Invoice unavailable.');}}}><FileText size={16}/>View invoice</button>}</div>
               <CarrierTracking order={selectedOrder}/>
               {email&&currentLookup?.order&&<CustomQuoteConsent key={'quote-'+selectedOrder.id} order={selectedOrder} onUpdated={order=>setLookup({reference,email,order})}/>}
               {email&&currentLookup?.order&&<OrderCustomerActions key={selectedOrder.id} order={selectedOrder} onUpdated={order=>setLookup({reference,email,order})}/> }
@@ -357,7 +346,7 @@ export default function OrderTrackingModal({
                   <p className="font-bold text-stone-800"><CustomerCopy id={"trackingExtra.1"} fallback={"Need immediate help with this order?"}/></p>
                   <p className="text-stone-500 text-[11px]"><CustomerCopy id={"trackingExtra.2"} fallback={"Contact Jame Bouquets ribbon studio"}/></p>
                 </div>
-                <a className="underline font-semibold" href={'mailto:mail@jamebouquets.in?subject='+encodeURIComponent('Order '+selectedOrder.orderNumber)}>Email us</a><a className="underline" href="https://www.instagram.com/jamebouquets" target="_blank" rel="noopener noreferrer">Instagram</a>
+                <div className="flex flex-wrap gap-2"><a className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs font-medium text-stone-800 hover:bg-stone-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50" href={'mailto:mail@jamebouquets.in?subject='+encodeURIComponent('Order '+selectedOrder.orderNumber)}><Mail size={16}/>Email us</a><a className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs font-medium text-stone-800 hover:bg-stone-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50" href="https://www.instagram.com/jamebouquets" target="_blank" rel="noopener noreferrer"><Instagram size={16}/>Instagram</a></div>
               </div>
 
             </div>
