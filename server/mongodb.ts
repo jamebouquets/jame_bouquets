@@ -45,7 +45,7 @@ export async function setAccountDeletion(email:string,action:'request'|'withdraw
   if(action==='request'&&account.accountDeletion){updated=sanitizeCustomer(account);return;}
   const settings=await database.collection('reward_restriction_settings').findOne({key:'active'},{session});
   const days=Number.isInteger(settings?.waitingDays)?Math.min(90,Math.max(7,settings!.waitingDays)):30;
-  const patch=action==='request'?{$set:{accountDeletion:{requestedAt:new Date().toISOString(),dueAt:new Date(Date.now()+days*86400000).toISOString()}}}:{$unset:{accountDeletion:''}};
+  const patch=action==='request'?{$set:{accountDeletion:{requestedAt:new Date().toISOString(),dueAt:new Date(Date.now()+days*86400000).toISOString()},...(account.marketingPreference?.subscribed===true?{marketingPreference:{...account.marketingPreference,subscribed:false,source:'profile',recordedAt:new Date().toISOString()}}:{})}}:{$unset:{accountDeletion:''}};
   for(const name of ['customers','Customerinfo']){const row=await database.collection(name).findOneAndUpdate({id:account.id},patch as any,{session,returnDocument:'after'});if(name==='customers')updated=sanitizeCustomer(row);}
   await database.collection('admin_audit').insertOne({action:'customer_deletion_'+action,targetId:account.id,actor:'customer',at:new Date().toISOString()},{session});
  }));
@@ -519,6 +519,7 @@ export async function mongoFindCustomerByEmail(email: string) {
 export async function mongoSaveCustomer(customerData: {
   needsBasicDetails?:boolean;
   signupConsent?: import('../shared/signupConsent').SignupConsent;
+  marketingPreference?: import('../shared/marketingConsent').MarketingPreference;
   id?: string;
   name: string;
   email: string;
@@ -551,6 +552,7 @@ export async function mongoSaveCustomer(customerData: {
     createdAt: now, updatedAt: now,
     ...(customerData.needsBasicDetails?{needsBasicDetails:true}:{}),
     ...(customerData.signupConsent?{signupConsent:customerData.signupConsent}:{}),
+    ...(customerData.marketingPreference?{marketingPreference:customerData.marketingPreference}:{}),
   };
   if(!client)throw Error('Database unavailable');
   const hashes=identityHashes(newCustomer);
@@ -563,7 +565,7 @@ export async function mongoSaveCustomer(customerData: {
   return sanitizeCustomer(newCustomer);
 }
 
-export async function mongoCompleteBasicDetails(email:string,name:string,phone:string,consent:import('../shared/signupConsent').SignupConsent){
+export async function mongoCompleteBasicDetails(email:string,name:string,phone:string,consent:import('../shared/signupConsent').SignupConsent,marketingPreference?:import('../shared/marketingConsent').MarketingPreference){
   const database=await getMongoDb();
   if(!database||!client)return null;
   let result=null;
@@ -574,12 +576,27 @@ export async function mongoCompleteBasicDetails(email:string,name:string,phone:s
     if(!current.needsBasicDetails){if(current.phone===phone&&current.name===name)result=sanitizeCustomer(current);return;}
     const hashes=identityHashes({...current,email,phone});
     const restricted=await database.collection('deleted_reward_identities').findOne({active:true,phoneHash:hashes.phoneHash},{session});
-    const patch={name,phone,signupConsent:consent,needsBasicDetails:false,updatedAt:new Date().toISOString(),...(restricted&&!current.rewardRestriction?{rewardRestriction:{reason:'identity_review_required'}}:{})};
+    const patch={name,phone,signupConsent:consent,needsBasicDetails:false,...(!current.marketingPreference&&marketingPreference?{marketingPreference}:{}),updatedAt:new Date().toISOString(),...(restricted&&!current.rewardRestriction?{rewardRestriction:{reason:'identity_review_required'}}:{})};
     const updated=await database.collection('customers').findOneAndUpdate(filter,{$set:patch},{session,returnDocument:'after'});
     await database.collection('Customerinfo').updateOne(filter,{$set:patch},{session});
     result=sanitizeCustomer(updated);
   }));
   return result;
+}
+
+export async function mongoSetMarketingPreference(email:string,preference:import('../shared/marketingConsent').MarketingPreference){
+  const database=await getMongoDb();
+  if(!database||!client)return false;
+  let saved=false;
+  await client.withSession(session=>session.withTransaction(async()=>{
+    const filter={email,isVerified:true,...(preference.subscribed?{accountDeletion:{$exists:false},needsBasicDetails:{$ne:true}}:{})};
+    const patch={$set:{marketingPreference:preference}};
+    const updated=await database.collection('customers').findOneAndUpdate(filter,patch,{session,returnDocument:'after'});
+    if(!updated)return;
+    await database.collection('Customerinfo').updateOne({id:updated.id},patch,{session});
+    saved=true;
+  }));
+  return saved;
 }
 
 export async function mongoResetCustomerPassword(email:string,password:string,expectedId:string){
