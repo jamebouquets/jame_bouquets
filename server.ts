@@ -11,7 +11,8 @@ import {OAuth2Client} from 'google-auth-library';
 import {validSignupConsent,recordSignupConsent} from './shared/signupConsent';
 import {marketingSubscribed,recordMarketingPreference} from './shared/marketingConsent';
 import {mongoSetMarketingPreference} from './server/mongodb';
-import {brevoMarketingStatus} from './server/brevoMarketing';
+import {brevoMarketingStatus,removeMarketingContact} from './server/brevoMarketing';
+import {marketingEnabled,reconcileMarketing,saveMarketingDraft,marketingHistory,testMarketingDraft,marketingReport,queueMarketing,cancelMarketing,drainMarketing} from './server/marketingCampaigns';
 import {setAccountDeletion,processDueAccountDeletions,finalizeAccountDeletion,accountOrderFilter} from './server/mongodb';
 import {VIP_RANKS,DEFAULT_VIP_BADGES,resolveVipBadge,type VipBadgeVersion,type VipBadgeRule} from './shared/vipBadges';
 import {customerRewards} from './server/rewards';
@@ -1153,11 +1154,11 @@ async function startServer() {
     }
   });
 
-  // Marketing preferences are intentionally local until verified provider sync is enabled.
+  // Promotional preferences are separate from essential account and order mail.
   app.get('/api/customers/marketing-preference',requireClientHeader,async(req,res)=>{
     try{const auth=await getCustomerAuth(req);if(auth?.role!=='customer'||!auth.email)return res.sendStatus(401);
       const account=await mongoFindCustomerByEmail(auth.email);if(!account)return res.sendStatus(404);
-      return res.json({subscribed:!account.accountDeletion&&marketingSubscribed(account.marketingPreference),campaignsEnabled:false});
+      return res.json({subscribed:!account.accountDeletion&&marketingSubscribed(account.marketingPreference),campaignsEnabled:marketingEnabled()});
     }catch{return res.status(503).json({error:'Could not load email preferences.'});}
   });
   app.put('/api/customers/marketing-preference',requireClientHeader,async(req,res)=>{
@@ -1166,12 +1167,34 @@ async function startServer() {
       const preference=recordMarketingPreference(req.body?.subscribed,'profile');
       if(!preference)return res.status(400).json({error:'Choose whether to receive promotional email.'});
       if(!await mongoSetMarketingPreference(auth.email,preference))return res.status(409).json({error:'Email preference could not be saved for this account.'});
-      return res.json({subscribed:preference.subscribed,campaignsEnabled:false});
+      if(marketingEnabled()&&!preference.subscribed){try{await removeMarketingContact(auth.email);}catch{/* Periodic and pre-dispatch reconciliation retries removal. */}}
+      return res.json({subscribed:preference.subscribed,campaignsEnabled:marketingEnabled()});
     }catch{return res.status(503).json({error:'Could not save email preferences.'});}
   });
   app.get('/api/admin/marketing/status',requireOwner,requireClientHeader,async(_req,res)=>{
     const status=await brevoMarketingStatus();
-    return res.json({...status,campaignsEnabled:false});
+    return res.json({...status,campaignsEnabled:marketingEnabled()});
+  });
+  app.get('/api/admin/marketing/campaigns',requireOwner,requireClientHeader,async(_req,res)=>{
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);return res.json({campaigns:await marketingHistory(db)});}catch{return res.status(503).json({error:'Campaign history unavailable.'});}
+  });
+  app.post('/api/admin/marketing/sync',requireOwner,requireClientHeader,async(req,res)=>{
+    try{if(!allowLoginAttempt('admin-marketing-sync:'+String(req.ip||''),5))return res.sendStatus(429);const db=await getMongoDb();if(!db)return res.sendStatus(503);return res.json(await reconcileMarketing(db));}catch{return res.status(503).json({error:'Subscriber reconciliation failed. Check the Brevo connection.'});}
+  });
+  app.post('/api/admin/marketing/campaigns',requireOwner,requireClientHeader,async(req,res)=>{
+    try{if(!allowLoginAttempt('admin-marketing-draft:'+String(req.ip||''),10))return res.sendStatus(429);const db=await getMongoDb();if(!db)return res.sendStatus(503);return res.json(await saveMarketingDraft(db,req.body));}catch{return res.status(400).json({error:'Could not create draft. Check the fields and Brevo configuration.'});}
+  });
+  app.post('/api/admin/marketing/campaigns/:id/test',requireOwner,requireClientHeader,async(req,res)=>{
+    try{if(!allowLoginAttempt('admin-marketing-test:'+String(req.ip||''),10))return res.sendStatus(429);const db=await getMongoDb();if(!db)return res.sendStatus(503);await testMarketingDraft(db,req.params.id,req.body?.email);return res.json({success:true});}catch{return res.status(400).json({error:'Test email failed. Check the draft, recipient and Brevo connection.'});}
+  });
+  app.get('/api/admin/marketing/campaigns/:id/report',requireOwner,requireClientHeader,async(req,res)=>{
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);return res.json(await marketingReport(db,req.params.id));}catch{return res.status(503).json({error:'Report unavailable.'});}
+  });
+  app.post('/api/admin/marketing/campaigns/:id/queue',requireOwner,requireClientHeader,async(req,res)=>{
+    try{if(req.body?.confirmed!==true)return res.status(400).json({error:'Confirm the campaign first.'});const db=await getMongoDb();if(!db)return res.sendStatus(503);await queueMarketing(db,req.params.id,req.body?.scheduledAt);return res.json({success:true});}catch{return res.status(400).json({error:'Cannot queue campaign. Check schedule, draft state and live sending status.'});}
+  });
+  app.post('/api/admin/marketing/campaigns/:id/cancel',requireOwner,requireClientHeader,async(req,res)=>{
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);await cancelMarketing(db,req.params.id);return res.json({success:true});}catch{return res.status(409).json({error:'Campaign can no longer be cancelled.'});}
   });
 
   async function customerImage(value:unknown,folder:string){
@@ -2926,6 +2949,8 @@ async function startServer() {
 
   setInterval(()=>void getMongoDb().then(db=>db&&promoteScheduledSite(db)).catch(()=>{}),30000).unref();
   startShadowfaxReconciliation(trackingOrders);
+  setInterval(()=>{if(marketingEnabled())void getMongoDb().then(db=>db&&drainMarketing(db)).catch(()=>{});},15000).unref();
+  setInterval(()=>{if(marketingEnabled())void getMongoDb().then(db=>db&&reconcileMarketing(db)).catch(()=>{});},120000).unref();
   void drainOrderMail();setInterval(()=>void drainOrderMail(),30000).unref();
   void processDueAccountDeletions().catch(()=>{});
   setInterval(()=>void processDueAccountDeletions().catch(()=>{}),15*60*1000).unref();

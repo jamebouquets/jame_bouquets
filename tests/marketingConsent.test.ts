@@ -17,3 +17,21 @@ test('Brevo status is read-only and does not disclose credentials',async()=>{
  assert.deepEqual(await brevoMarketingStatus(mocked,env),{configured:true,connected:true,listId:3});
  assert.deepEqual(await brevoMarketingStatus(mocked,{}),{configured:false,connected:false});
 });
+
+import {campaignFields,campaignHtml} from '../shared/marketingCampaign';
+import {providerSuppressed} from '../server/brevoMarketing';
+test('campaign composer rejects unsafe links and escapes user content',()=>{
+ const input={name:'Offer',subject:'Offers',heading:'<script>',message:'{{ contact.EMAIL }}',buttonText:'Shop',buttonUrl:'https://jamebouquets.in',imageUrl:'',coupon:''};
+ assert.equal(campaignFields({...input,buttonUrl:'javascript:alert(1)'}),null);
+ const fields=campaignFields(input)!;
+ const html=campaignHtml(fields);
+ assert.ok(html.includes('&lt;script&gt;'));
+ assert.ok(!html.includes('{{ contact.EMAIL }}'));
+ assert.ok(html.includes('{{ unsubscribe }}'));
+ assert.ok(!campaignHtml(fields,true).includes('{{ unsubscribe }}'));
+});
+test('provider unsubscribe and blocklist take precedence',()=>{
+ assert.equal(providerSuppressed({emailBlacklisted:true},3),true);
+ assert.equal(providerSuppressed({listUnsubscribed:[3]},3),true);
+ assert.equal(providerSuppressed({listUnsubscribed:[4]},3),false);
+});
