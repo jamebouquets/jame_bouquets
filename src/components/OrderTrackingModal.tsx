@@ -44,10 +44,10 @@ export default function OrderTrackingModal({
     if (!isOpen || !email || !reference) return;
     let cancelled = false;
     const refresh = async (initial: boolean) => {
-      const result = await apiLookupOrder(reference);
+      try{const result = await apiLookupOrder(reference);
       if (cancelled) return;
       if (result.success && result.order) setLookup({ reference, email, order: result.order });
-      else if (initial) setLookup({ reference, email, error: result.error || 'Could not load this order.' });
+      else if (initial) setLookup({ reference, email, error: result.error || 'Could not load this order.' });}catch{if(!cancelled&&initial)setLookup({reference,email,error:'Could not load this order. Try again.'});}
     };
     void refresh(true);
     const timer = window.setInterval(() => void refresh(false), 30000);

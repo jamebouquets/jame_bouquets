@@ -245,7 +245,7 @@ export default function App() {
   const [preferredDeliveryMode,setPreferredDeliveryMode]=useState<DeliveryMode>('standard');
   const [preselectedTrackingId, setPreselectedTrackingId] = useState<string | undefined>(()=>{const value=new URLSearchParams(window.location.search).get('track');return value&&/^[A-Za-z0-9#_-]{1,120}$/.test(value)?value:undefined;});
   const trackingPage=!studioPreview&&!editorRoute&&window.location.pathname.replace(/\/$/,'')==='/track-order';
-  const [trackingModalOpen, setTrackingModalOpen] = useState(Boolean(preselectedTrackingId)&&!studioPreview&&!editorRoute);
+  const [trackingModalOpen, setTrackingModalOpen] = useState(Boolean(preselectedTrackingId)&&!trackingPage&&!studioPreview&&!editorRoute);
   const [authModalOpen, setAuthModalOpen] = useState(() => ["/login","/signup"].includes(location.pathname));
   const [authInitialMode, setAuthInitialMode] = useState<'login' | 'register'>(location.pathname==='/signup'?'register':'login');
   const [ownerLoginModalOpen, setOwnerLoginModalOpen] = useState(false);
@@ -258,7 +258,7 @@ export default function App() {
   useEffect(() => {
     if (studioPreview || editorRoute || !ownerChecked || isOwner || activeUser || signupPromptDisplayed.current) return;
     try { if (localStorage.getItem('jb-signup-prompt-shown-v1')) return; } catch {}
-    if (authModalOpen || cartDrawerOpen || checkoutModalOpen || trackingModalOpen) return;
+    if (authModalOpen || cartDrawerOpen || checkoutModalOpen || trackingModalOpen || trackingPage) return;
     const remaining = Math.max(0, 50000 - (Date.now() - signupPromptStartedAt.current));
     const timer = window.setTimeout(() => {
       if (studioPreview || editorRoute || isOwner || activeUser) return;
@@ -430,7 +430,7 @@ export default function App() {
       logoUrl: storeSettings.logoUrl,
       reviewSummary: productId ? reviewSummaries[productId] : undefined,
     });
-  }, [siteContent.seo, editorRoute, productId, bouquets, allProducts, studioPreview, isOwnerView, catalogStatus, storeSettings.logoUrl, reviewSummaries]);
+  }, [siteContent.seo, editorRoute, productId, bouquets, allProducts, studioPreview, isOwnerView, catalogStatus, storeSettings.logoUrl, reviewSummaries, trackingPage, profileOpen]);
 
   // Keep the order queue current while the admin is viewing the dashboard.
   useEffect(() => {
@@ -1109,7 +1109,7 @@ export default function App() {
           {/* Header & Navigation */}
           {overlayNavigation ? <div className="seasonal-hero-shell seasonal-fixed-nav">{storefrontNavigation}</div> : storefrontNavigation}
           {pro.pages.some(p=>p.enabled&&p.showInNav)&&<nav aria-label="Campaign pages" data-flow-box="navbar.campaigns" className="flex flex-wrap justify-center gap-4 border-b border-current/10 px-3 py-2 text-xs">{pro.pages.filter(p=>p.enabled&&p.showInNav).map(p=><a key={p.id} href={'/pages/'+p.slug} className="hover:underline">{p.title}</a>)}</nav>}
-          {trackingPage ? <Suspense fallback={<ModalLoading/>}><OrderTrackingModal isOpen page onClose={goHome} orders={orders} activeUser={activeUser} storeSettings={storeSettings} preselectedOrderId={preselectedTrackingId} onSignIn={()=>openAuth('login')}/></Suspense> : customOrdersOpen ? <CustomOrdersPage theme={siteContent.theme} pricing={storeSettings.customPricing} deliveryFee={storeSettings.customPricing?.deliveryFee ?? storeSettings.deliveryFee} user={activeUser} orders={orders} onBack={goHome} onSignIn={()=>setAuthModalOpen(true)} onTrack={id=>{setPreselectedTrackingId(id);setTrackingModalOpen(true);}} onSubmit={async payload=>{
+          {trackingPage ? <Suspense fallback={<ModalLoading/>}><OrderTrackingModal isOpen page onClose={()=>window.location.assign('/')} orders={orders} activeUser={activeUser} storeSettings={storeSettings} preselectedOrderId={preselectedTrackingId} onSignIn={()=>openAuth('login')}/></Suspense> : customOrdersOpen ? <CustomOrdersPage theme={siteContent.theme} pricing={storeSettings.customPricing} deliveryFee={storeSettings.customPricing?.deliveryFee ?? storeSettings.deliveryFee} user={activeUser} orders={orders} onBack={goHome} onSignIn={()=>setAuthModalOpen(true)} onTrack={id=>{setPreselectedTrackingId(id);setTrackingModalOpen(true);}} onSubmit={async payload=>{
             if(studioPreview)throw new Error('Preview cannot submit enquiries.');
             const result=await apiSendCustomEnquiry(payload);
             void apiGetMyOrders().then(response=>{if(response.connected)setOrders(response.orders);}).catch(()=>{});
