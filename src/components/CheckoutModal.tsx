@@ -1,3 +1,4 @@
+import {storefrontTransition} from '../services/storefrontMotion';
 import {orderConsentInput} from '../../shared/orderConsent';
 import { DELIVERY_ADDRESS_LIMIT, normalizeDeliveryAddress, normalizeDeliveryAddressBook, type SavedDeliveryAddress } from '../../shared/deliveryAddress';
 import type { DeliveryMode } from '../../shared/deliveryModes';
@@ -246,8 +247,7 @@ export default function CheckoutModal({
       setError(shippingError || 'Wait for the PIN code and delivery estimate to finish checking.');
       return;
     }
-    setStep('payment');
-    window.scrollTo({ top: 0, behavior: 'instant' });
+    storefrontTransition('Preparing order review…',()=>{setStep('payment');window.scrollTo({top:0,behavior:'instant'});});
   };
 
   const submitOrder = async () => {
