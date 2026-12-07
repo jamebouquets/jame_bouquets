@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {marketingSubscribed,recordMarketingPreference} from '../shared/marketingConsent';
 import {validAudience,audienceListIds} from '../shared/marketingAudience';
 import {campaignFields,campaignHtml,type CampaignFields} from '../shared/marketingCampaign';
-import {brevoRequest,marketingConfig,providerSuppressed,readBrevoContact,removeMarketingContact} from './brevoMarketing';
+import {brevoRequest,marketingConfig,providerSuppressed,readBrevoContact,removeMarketingContact,marketingSyncConfigured} from './brevoMarketing';
 const listFilter={isVerified:true,needsBasicDetails:{$ne:true},accountDeletion:{$exists:false},'marketingPreference.subscribed':true};
 const emailOK=(v:unknown):v is string=>typeof v==='string'&&v.length<=254&&/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v);
 export const marketingEnabled=()=>process.env.BREVO_CAMPAIGNS_ENABLED==='true';
@@ -51,6 +51,11 @@ export function reconcileMarketing(db:Db){
  };
  syncing=work().finally(()=>{syncing=null;});
  return syncing;
+}
+// Run after a committed opt-in; failures do not block account registration. The timer retries.
+export async function syncMarketingIfConfigured(db:Db){
+ if(!marketingSyncConfigured())return;
+ try{await reconcileMarketing(db);}catch{console.warn('Marketing subscriber synchronization deferred.');}
 }
 function campaigns(db:Db){return db.collection<any>('marketing_campaigns');}
 export async function saveMarketingDraft(db:Db,input:unknown){

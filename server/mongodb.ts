@@ -519,6 +519,7 @@ export async function mongoFindCustomerByEmail(email: string) {
 export async function mongoSaveCustomer(customerData: {
   needsBasicDetails?:boolean;
   signupConsent?: import('../shared/signupConsent').SignupConsent;
+  marketingPreference?: import('../shared/marketingConsent').MarketingPreference;
   id?: string;
   name: string;
   email: string;
@@ -551,6 +552,7 @@ export async function mongoSaveCustomer(customerData: {
     createdAt: now, updatedAt: now,
     ...(customerData.needsBasicDetails?{needsBasicDetails:true}:{}),
     ...(customerData.signupConsent?{signupConsent:customerData.signupConsent}:{}),
+    ...(customerData.marketingPreference?{marketingPreference:customerData.marketingPreference}:{}),
   };
   if(!client)throw Error('Database unavailable');
   const hashes=identityHashes(newCustomer);

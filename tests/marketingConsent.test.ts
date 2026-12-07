@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {marketingSubscribed,recordMarketingPreference,MARKETING_CONSENT_VERSION} from '../shared/marketingConsent';
-import {brevoMarketingStatus} from '../server/brevoMarketing';
+import {brevoMarketingStatus,marketingSyncConfigured} from '../server/brevoMarketing';
 test('marketing defaults off; only explicit boolean is recorded',()=>{
  assert.equal(marketingSubscribed(undefined),false);
  assert.equal(recordMarketingPreference('true','signup'),null);
@@ -12,10 +12,14 @@ test('marketing defaults off; only explicit boolean is recorded',()=>{
  assert.equal(marketingSubscribed(recordMarketingPreference(false,'profile')),false);
 });
 test('Brevo status is read-only and does not disclose credentials',async()=>{
- const env={BREVO_API_KEY:'fake-secret',BREVO_LIST_ID:'8',BREVO_MANUAL_LIST_ID:'9',BREVO_SENDER_EMAIL:'offers@example.com',BREVO_SENDER_NAME:'Example',BREVO_REPLY_TO:'help@example.com'};
+ const env={BREVO_API_KEY:'fake-secret',BREVO_LIST_ID:'8',BREVO_MANUAL_LIST_ID:'9',BREVO_SENDER_EMAIL:'offers@jamebouquets.in',BREVO_SENDER_NAME:'Example',BREVO_REPLY_TO:'help@example.com'};
  const mocked:typeof fetch=async (input,init)=>{assert.ok(['https://api.brevo.com/v3/contacts/lists/8','https://api.brevo.com/v3/contacts/lists/9'].includes(String(input)));assert.equal(new Headers(init?.headers).get('api-key'),'fake-secret');return new Response('{}',{status:200});};
  assert.deepEqual(await brevoMarketingStatus(mocked,env),{configured:true,connected:true,listId:8,manualListId:9});
  assert.deepEqual(await brevoMarketingStatus(mocked,{}),{configured:false,connected:false});
+ assert.equal(marketingSyncConfigured(env),true);
+ assert.equal(marketingSyncConfigured({...env,BREVO_CAMPAIGNS_ENABLED:'false'}),true);
+ assert.equal(marketingSyncConfigured({...env,BREVO_SENDER_EMAIL:'wrong@jamebouquets.in'}),false);
+ assert.equal(marketingSyncConfigured({...env,BREVO_MANUAL_LIST_ID:'8'}),false);
 });
 
 import {campaignFields,campaignHtml} from '../shared/marketingCampaign';

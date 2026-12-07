@@ -12,7 +12,7 @@ import {validSignupConsent,recordSignupConsent} from './shared/signupConsent';
 import {marketingSubscribed,recordMarketingPreference} from './shared/marketingConsent';
 import {mongoSetMarketingPreference} from './server/mongodb';
 import {brevoMarketingStatus,removeMarketingContact} from './server/brevoMarketing';
-import {marketingEnabled,reconcileMarketing,saveMarketingDraft,marketingHistory,testMarketingDraft,marketingReport,queueMarketing,cancelMarketing,drainMarketing} from './server/marketingCampaigns';
+import {marketingEnabled,reconcileMarketing,syncMarketingIfConfigured,saveMarketingDraft,marketingHistory,testMarketingDraft,marketingReport,queueMarketing,cancelMarketing,drainMarketing} from './server/marketingCampaigns';
 import {setAccountDeletion,processDueAccountDeletions,finalizeAccountDeletion,accountOrderFilter} from './server/mongodb';
 import {VIP_RANKS,DEFAULT_VIP_BADGES,resolveVipBadge,type VipBadgeVersion,type VipBadgeRule} from './shared/vipBadges';
 import {customerRewards} from './server/rewards';
@@ -1055,6 +1055,7 @@ async function startServer() {
     try {
       const user=await mongoCompleteBasicDetails(auth.email,name.trim(),phone.trim(),consent,recordMarketingPreference(req.body?.marketingConsent,'signup')||undefined);
       if(!user)return res.status(409).json({error:'Your profile could not be completed. Sign in and try again.'});
+      if(marketingSubscribed(user.marketingPreference))void getMongoDb().then(db=>db&&syncMarketingIfConfigured(db)).catch(()=>{});
       return res.json({success:true,user});
     }catch{return res.status(503).json({error:'Could not save details. Please retry.'});}
   });
@@ -1072,10 +1073,11 @@ async function startServer() {
       if (typeof name !== 'string' || name.trim().length < 2 || name.length > 120 || /[<>\x00-\x1f]/.test(name) || typeof email !== 'string' || email.length > 254 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(normalizedEmail) || typeof phone !== 'string' || (!staged && !/^\+?[0-9]{10,15}$/.test(phone.trim())) || (address != null && (typeof address !== 'string' || address.length > 500 || /[<>\x00-\x1f]/.test(address))) || typeof password !== 'string' || password.length > 128) return res.status(400).json({ success: false, error: 'Invalid registration details.' });
       if (normalizedEmail === ADMIN_EMAIL || await mongoFindCustomerByEmail(normalizedEmail)) return existingSignup(res);
       if (password.length < 8 || !/[a-z]/i.test(password) || !/[0-9]/.test(password) || !/[^a-z0-9\s]/i.test(password)) return res.status(400).json({ success: false, error: 'Use at least 8 characters with a letter, number and symbol.' });
-      const saved = await mongoSaveCustomer({ name: String(name).trim(), email: normalizedEmail, phone: String(phone).trim(), address: String(address || '').trim(), password, isVerified: true, signupConsent, needsBasicDetails:staged });
+      const saved = await mongoSaveCustomer({ name: String(name).trim(), email: normalizedEmail, phone: String(phone).trim(), address: String(address || '').trim(), password, isVerified: true, signupConsent, needsBasicDetails:staged, ...(!staged?{marketingPreference:recordMarketingPreference(req.body?.marketingConsent,'signup')||undefined}:{}) });
       if (!saved) return res.status(503).json({ success: false, connected: false, error: 'Database is unavailable. Please try again.' });
       const token = signToken({ role: 'customer', email: normalizedEmail,sessionVersion:saved.sessionVersion||'' }, 60 * 60 * 24 * 30);
       setAuthCookie(res, CUSTOMER_COOKIE, token, 60 * 60 * 24 * 30);
+      if(!staged&&marketingSubscribed(saved.marketingPreference))void getMongoDb().then(db=>db&&syncMarketingIfConfigured(db)).catch(()=>{});
       return res.json({ success: true, connected: true, user: saved });
     } catch (err: any) {
       if (err?.code === 11000) return existingSignup(res);
@@ -1168,6 +1170,7 @@ async function startServer() {
       if(!preference)return res.status(400).json({error:'Choose whether to receive promotional email.'});
       if(!await mongoSetMarketingPreference(auth.email,preference))return res.status(409).json({error:'Email preference could not be saved for this account.'});
       if(!preference.subscribed){try{await removeMarketingContact(auth.email,true);}catch{/* Pre-dispatch reconciliation retries removal. */}}
+      if(preference.subscribed)void getMongoDb().then(db=>db&&syncMarketingIfConfigured(db)).catch(()=>{});
       return res.json({subscribed:preference.subscribed,campaignsEnabled:marketingEnabled()});
     }catch{return res.status(503).json({error:'Could not save email preferences.'});}
   });
@@ -2950,7 +2953,8 @@ async function startServer() {
   setInterval(()=>void getMongoDb().then(db=>db&&promoteScheduledSite(db)).catch(()=>{}),30000).unref();
   startShadowfaxReconciliation(trackingOrders);
   setInterval(()=>{if(marketingEnabled())void getMongoDb().then(db=>db&&drainMarketing(db)).catch(()=>{});},15000).unref();
-  setInterval(()=>{if(marketingEnabled())void getMongoDb().then(db=>db&&reconcileMarketing(db)).catch(()=>{});},120000).unref();
+  void getMongoDb().then(db=>db&&syncMarketingIfConfigured(db)).catch(()=>{});
+  setInterval(()=>{void getMongoDb().then(db=>db&&syncMarketingIfConfigured(db)).catch(()=>{});},120000).unref();
   void drainOrderMail();setInterval(()=>void drainOrderMail(),30000).unref();
   void processDueAccountDeletions().catch(()=>{});
   setInterval(()=>void processDueAccountDeletions().catch(()=>{}),15*60*1000).unref();
