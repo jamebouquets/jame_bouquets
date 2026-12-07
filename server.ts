@@ -9,9 +9,9 @@ import {mongoRefundWithPayout} from './server/mongodb';
 import { isStockAdjustmentAmount } from './shared/stockRules';
 import {OAuth2Client} from 'google-auth-library';
 import {validSignupConsent,recordSignupConsent} from './shared/signupConsent';
-import {marketingSubscribed,recordMarketingPreference} from './shared/marketingConsent';
+import {marketingSubscribed,recordMarketingPreference,recordResubscribeRequest} from './shared/marketingConsent';
 import {mongoSetMarketingPreference} from './server/mongodb';
-import {brevoMarketingStatus,removeMarketingContact} from './server/brevoMarketing';
+import {brevoMarketingStatus,removeMarketingContact,marketingContactSuppressed} from './server/brevoMarketing';
 import {marketingEnabled,reconcileMarketing,syncMarketingIfConfigured,saveMarketingDraft,marketingHistory,testMarketingDraft,marketingReport,queueMarketing,cancelMarketing,drainMarketing} from './server/marketingCampaigns';
 import {setAccountDeletion,processDueAccountDeletions,finalizeAccountDeletion,accountOrderFilter} from './server/mongodb';
 import {VIP_RANKS,DEFAULT_VIP_BADGES,resolveVipBadge,type VipBadgeVersion,type VipBadgeRule} from './shared/vipBadges';
@@ -1160,7 +1160,10 @@ async function startServer() {
   app.get('/api/customers/marketing-preference',requireClientHeader,async(req,res)=>{
     try{const auth=await getCustomerAuth(req);if(auth?.role!=='customer'||!auth.email)return res.sendStatus(401);
       const account=await mongoFindCustomerByEmail(auth.email);if(!account)return res.sendStatus(404);
-      return res.json({subscribed:!account.accountDeletion&&marketingSubscribed(account.marketingPreference),campaignsEnabled:marketingEnabled()});
+      const pending=Boolean(account.marketingPreference?.resubscribeRequestedAt);
+      let subscribed=!account.accountDeletion&&marketingSubscribed(account.marketingPreference);
+      if(subscribed&&await marketingContactSuppressed(auth.email)){subscribed=false;}
+      return res.json({subscribed,pending,campaignsEnabled:marketingEnabled()});
     }catch{return res.status(503).json({error:'Could not load email preferences.'});}
   });
   app.put('/api/customers/marketing-preference',requireClientHeader,async(req,res)=>{
@@ -1168,10 +1171,19 @@ async function startServer() {
       if(!allowLoginAttempt('marketing-pref:'+auth.email,15))return res.sendStatus(429);
       const preference=recordMarketingPreference(req.body?.subscribed,'profile');
       if(!preference)return res.status(400).json({error:'Choose whether to receive promotional email.'});
+      if(preference.subscribed){
+        const account=await mongoFindCustomerByEmail(auth.email);
+        if(!account?.isVerified||account.accountDeletion||account.needsBasicDetails)return res.status(409).json({error:'Complete your verified account before subscribing.'});
+        if(await marketingContactSuppressed(auth.email)){
+          if(!await mongoSetMarketingPreference(auth.email,recordResubscribeRequest()))return res.status(409).json({error:'Could not record renewed consent.'});
+          try{await removeMarketingContact(auth.email,true);}catch{/* Provider suppression still applies. */}
+          return res.json({subscribed:false,pending:true,campaignsEnabled:marketingEnabled()});
+        }
+      }
       if(!await mongoSetMarketingPreference(auth.email,preference))return res.status(409).json({error:'Email preference could not be saved for this account.'});
       if(!preference.subscribed){try{await removeMarketingContact(auth.email,true);}catch{/* Pre-dispatch reconciliation retries removal. */}}
       if(preference.subscribed)void getMongoDb().then(db=>db&&syncMarketingIfConfigured(db)).catch(()=>{});
-      return res.json({subscribed:preference.subscribed,campaignsEnabled:marketingEnabled()});
+      return res.json({subscribed:preference.subscribed,pending:false,campaignsEnabled:marketingEnabled()});
     }catch{return res.status(503).json({error:'Could not save email preferences.'});}
   });
   app.get('/api/admin/marketing/status',requireOwner,requireClientHeader,async(_req,res)=>{

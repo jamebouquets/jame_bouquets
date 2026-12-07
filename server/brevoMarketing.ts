@@ -34,3 +34,5 @@ export async function removeMarketingContact(email:string,allLists=false){
  const {listId,manualListId}=marketingConfig();
  try{await brevoRequest('contacts/'+encodeURIComponent(email),'PUT',{unlinkListIds:allLists?[listId,manualListId]:[listId]});}catch(e){if(!(e instanceof BrevoError&&e.status===404))throw e;}
 }
+
+export async function marketingContactSuppressed(email:string){const {listId,manualListId}=marketingConfig();const contact=await readBrevoContact(email);return providerSuppressed(contact,listId)||providerSuppressed(contact,manualListId);}

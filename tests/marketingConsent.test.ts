@@ -48,3 +48,6 @@ test('campaign audience is explicit and maps to distinct configured lists',()=>{
  assert.throws(()=>audienceListIds(undefined,8,9));
  assert.throws(()=>audienceListIds('both',8,8));
 });
+
+import {recordResubscribeRequest} from '../shared/marketingConsent';
+test('renewed consent for provider-blocked contacts remains non-sendable',()=>{const p=recordResubscribeRequest(new Date('2026-12-07T00:00:00Z'));assert.equal(p.resubscribeRequestedAt,'2026-12-07T00:00:00.000Z');assert.equal(marketingSubscribed(p),false);});
