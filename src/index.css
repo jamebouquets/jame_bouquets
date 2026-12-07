@@ -1857,3 +1857,28 @@ html.jb-studio-document,html.jb-studio-document body,html.jb-studio-document #ro
 .site-shell .jb-search-popup > div:nth-child(2){position:static!important;border:0;padding:4px 0 0;box-shadow:none}
 @keyframes jb-search-in{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){.site-shell .jb-nav-inner .jb-search-popup{animation:none}}
+
+/* Mobile touch feedback: preserve layout and transaction behaviour. */
+.jb-touch-spinner{display:none}
+@media (hover:none) and (pointer:coarse) and (prefers-reduced-motion:no-preference){
+ .site-shell:not([data-studio-preview="true"]) button:enabled:not([role="tab"]):not(.jb-product-gallery) {
+  transition:scale 160ms cubic-bezier(.2,.8,.2,1),background-color 160ms,color 160ms,opacity 160ms;
+ }
+ .site-shell:not([data-studio-preview="true"]) button:enabled:not([role="tab"]):not(.jb-product-gallery):active {
+  scale:.96;transform:none;
+ }
+ .site-shell:not([data-studio-preview="true"]) :is(.jb-hero-nav button,.catalog-filter-trigger,.jb-shop-filter,.jb-nav-inner button):enabled:active {
+  animation:jb-touch-flash 220ms ease-out;
+ }
+ .site-shell:not([data-studio-preview="true"]) .jb-wish-button:enabled:active {scale:.91;transform:none}
+ .site-shell:not([data-studio-preview="true"]) button[aria-busy="true"] {cursor:progress}
+ .site-shell:not([data-studio-preview="true"]) .jb-touch-spinner {display:inline-block;width:1em;height:1em;flex:none;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:jb-touch-spin .65s linear infinite;vertical-align:middle;margin-inline-end:.4em}
+ .site-shell:not([data-studio-preview="true"]) .jb-touch-success {animation:jb-touch-success-in 260ms cubic-bezier(.2,.8,.2,1)}
+}
+@keyframes jb-touch-flash {0%{filter:brightness(1)}35%{filter:brightness(.88)}100%{filter:brightness(1)}}
+@keyframes jb-touch-spin {to{transform:rotate(360deg)}}
+@keyframes jb-touch-success-in {from{opacity:0;scale:.82}to{opacity:1;scale:1}}
+@media(prefers-reduced-motion:reduce){
+ .site-shell button:active{scale:1!important;transform:none!important;animation:none!important}
+ .site-shell .jb-touch-spinner,.site-shell .jb-touch-success{animation:none!important}
+}
