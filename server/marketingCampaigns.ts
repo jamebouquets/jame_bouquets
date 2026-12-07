@@ -27,7 +27,7 @@ export function reconcileMarketing(db:Db){
   const members=new Map(remote.filter(c=>emailOK(c.email)).map(c=>[String(c.email).toLowerCase(),c]));
   for(const email of members.keys())if(!eligible.has(email)){await removeMarketingContact(email);removed++;}
   for(const [email,row] of eligible){
-    const contact=members.get(email)||await readBrevoContact(email);
+    const contact=await readBrevoContact(email);
     if(providerSuppressed(contact,listId)){
       const next=recordMarketingPreference(false,'brevo')!;
       const filter={id:row.id,'marketingPreference.recordedAt':row.marketingPreference.recordedAt,'marketingPreference.subscribed':true};
@@ -38,7 +38,7 @@ export function reconcileMarketing(db:Db){
     }
     const current=await customers.findOne({...listFilter,email,'marketingPreference.recordedAt':row.marketingPreference.recordedAt});
     if(!current||!marketingSubscribed(current.marketingPreference)){if(members.has(email))await removeMarketingContact(email);continue;}
-    if(!members.has(email)){
+    if(!contact||!Array.isArray(contact.listIds)||!contact.listIds.includes(listId)){
       if(contact)await brevoRequest('contacts/'+encodeURIComponent(email),'PUT',{listIds:[listId]});
       else await brevoRequest('contacts','POST',{email,listIds:[listId],updateEnabled:false});
     }

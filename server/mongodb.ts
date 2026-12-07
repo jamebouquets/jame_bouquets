@@ -45,7 +45,7 @@ export async function setAccountDeletion(email:string,action:'request'|'withdraw
   if(action==='request'&&account.accountDeletion){updated=sanitizeCustomer(account);return;}
   const settings=await database.collection('reward_restriction_settings').findOne({key:'active'},{session});
   const days=Number.isInteger(settings?.waitingDays)?Math.min(90,Math.max(7,settings!.waitingDays)):30;
-  const patch=action==='request'?{$set:{accountDeletion:{requestedAt:new Date().toISOString(),dueAt:new Date(Date.now()+days*86400000).toISOString()}}}:{$unset:{accountDeletion:''}};
+  const patch=action==='request'?{$set:{accountDeletion:{requestedAt:new Date().toISOString(),dueAt:new Date(Date.now()+days*86400000).toISOString()},...(account.marketingPreference?.subscribed===true?{marketingPreference:{...account.marketingPreference,subscribed:false,source:'profile',recordedAt:new Date().toISOString()}}:{})}}:{$unset:{accountDeletion:''}};
   for(const name of ['customers','Customerinfo']){const row=await database.collection(name).findOneAndUpdate({id:account.id},patch as any,{session,returnDocument:'after'});if(name==='customers')updated=sanitizeCustomer(row);}
   await database.collection('admin_audit').insertOne({action:'customer_deletion_'+action,targetId:account.id,actor:'customer',at:new Date().toISOString()},{session});
  }));

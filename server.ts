@@ -1167,7 +1167,7 @@ async function startServer() {
       const preference=recordMarketingPreference(req.body?.subscribed,'profile');
       if(!preference)return res.status(400).json({error:'Choose whether to receive promotional email.'});
       if(!await mongoSetMarketingPreference(auth.email,preference))return res.status(409).json({error:'Email preference could not be saved for this account.'});
-      if(marketingEnabled()&&!preference.subscribed){try{await removeMarketingContact(auth.email);}catch{/* Periodic and pre-dispatch reconciliation retries removal. */}}
+      if(!preference.subscribed){try{await removeMarketingContact(auth.email);}catch{/* Pre-dispatch reconciliation retries removal. */}}
       return res.json({subscribed:preference.subscribed,campaignsEnabled:marketingEnabled()});
     }catch{return res.status(503).json({error:'Could not save email preferences.'});}
   });
@@ -1286,7 +1286,7 @@ async function startServer() {
       const digest=crypto.createHmac('sha256',AUTH_SECRET).update('account-deletion:'+key+':'+otp).digest('hex');
       if(digest!==entry.digest)return res.status(400).json({error:'Invalid or expired code.'});
       const consumed=await db.collection('account_deletion_otp').deleteOne({_id:key as any,digest,expiresAt:{$gt:new Date()}});if(!consumed.deletedCount)return res.status(409).json({error:'Code already used.'});
-      const user=await setAccountDeletion(auth.email,action);if(!user)return res.sendStatus(503);return res.json({user});
+      const user=await setAccountDeletion(auth.email,action);if(!user)return res.sendStatus(503);if(action==='request'){try{await removeMarketingContact(auth.email);}catch{/* Reconciliation excludes deletion-pending accounts. */}}return res.json({user});
     }catch{return res.status(503).json({error:'Could not update deletion request. Request a new code.'});}
   });
   app.get('/api/admin/reward-restrictions',requireOwner,async(req,res)=>{
