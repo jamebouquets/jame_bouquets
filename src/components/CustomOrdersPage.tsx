@@ -41,7 +41,7 @@ export default function CustomOrdersPage({theme='default',pricing=DEFAULT_CUSTOM
     setBusy(true);try{const result=await onSubmit({flowers,flowerColors:flowerColors.trim(),wrapperColor:wrapperColor.trim(),wrapperType,decorations,customDecoration:customDecoration.trim(),customMessage:customMessage.trim(),extraNotes:extraNotes.trim(),deliveryDate,name:name.trim(),email:email.trim(),phone:phone.trim(),callTimeSlot,address:address.trim(),city:city.trim(),pincode:pincode.trim(),orderConsent:orderConsentInput(adult,agree),...(imageData?{referenceImageData:imageData}:{})});setSuccess(result.orderNumber);setConfirmCall(false);window.scrollTo({top:0,behavior:'smooth'});}catch(e){setError(e instanceof Error?e.message:'We could not send your enquiry. Try again.');setConfirmCall(false);}finally{setBusy(false);}};
   const field='mt-2 w-full border border-stone-300 bg-white px-4 py-3 text-sm text-stone-900 outline-none focus:border-current';
   const nav=(value:string,label:string)=> <button onClick={()=>{setStep(value as any);setError('');}} className={'block w-full px-4 py-3 text-left text-sm transition '+(step===value?'bg-white/15 font-semibold':'opacity-80 hover:bg-white/10')}>{label}</button>;
-  return <main className="min-h-[calc(100vh-76px)]" style={{'--custom-accent':accent} as CSSProperties}>
+  return <main className="jb-custom-review min-h-[calc(100vh-76px)]" style={{'--custom-accent':accent} as CSSProperties}>
     <div className="grid min-h-[calc(100vh-76px)] grid-cols-1 lg:grid-cols-[210px_minmax(0,1fr)_290px]">
       <aside className="bg-[var(--custom-accent)] py-5 text-white lg:min-h-full">
         <button onClick={onBack} className="mx-4 mb-5 flex items-center gap-2 text-xs opacity-80"><ArrowLeft size={15}/> Back to shop</button>
