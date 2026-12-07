@@ -1857,3 +1857,47 @@ html.jb-studio-document,html.jb-studio-document body,html.jb-studio-document #ro
 .site-shell .jb-search-popup > div:nth-child(2){position:static!important;border:0;padding:4px 0 0;box-shadow:none}
 @keyframes jb-search-in{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){.site-shell .jb-nav-inner .jb-search-popup{animation:none}}
+
+/* UI/UX review preview: scoped to the three storefront pages. */
+.site-shell:not([data-studio-preview="true"]) #shop-section {
+  --review-control:44px; --review-gap:16px;
+}
+.site-shell:not([data-studio-preview="true"]) #shop-section .jb-catalog-grid {gap:16px}
+.site-shell:not([data-studio-preview="true"]) #shop-section .jb-product-card {border-radius:16px; min-width:0}
+.site-shell:not([data-studio-preview="true"]) #shop-section .jb-card-image {border-radius:10px}
+.site-shell:not([data-studio-preview="true"]) #shop-section [data-flow-box="product.card.body"] {padding:12px; gap:8px}
+.site-shell:not([data-studio-preview="true"]) #shop-section .jb-card-title {font-size:16px!important;line-height:1.4!important;min-height:2.8em}
+.site-shell:not([data-studio-preview="true"]) #shop-section .catalog-stock {font-size:12px;line-height:1.5}
+.site-shell:not([data-studio-preview="true"]) #shop-section [data-flow-box="product.card.price-actions"] {gap:8px}
+.site-shell:not([data-studio-preview="true"]) #shop-section [data-flow-box="product.card.price-actions"] button {min-height:44px;border-radius:8px;flex-shrink:0}
+.site-shell:not([data-studio-preview="true"]) #shop-section .jb-card-buy {font-size:13px;min-width:0;flex-shrink:1}
+.site-shell:not([data-studio-preview="true"]) #shop-section button[aria-label^="Add "][aria-label$=" to cart"] {width:44px}
+.site-shell:not([data-studio-preview="true"]) #shop-section[data-catalog-page] .catalog-search {height:44px;border-radius:8px;font-size:16px}
+.site-shell:not([data-studio-preview="true"]) #shop-section[data-catalog-page] .catalog-filter-trigger {width:44px;height:44px;border-radius:8px}
+.site-shell:not([data-studio-preview="true"]) #shop-section[data-catalog-page] .catalog-heading h2 {font-size:clamp(24px,3vw,32px)!important;line-height:1.2!important}
+.site-shell:not([data-studio-preview="true"]) #shop-section[data-catalog-page] .catalog-stock {color:#595959!important}
+.site-shell:not([data-studio-preview="true"]) #shop-section[data-catalog-page] .jb-card-buy {background:#292524!important;color:white!important;border-color:#292524}
+.site-shell:not([data-studio-preview="true"]) #shop-section .jb-catalog-grid:has(.jb-motion-card:hover) .jb-motion-card:not(:hover) {opacity:1}
+.site-shell:not([data-studio-preview="true"]) .jb-cinematic .jb-hero-nav {gap:16px}
+.site-shell:not([data-studio-preview="true"]) .jb-cinematic .jb-hero-nav button {min-height:44px;font-size:14px;line-height:1.25;flex:1 1 0}
+.site-shell:not([data-studio-preview="true"]) .jb-cinematic .jb-play-toggle {min-width:44px;min-height:44px}
+.site-shell:not([data-studio-preview="true"]) :is(#shop-section,.jb-cinematic,.jb-custom-review) :is(button,a,input,select,textarea):focus-visible {outline:2px solid currentColor;outline-offset:3px}
+.jb-custom-review {background:var(--site-background,#faf8f5)}
+.jb-custom-review > div > section {max-width:100%;padding-block:32px}
+.jb-custom-review > div > section h1 {font-size:clamp(32px,4vw,40px);line-height:1.15}
+.jb-custom-review > div > section :is(label,legend) {font-size:14px;line-height:1.5}
+.jb-custom-review :is(input:not([type=checkbox]):not([type=range]):not([type=file]),select,textarea) {border-radius:8px;font-size:16px;min-height:48px}
+.jb-custom-review textarea {min-height:96px;resize:vertical}
+.jb-custom-review button {min-height:44px;border-radius:8px}
+.jb-custom-review label:has(input[type=file]) {border-radius:12px}
+.jb-custom-review > div > aside:last-child {border-left:1px solid #e7e5e4}
+.jb-custom-review > div > section > div:has(> button:nth-child(2)) {gap:8px}
+@media(max-width:699px){
+ .site-shell:not([data-studio-preview="true"]) #shop-section .jb-catalog-grid {gap:12px}
+ .site-shell:not([data-studio-preview="true"]) #shop-section [data-flow-box="product.card.body"] {padding:8px}
+ .site-shell:not([data-studio-preview="true"]) #shop-section .jb-card-title {font-size:14px!important}
+ .site-shell:not([data-studio-preview="true"]) .jb-cinematic .jb-hero-nav {gap:8px}
+ .site-shell:not([data-studio-preview="true"]) .jb-cinematic .jb-hero-nav button {font-size:12px;padding-inline:8px}
+ .jb-custom-review > div > section {padding:24px 16px}
+ .jb-custom-review > div > aside:last-child {border-left:0;border-top:1px solid #e7e5e4}
+}
