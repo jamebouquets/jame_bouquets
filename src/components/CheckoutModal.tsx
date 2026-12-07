@@ -489,7 +489,7 @@ export default function CheckoutModal({
                 <label className="text-xs font-medium text-stone-700" htmlFor="checkout-coupon">Coupon code (optional)</label>
                 <div className="mt-2 flex max-w-lg gap-2">
                   <input id="checkout-coupon" type="text" maxLength={30} autoCapitalize="characters" value={couponText} onChange={event => { setCouponText(event.target.value.toUpperCase()); setAppliedCoupon(null); setCouponError(''); }} placeholder="Enter code" className="min-w-0 flex-1 border border-stone-300 bg-white px-3 py-3 text-sm uppercase tracking-wide outline-none focus:border-[#650c2c]"/>
-                  <button type="button" disabled={couponBusy || !couponText.trim()} onClick={applyCoupon} className="bg-stone-900 px-5 py-3 text-xs font-medium text-white hover:bg-stone-700 disabled:opacity-40">{couponBusy ? 'Checking…' : 'Apply'}</button>
+                  <button type="button" aria-busy={couponBusy} disabled={couponBusy || !couponText.trim()} onClick={applyCoupon} className="bg-stone-900 px-5 py-3 text-xs font-medium text-white hover:bg-stone-700 disabled:opacity-40">{couponBusy && <span className="jb-touch-spinner" aria-hidden="true"/>}{couponBusy ? 'Checking…' : 'Apply'}</button>
                 </div>
                 {!effectiveEmail && <p className="mt-2 text-[11px] text-stone-500">An email address is required to validate a coupon code.</p>}
                 {couponError && <p role="alert" className="mt-2 text-xs text-red-700">{couponError}</p>}
@@ -528,7 +528,7 @@ export default function CheckoutModal({
               </div>
               <fieldset className="mt-5 space-y-3 border-t pt-4 text-xs leading-5"><legend className="font-semibold text-stone-800">Before placing your order</legend><label className="flex items-start gap-2"><input type="checkbox" checked={adult} onChange={e=>setAdult(e.target.checked)} className="mt-1 accent-[#650c2c]"/><span>I confirm that I am at least 18 years old.</span></label><label className="flex items-start gap-2"><input type="checkbox" checked={agree} onChange={e=>setAgree(e.target.checked)} className="mt-1 accent-[#650c2c]"/><span>I have read and agree to the <a className="underline" href="/?policy=terms" target="_blank" rel="noopener noreferrer">Terms &amp; Conditions</a>, <a className="underline" href="/?policy=privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>, and <a className="underline" href="/?policy=returns" target="_blank" rel="noopener noreferrer">Cancellation &amp; Refund Policy</a>.</span></label></fieldset>
               {error && <p role="alert" className="mt-5 text-sm text-red-700">{error}</p>}
-              <button type="button" onClick={() => { setError(''); if (paymentMethod === 'PREPAID') setPrepaidConfirmOpen(true); else void submitOrder(); }} disabled={busy || !adult || !agree || deliveryFee === null || (paymentMethod === 'COD' && !validShipping?.codAvailable)} className="mt-6 flex w-full items-center justify-center gap-2 bg-[#650c2c] px-6 py-4 text-sm font-semibold text-white transition hover:bg-[#4a071f] disabled:cursor-not-allowed disabled:opacity-50">{busy ? 'Placing your order…' : 'Place an Order'} <ArrowRight size={17}/></button>
+              <button type="button" onClick={() => { setError(''); if (paymentMethod === 'PREPAID') setPrepaidConfirmOpen(true); else void submitOrder(); }} aria-busy={busy} disabled={busy || !adult || !agree || deliveryFee === null || (paymentMethod === 'COD' && !validShipping?.codAvailable)} className="mt-6 flex w-full items-center justify-center gap-2 bg-[#650c2c] px-6 py-4 text-sm font-semibold text-white transition hover:bg-[#4a071f] disabled:cursor-not-allowed disabled:opacity-50">{busy && <span className="jb-touch-spinner" aria-hidden="true"/>}{busy ? 'Placing your order…' : 'Place an Order'} <ArrowRight size={17}/></button>
               <p className="mt-3 text-center text-[11px] leading-5 text-stone-500">We will confirm your order and final details with you by phone.</p>
             </aside>
           </div>
@@ -558,7 +558,7 @@ export default function CheckoutModal({
             {error && <p role="alert" className="mt-3 text-xs text-red-700">{error}</p>}
             <div className="mt-6 flex justify-end gap-3">
               <button type="button" onClick={() => { setPrepaidConfirmOpen(false); setError(''); }} className="border border-stone-300 px-5 py-3 text-xs font-medium text-stone-700 hover:bg-stone-100">Cancel</button>
-              <button type="button" disabled={busy} onClick={() => void submitOrder()} className="bg-[#650c2c] px-5 py-3 text-xs font-semibold text-white hover:bg-[#4a071f] disabled:opacity-50">{busy ? 'Placing…' : 'Okay, confirm order'}</button>
+              <button type="button" disabled={busy} onClick={() => void submitOrder()} className="bg-[#650c2c] px-5 py-3 text-xs font-semibold text-white hover:bg-[#4a071f] disabled:opacity-50">{busy && <span className="jb-touch-spinner" aria-hidden="true"/>}{busy ? 'Placing…' : 'Okay, confirm order'}</button>
             </div>
           </section>
         </div>
