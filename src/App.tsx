@@ -5,7 +5,7 @@ import {flowStyles} from '../shared/flowLayout';
 import {getProfileDesign} from '../shared/profileDesign';
 import ProfilePage from './components/ProfilePage';
 import {useWishlist} from './services/wishlist';
-import {flyBouquet} from './services/storefrontMotion';
+import {flyBouquet, storefrontTransition} from './services/storefrontMotion';
 import OptimizedProductImage from './components/OptimizedProductImage';
 import giftGuides from '../shared/giftGuides.json';
 import { updateStorefrontSeo } from './services/storefrontSeo';
@@ -339,22 +339,31 @@ export default function App() {
   };
   const navigateCatalogue=(category='ALL',preserveSearch=false)=>{
     if(studioPreview){window.parent.postMessage({type:'jb-studio-navigate',area:'catalog'},location.origin);return;}
+    const move=()=>{
     if(window.location.pathname!=='/all-products')window.history.pushState({},'','/all-products');
     setProfileOpen(false);setCustomOrdersOpen(false);setProductId(null);setAllProducts(true);setIsOwnerView(false);setSelectedCategory(category);
     if(!preserveSearch)setSearchQuery('');
     setAvailability('all');setSortBy('default');setCatalogueSeed(Math.floor(Math.random()*2147483647));window.scrollTo({top:0,behavior:'smooth'});
+    };
+    if(window.location.pathname!=='/all-products') storefrontTransition('Opening products…',move); else move();
   };
   const navigateHome = (category?: string) => {navigateCatalogue(category||'ALL');};
   const navigateCustomOrders=()=>{
     if(studioPreview){window.parent.postMessage({type:'jb-studio-navigate',area:'custom-orders'},location.origin);return;}
+    const move=()=>{
     if(window.location.pathname!=='/custom-orders')window.history.pushState({},'','/custom-orders');
     setCustomOrdersOpen(true);setProfileOpen(false);setProductId(null);setAllProducts(false);setIsOwnerView(false);window.scrollTo({top:0,behavior:'smooth'});
+    };
+    if(window.location.pathname!=='/custom-orders') storefrontTransition('Opening custom orders…',move); else move();
   };
   const goHome=()=>{
     if(studioPreview){window.parent.postMessage({type:'jb-studio-navigate',area:'home'},location.origin);return;}
+    const move=()=>{
     if(window.location.pathname!=='/')window.history.pushState({},'','/');
     setProfileOpen(false);setCustomOrdersOpen(false);setProductId(null);setAllProducts(false);setIsOwnerView(false);setSearchQuery('');
     window.scrollTo({top:0,behavior:'smooth'});
+    };
+    if(window.location.pathname!=='/') storefrontTransition('Opening home…',move); else move();
   };
 
   // Sync state with storage updates & remote MongoDB
@@ -531,9 +540,12 @@ export default function App() {
     const variant = needsSize ? productSizeFor(bouquet, size) : null;
     if (needsSize && !variant) { showToast('Select an available size first.'); return; }
     const selectedProduct = variant ? { ...bouquet, ...variant.parcel, price: variant.price, flowerCount: variant.flowerCount, imageUrl: productPhotosFor(bouquet,variant.size)[0] || bouquet.imageUrl } : bouquet;
-    setPreferredDeliveryMode(deliveryMode);
-    setDirectBuyItems([{ bouquet: selectedProduct, quantity, selectedSize: size }]);
-    setCheckoutModalOpen(true);
+    const openCheckout = () => {
+      setPreferredDeliveryMode(deliveryMode);
+      setDirectBuyItems([{ bouquet: selectedProduct, quantity, selectedSize: size }]);
+      setCheckoutModalOpen(true);
+    };
+    if(studioPreview) openCheckout(); else storefrontTransition('Opening delivery details…',openCheckout);
   };
 
   // Order Placement
@@ -1233,10 +1245,12 @@ renderCatalogue(true)
           onUpdateQuantity={handleUpdateCartQuantity}
           onRemoveItem={handleRemoveCartItem}
           onCheckout={() => {
-            setCartDrawerOpen(false);
-            setDirectBuyItems(null);
-            setPreferredDeliveryMode('standard');
-            setCheckoutModalOpen(true);
+            storefrontTransition('Opening delivery details…',()=>{
+              setCartDrawerOpen(false);
+              setDirectBuyItems(null);
+              setPreferredDeliveryMode('standard');
+              setCheckoutModalOpen(true);
+            });
           }}
         />
       )}
