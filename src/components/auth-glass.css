@@ -41,3 +41,5 @@
 .ag-panel footer .ag-mode-switch button:hover{color:#45142a;text-shadow:0 0 8px #fff}
 .ag-panel footer .ag-mode-switch button:focus-visible{outline:2px solid #84576b;outline-offset:-3px}
 @media(prefers-reduced-motion:reduce){.ag-mode-thumb{transition:none}}
+
+.ag-panel .ag-signup-terms{font-size:11px;line-height:1.5;color:inherit;opacity:.82;margin:2px 0;text-align:center}.ag-panel .ag-check{align-items:flex-start}.ag-panel .ag-check input{margin-top:2px;flex-shrink:0}

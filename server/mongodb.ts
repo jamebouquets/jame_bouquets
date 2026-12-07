@@ -576,7 +576,7 @@ export async function mongoCompleteBasicDetails(email:string,name:string,phone:s
     if(!current.needsBasicDetails){if(current.phone===phone&&current.name===name)result=sanitizeCustomer(current);return;}
     const hashes=identityHashes({...current,email,phone});
     const restricted=await database.collection('deleted_reward_identities').findOne({active:true,phoneHash:hashes.phoneHash},{session});
-    const patch={name,phone,signupConsent:consent,needsBasicDetails:false,...(marketingPreference?{marketingPreference}:{}),updatedAt:new Date().toISOString(),...(restricted&&!current.rewardRestriction?{rewardRestriction:{reason:'identity_review_required'}}:{})};
+    const patch={name,phone,signupConsent:consent,needsBasicDetails:false,...(!current.marketingPreference&&marketingPreference?{marketingPreference}:{}),updatedAt:new Date().toISOString(),...(restricted&&!current.rewardRestriction?{rewardRestriction:{reason:'identity_review_required'}}:{})};
     const updated=await database.collection('customers').findOneAndUpdate(filter,{$set:patch},{session,returnDocument:'after'});
     await database.collection('Customerinfo').updateOne(filter,{$set:patch},{session});
     result=sanitizeCustomer(updated);
