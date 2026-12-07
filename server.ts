@@ -9,6 +9,9 @@ import {mongoRefundWithPayout} from './server/mongodb';
 import { isStockAdjustmentAmount } from './shared/stockRules';
 import {OAuth2Client} from 'google-auth-library';
 import {validSignupConsent,recordSignupConsent} from './shared/signupConsent';
+import {marketingSubscribed,recordMarketingPreference} from './shared/marketingConsent';
+import {mongoSetMarketingPreference} from './server/mongodb';
+import {brevoMarketingStatus} from './server/brevoMarketing';
 import {setAccountDeletion,processDueAccountDeletions,finalizeAccountDeletion,accountOrderFilter} from './server/mongodb';
 import {VIP_RANKS,DEFAULT_VIP_BADGES,resolveVipBadge,type VipBadgeVersion,type VipBadgeRule} from './shared/vipBadges';
 import {customerRewards} from './server/rewards';
@@ -1049,7 +1052,7 @@ async function startServer() {
     const consent=recordSignupConsent(req.body?.consent);
     if(!consent||typeof name!=='string'||name.trim().length<2||name.length>120||/[<>\x00-\x1f]/.test(name)||typeof phone!=='string'||!/^\+?[0-9]{10,15}$/.test(phone.trim()))return res.status(400).json({error:'Enter your full name, a valid phone number and confirm consent.'});
     try {
-      const user=await mongoCompleteBasicDetails(auth.email,name.trim(),phone.trim(),consent);
+      const user=await mongoCompleteBasicDetails(auth.email,name.trim(),phone.trim(),consent,recordMarketingPreference(req.body?.marketingConsent,'signup')||undefined);
       if(!user)return res.status(409).json({error:'Your profile could not be completed. Sign in and try again.'});
       return res.json({success:true,user});
     }catch{return res.status(503).json({error:'Could not save details. Please retry.'});}
@@ -1148,6 +1151,27 @@ async function startServer() {
     } catch (err: any) {
       return res.status(500).json({ authenticated: false, error: 'Request failed. Please try again.' });
     }
+  });
+
+  // Marketing preferences are intentionally local until verified provider sync is enabled.
+  app.get('/api/customers/marketing-preference',requireClientHeader,async(req,res)=>{
+    try{const auth=await getCustomerAuth(req);if(auth?.role!=='customer'||!auth.email)return res.sendStatus(401);
+      const account=await mongoFindCustomerByEmail(auth.email);if(!account)return res.sendStatus(404);
+      return res.json({subscribed:!account.accountDeletion&&marketingSubscribed(account.marketingPreference),campaignsEnabled:false});
+    }catch{return res.status(503).json({error:'Could not load email preferences.'});}
+  });
+  app.put('/api/customers/marketing-preference',requireClientHeader,async(req,res)=>{
+    try{const auth=await getCustomerAuth(req);if(auth?.role!=='customer'||!auth.email)return res.sendStatus(401);
+      if(!allowLoginAttempt('marketing-pref:'+auth.email,15))return res.sendStatus(429);
+      const preference=recordMarketingPreference(req.body?.subscribed,'profile');
+      if(!preference)return res.status(400).json({error:'Choose whether to receive promotional email.'});
+      if(!await mongoSetMarketingPreference(auth.email,preference))return res.status(409).json({error:'Email preference could not be saved for this account.'});
+      return res.json({subscribed:preference.subscribed,campaignsEnabled:false});
+    }catch{return res.status(503).json({error:'Could not save email preferences.'});}
+  });
+  app.get('/api/admin/marketing/status',requireOwner,requireClientHeader,async(_req,res)=>{
+    const status=await brevoMarketingStatus();
+    return res.json({...status,campaignsEnabled:false});
   });
 
   async function customerImage(value:unknown,folder:string){

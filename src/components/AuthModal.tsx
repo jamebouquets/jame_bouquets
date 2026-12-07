@@ -61,6 +61,7 @@ export default function AuthModal({isOpen,initialMode='login',onClose,onLoginSuc
   const [owner,setOwner]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[cooldown,setCooldown]=useState(0);
   const [pin,setPin]=useState(''),[requiresPin,setRequiresPin]=useState(false),[trustDevice,setTrustDevice]=useState(false);
   const [existingEmail,setExistingEmail]=useState('');
+  const [marketingConsent,setMarketingConsent]=useState(false);
   const normalizedEmail=email.trim().toLowerCase();
   const duplicate=step==='register'&&Boolean(existingEmail)&&existingEmail===normalizedEmail;
   useEffect(()=>{
@@ -78,7 +79,7 @@ export default function AuthModal({isOpen,initialMode='login',onClose,onLoginSuc
   const lock=useRef(false),dialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{const d=dialog.current;if(isOpen&&!d?.open)d?.showModal();return()=>d?.close();},[isOpen]);
   useEffect(()=>{if(cooldown){const id=setTimeout(()=>setCooldown(cooldown-1),1000);return()=>clearTimeout(id);}},[cooldown]);
-  function change(next:Step){setStep(next);setError('');setNotice('');setPassword('');setOtp('');setProof('');setAgree(false);setOwner(false);setPin('');setRequiresPin(false);setTrustDevice(false);}
+  function change(next:Step){setStep(next);setError('');setNotice('');setPassword('');setOtp('');setProof('');setAgree(false);setMarketingConsent(false);setOwner(false);setPin('');setRequiresPin(false);setTrustDevice(false);}
   const consent={adult:agree,privacyAccepted:agree,termsAccepted:agree,version:SIGNUP_CONSENT_VERSION};
   async function run(task:()=>Promise<void>){if(lock.current)return;lock.current=true;setBusy(true);setError('');try{await task();}catch(e){
     if(e instanceof OwnerMfaRequired){setOwner(true);setRequiresPin(e.requiresPin);setOtp('');setPin('');setError(e.message);}
@@ -106,7 +107,7 @@ export default function AuthModal({isOpen,initialMode='login',onClose,onLoginSuc
       if(!data.user)throw Error('Account creation failed.');
       change('details');setNotice('Account created successfully.');
     }
-    if(step==='details'){const data=await post('customers/basic-details',{name,phone,consent});if(!data.user)throw Error('Could not save your details.');onRegisterSuccess(data.user);signedIn(data);}
+    if(step==='details'){const data=await post('customers/basic-details',{name,phone,consent,marketingConsent});if(!data.user)throw Error('Could not save your details.');onRegisterSuccess(data.user);signedIn(data);}
   });}
   const policy=<label className="ag-check"><input type="checkbox" checked={agree} required onChange={e=>setAgree(e.target.checked)}/><span>I’m 18 or older and agree to the <a href="/?policy=privacy" target="_blank" rel="noreferrer">Privacy Policy</a> and <a href="/?policy=terms" target="_blank" rel="noreferrer">Terms and Conditions</a>.</span></label>;
   const headings={login:'Welcome back',register:'Create an account',otp:'Check your email',password:'Set a password',details:'Your basic details',recover:'Reset your password'};
@@ -125,6 +126,7 @@ export default function AuthModal({isOpen,initialMode='login',onClose,onLoginSuc
     {step==='otp'&&<><p>Enter the six-digit code sent to {email}.</p><label>Verification code<input autoComplete="one-time-code" required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={otp} onChange={e=>setOtp(e.target.value)}/></label><div className="ag-row"><button type="button" disabled={cooldown>0} onClick={()=>void run(sendCode)}>{cooldown?'Resend in '+cooldown+'s':'Resend code'}</button><button type="button" onClick={()=>change('register')}>Change email</button></div></>}
     {step==='details'&&<><label>Your full name<input required minLength={2} maxLength={120} autoComplete="name" value={name} onChange={e=>setName(e.target.value)}/></label><label>Phone number<input type="tel" pattern="[+]?[0-9]{10,15}" required autoComplete="tel" value={phone} onChange={e=>setPhone(e.target.value)}/></label></>}
     {(step==='register'||step==='details')&&policy}
+    {step==='details'&&<label className="ag-check"><input type="checkbox" checked={marketingConsent} onChange={e=>setMarketingConsent(e.target.checked)}/><span>Send me Jame Bouquets offers and product updates by email (optional). I can unsubscribe at any time.</span></label>}
     {error&&<p className="ag-error" role="alert">{error}</p>}<button className="ag-primary" disabled={duplicate} type="submit">{busy?'Please wait…':buttons[step]}</button>
     {(step==='login'||step==='register')&&<GoogleButton onCredential={credential=>void run(async()=>{const data=await post('customers/google',{credential,rememberMe:remember,intent:step==='register'?'signup':'login'});if(data.user){signedIn(data);return;}if(!data.verificationToken||!data.email)throw Error('Unable to verify Google account.');setEmail(data.email);setProof(data.verificationToken);setPassword('');setStep(agree?'password':'register');})}/>}
     </fieldset></form>
