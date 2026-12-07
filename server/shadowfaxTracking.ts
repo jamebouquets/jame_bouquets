@@ -32,6 +32,9 @@ export function eventTime(value: unknown): string|null {
   return Number.isFinite(time)&&time<=Date.now()+600000?new Date(time).toISOString():null;
 }
 const safeId=(value:unknown,max=120):string|null=>typeof value==='string'&&value.length>0&&value.length<=max&&/^[A-Za-z0-9#_-]+$/.test(value)?value:null;
+// The carrier booking reference is immutable even if a customer/order serial is corrected later.
+export function shipmentReference(order:any):string|null{return safeId(order?.courierShipment?.clientOrderId??order?.orderNumber);}
+export function matchesShipmentReference(order:any,reference:unknown):boolean{const expected=shipmentReference(order);return expected!==null&&safeId(reference)===expected;}
 export function trackingEvent(body:any) {
   const code=typeof body?.status_id==='string'?body.status_id.trim().toLowerCase():'';
   const at=eventTime(body?.last_updated??body?.event_timestamp??body?.created??(body?.updated_date&&body?.updated_time?body.updated_date+' '+body.updated_time:null));
@@ -52,13 +55,13 @@ export async function applyTrackingEvent(orders:Collection,order:any,event:Track
   if(!canAdvance(order,event))return false;
   const s=order.courierShipment;
   const date=promisedDate(eta),now=new Date().toISOString();
-  const loss=event.code==='lost'?lossResolutionPatch(order,event.at,now):null;
+  const loss=event.code==='lost'&&order.status!=='Delivered'?lossResolutionPatch(order,event.at,now):null;
   const result=await orders.updateOne({_id:order._id,status:order.status,'courierShipment.provider':'shadowfax','courierShipment.environment':s.environment,'courierShipment.waybill':s.waybill,
     'courierShipment.trackingEventAt':s.trackingEventAt??{$exists:false},updatedAt:order.updatedAt??{$exists:false}},
     {$set:{'courierShipment.trackingCode':event.code,'courierShipment.trackingStatus':event.label,'courierShipment.trackingEventAt':event.at,
       ...(!order.shippedAt&&['picked','received_from_client_warehouse'].includes(event.code)?{shippedAt:event.at}:{}),...(date?{'courierShipment.promisedDeliveryDate':date}:{}),...(event.code==='delivered'?{status:'Delivered',deliveredAt:event.at}:order.status!=='Delivered'&&carrierOrderStatus(event.code)?{status:carrierOrderStatus(event.code)}:{}),
       ...(loss||{}),updatedAt:now},
-      $push:{'courierShipment.trackingHistory':{$each:[event],$slice:-60}},...orderMailAdd(...carrierMailEvents(order,event.code,loss?.status||carrierOrderStatus(event.code)))} as any);
+      $push:{'courierShipment.trackingHistory':{$each:[event],$slice:-60}},...orderMailAdd(...(order.status==='Delivered'?[]:carrierMailEvents(order,event.code,loss?.status||carrierOrderStatus(event.code))))} as any);
   return result.modifiedCount===1;
 }
 export function shadowfaxWebhook(environment:'production'|'staging',getOrders:()=>Promise<Collection|null>) {
@@ -72,7 +75,8 @@ export function shadowfaxWebhook(environment:'production'|'staging',getOrders:()
     try {
       const orders=await getOrders();
       if(!orders)return res.status(503).json({success:false,error:'Database unavailable.'});
-      const order=await orders.findOne({'courierShipment.provider':'shadowfax','courierShipment.environment':environment,'courierShipment.waybill':awb,...(reference?{orderNumber:reference}:{})});
+      const matches=await orders.find({'courierShipment.provider':'shadowfax','courierShipment.environment':environment,'courierShipment.waybill':awb}).limit(2).toArray();
+      const order=matches.length===1&&(!reference||matchesShipmentReference(matches[0],reference))?matches[0]:null;
       // Do not create orders or attach AWBs from untrusted callbacks. Reconciliation handles missed early events.
       if(!order)return res.status(200).json({success:true});
       const event=trackingEvent(body);
@@ -106,7 +110,7 @@ export function startShadowfaxReconciliation(getOrders:()=>Promise<Collection|nu
             const response=await fetch(host+'/v4/clients/orders/'+encodeURIComponent(awb)+'/track/',{headers:{Authorization:'Token '+token,Accept:'application/json'},signal:AbortSignal.timeout(8000)});
             if(!response.ok){console.warn('Shadowfax tracking HTTP status',environment,response.status);continue;}
             const data=await response.json() as any;
-            if(data?.message!=='Success'||data.order_details?.awb_number!==awb||data.order_details?.client_order_id!==order.orderNumber||!Array.isArray(data.tracking_details)){console.warn('Shadowfax tracking response validation', {environment,success:data?.message==='Success',awbMatches:data?.order_details?.awb_number===awb,referenceMatches:data?.order_details?.client_order_id===order.orderNumber,hasTrackingArray:Array.isArray(data?.tracking_details),topLevelKeys:Object.keys(data||{}).slice(0,15)});continue;}
+            if(data?.message!=='Success'||data.order_details?.awb_number!==awb||!matchesShipmentReference(order,data.order_details?.client_order_id)||!Array.isArray(data.tracking_details)){console.warn('Shadowfax tracking response validation', {environment,success:data?.message==='Success',awbMatches:data?.order_details?.awb_number===awb,referenceMatches:matchesShipmentReference(order,data?.order_details?.client_order_id),hasTrackingArray:Array.isArray(data?.tracking_details),topLevelKeys:Object.keys(data||{}).slice(0,15)});continue;}
             const events=data.tracking_details.filter((x:any)=>!x.awb_number||x.awb_number===awb).map(trackingEvent).filter((x:any):x is TrackingEvent=>Boolean(x)).sort((a:TrackingEvent,b:TrackingEvent)=>a.at.localeCompare(b.at));
             console.info('Shadowfax tracking parsed events', {environment,received:data.tracking_details.length,valid:events.length,codes:[...new Set(events.map((e:TrackingEvent)=>e.code))]});
             for(const event of events.slice(-60)){

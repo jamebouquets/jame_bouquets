@@ -2531,7 +2531,7 @@ async function startServer() {
     try{quote=await getShippingQuote(order.customer.pincode,chargeableGrams(parcel),true,order.deliveryMode==='express'?'express':'standard');}catch{return res.status(503).json({success:false,error:'Unable to verify current courier cost.'});}
     if(Number(req.body?.acceptedCourierFee)!==quote.shippingCharge)return res.status(409).json({success:false,error:'Courier cost changed. Recalculate and confirm the new amount.'});
     const at=new Date().toISOString();
-    const initial={state:'manifesting',provider,paymentMode:isCod?'cod':'prepaid',codAmount,environment,warehouse:isShadowfax?sfPickup.name:warehouse,parcel,deliveryMode:order.deliveryMode==='express'?'express':'standard',estimatedCourierFee:quote.shippingCharge,customerDeliveryFee:order.deliveryFee,startedAt:at,pickupDate:date,pickupTime:time};
+    const initial={state:'manifesting',provider,...(isShadowfax?{clientOrderId:String(order.orderNumber)}:{}),paymentMode:isCod?'cod':'prepaid',codAmount,environment,warehouse:isShadowfax?sfPickup.name:warehouse,parcel,deliveryMode:order.deliveryMode==='express'?'express':'standard',estimatedCourierFee:quote.shippingCharge,customerDeliveryFee:order.deliveryFee,startedAt:at,pickupDate:date,pickupTime:time};
     // Atomic durable lock. Timeouts/uncertain provider outcomes require manual reconciliation, not automatic retries.
     const lock=await collection.updateOne({id:order.id,status:{$in:PREPARATION_STATUSES},courierShipment:{$exists:false},'payment.method':order.payment.method,'payment.paymentStatus':order.payment.paymentStatus},{$set:{courierShipment:initial,updatedAt:at}});
     if(lock.modifiedCount!==1)return res.status(409).json({success:false,error:'Dispatch already started; refresh the order.'});

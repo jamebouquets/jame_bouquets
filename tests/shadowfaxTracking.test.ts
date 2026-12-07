@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { webhookAuthorized, eventTime, trackingEvent, canAdvance, applyTrackingEvent, startShadowfaxReconciliation } from '../server/shadowfaxTracking';
+import { webhookAuthorized, eventTime, trackingEvent, canAdvance, applyTrackingEvent, startShadowfaxReconciliation, shipmentReference, matchesShipmentReference } from '../server/shadowfaxTracking';
 const secret='a'.repeat(48);
 test('parallel backend does not poll the shared database until explicitly enabled', (t) => {
   const previousFlag = process.env.SHADOWFAX_RECONCILIATION_ENABLED;
@@ -46,7 +46,7 @@ const order={_id:'id',status:'Ready for Ship',courierShipment:{provider:'shadowf
 test('duplicate, older and terminal events cannot regress an order',()=>{
   assert.equal(canAdvance(order,event),true);
   assert.equal(canAdvance({...order,courierShipment:{...order.courierShipment,trackingEventAt:event.at}},event),false);
-  assert.equal(canAdvance({...order,status:'Delivered'},event),false);
+  assert.equal(canAdvance({...order,status:'Delivered'},event),true); // repair an already delivered order's stale courier history
   assert.equal(canAdvance({...order,courierShipment:{...order.courierShipment,trackingCode:'rts_d'}},event),false);
 });
 test('atomic update records delivery but never modifies payment or dispatch state',async()=>{
@@ -61,3 +61,6 @@ test('atomic update records delivery but never modifies payment or dispatch stat
   assert.equal(Object.keys(args[1].$set).some(k=>k.startsWith('payment')),false);
   assert.equal(Object.hasOwn(args[1].$set,'courierShipment.state'),false);
 });
+
+test('tracking uses the immutable booking ID after a website order reference changes',()=>{const changed={...order,orderNumber:'O-271126#1-1',courierShipment:{...order.courierShipment,clientOrderId:'O-271126#2-1'}};assert.equal(shipmentReference(changed),'O-271126#2-1');assert.equal(matchesShipmentReference(changed,'O-271126#2-1'),true);assert.equal(matchesShipmentReference(changed,'O-271126#1-1'),false);assert.equal(matchesShipmentReference(changed,undefined),false);assert.equal(matchesShipmentReference({...order,orderNumber:'old'},'old'),true);});
+test('backfill of a manually delivered order does not enqueue historical emails',async()=>{let patch:any;const col={updateOne:async(_filter:any,p:any)=>{patch=p;return {modifiedCount:1};}} as any;const delivered={...order,status:'Delivered'};const picked=trackingEvent({status_id:'picked',last_updated:'2026-06-09 10:00:00'})!;assert.equal(await applyTrackingEvent(col,delivered,picked),true);assert.equal(patch.$addToSet,undefined);assert.equal(patch.$set.status,undefined);});
