@@ -1,6 +1,7 @@
 import type {Db} from 'mongodb';
 import {randomUUID} from 'node:crypto';
 import {marketingSubscribed,recordMarketingPreference} from '../shared/marketingConsent';
+import {validAudience,audienceListIds} from '../shared/marketingAudience';
 import {campaignFields,campaignHtml,type CampaignFields} from '../shared/marketingCampaign';
 import {brevoRequest,marketingConfig,providerSuppressed,readBrevoContact,removeMarketingContact} from './brevoMarketing';
 const listFilter={isVerified:true,needsBasicDetails:{$ne:true},accountDeletion:{$exists:false},'marketingPreference.subscribed':true};
@@ -62,7 +63,7 @@ export async function saveMarketingDraft(db:Db,input:unknown){
  await campaigns(db).insertOne(item);return {id:item.id,providerId:item.providerId,status:item.status};
 }
 export async function marketingHistory(db:Db){
- return await campaigns(db).find({},{projection:{_id:0,id:1,providerId:1,fields:1,status:1,createdAt:1,scheduledAt:1,sentAt:1}}).sort({createdAt:-1}).limit(100).toArray();
+ return await campaigns(db).find({},{projection:{_id:0,id:1,providerId:1,fields:1,status:1,createdAt:1,scheduledAt:1,sentAt:1,audience:1}}).sort({createdAt:-1}).limit(100).toArray();
 }
 export async function testMarketingDraft(db:Db,id:string,email:unknown){
  if(!emailOK(email))throw Error('Enter one valid test email.');
@@ -76,15 +77,16 @@ export async function marketingReport(db:Db,id:string){
  const metric=(k:string)=>typeof stats[k]==='number'?stats[k]:null;
  return {status:remote.status||row.status,sent:metric('sent'),delivered:metric('delivered'),opens:metric('uniqueViews'),clicks:metric('uniqueClicks'),unsubscribes:metric('unsubscriptions')};
 }
-export async function queueMarketing(db:Db,id:string,when:unknown){
+export async function queueMarketing(db:Db,id:string,when:unknown,audience:unknown){
+ if(!validAudience(audience))throw Error('Choose a campaign audience.');
  if(!marketingEnabled())throw Error('Live campaigns are disabled pending verification.');
  const date=when===null?new Date():typeof when==='string'?new Date(when):new Date(NaN);
  if(!Number.isFinite(date.getTime())||date.getTime()<Date.now()-60000||date.getTime()>Date.now()+90*86400000)throw Error('Choose a valid delivery time within 90 days.');
- const updated=await campaigns(db).updateOne({id,status:'draft'},{$set:{status:'queued',scheduledAt:date.toISOString()}});
+ const updated=await campaigns(db).updateOne({id,status:'draft'},{$set:{status:'queued',scheduledAt:date.toISOString(),audience}});
  if(!updated.modifiedCount)throw Error('Campaign is not an available draft.');
 }
 export async function cancelMarketing(db:Db,id:string){
- const updated=await campaigns(db).updateOne({id,status:'queued'},{$set:{status:'draft'},$unset:{scheduledAt:''}});
+ const updated=await campaigns(db).updateOne({id,status:'queued'},{$set:{status:'draft'},$unset:{scheduledAt:'',audience:''}});
  if(!updated.modifiedCount)throw Error('Campaign is not queued.');
 }
 let draining=false;
@@ -96,10 +98,35 @@ export async function drainMarketing(db:Db){
   const row=await campaigns(db).findOneAndUpdate({status:'queued',scheduledAt:{$lte:new Date().toISOString()}},{$set:{status:'dispatching',dispatchStartedAt:new Date().toISOString()}},{sort:{scheduledAt:1},returnDocument:'after'});
   if(!row)return;
   try{
+   const {listId,manualListId}=marketingConfig();
+   const listIds=audienceListIds(row.audience,listId,manualListId);
    const synced=await reconcileMarketing(db);
-   if(!synced.subscribers)throw Error('No eligible subscribers.');
-   const {listId}=marketingConfig();
-   await brevoRequest('emailCampaigns/'+row.providerId,'PUT',{recipients:{listIds:[listId]}});
+   let manualCount=0;
+   if(listIds.includes(manualListId)){
+    // Manual list is curated in Brevo; never import it into the website list.
+    // Before dispatch remove explicit website opt-outs and deletion-pending accounts.
+    let contacts:any[]=[];
+    for(let offset=0;offset<=1000;offset+=100){
+      const page=await brevoRequest('contacts/lists/'+manualListId+'/contacts?limit=100&offset='+offset);
+      if(!Array.isArray(page.contacts))throw Error('Invalid manual list response.');
+      contacts.push(...page.contacts);if(page.contacts.length<100)break;
+      if(offset===1000)throw Error('Manual list exceeds reconciliation limit.');
+    }
+    const customers=db.collection<any>('customers');
+    for(const item of contacts){
+      if(!emailOK(item.email))throw Error('Invalid contact email.');
+      const email=item.email.toLowerCase(),contact=await readBrevoContact(email);
+      const customer=await customers.findOne({email},{projection:{accountDeletion:1,marketingPreference:1}});
+      const pref=customer?.marketingPreference;
+      if(customer?.accountDeletion||(pref?.subscribed===false&&pref.source!=='signup')){
+        await removeMarketingContact(email,true);continue;
+      }
+      if(!contact||providerSuppressed(contact,manualListId))continue;
+      manualCount++;
+    }
+   }
+   if(!(listIds.includes(listId)?synced.subscribers:0)&&!manualCount)throw Error('No eligible subscribers.');
+   await brevoRequest('emailCampaigns/'+row.providerId,'PUT',{recipients:{listIds}});
    await brevoRequest('emailCampaigns/'+row.providerId+'/sendNow','POST');
    await campaigns(db).updateOne({id:row.id,status:'dispatching'},{$set:{status:'submitted',sentAt:new Date().toISOString()}});
   }catch{await campaigns(db).updateOne({id:row.id,status:'dispatching'},{$set:{status:'review_required'}});}

@@ -12,9 +12,9 @@ test('marketing defaults off; only explicit boolean is recorded',()=>{
  assert.equal(marketingSubscribed(recordMarketingPreference(false,'profile')),false);
 });
 test('Brevo status is read-only and does not disclose credentials',async()=>{
- const env={BREVO_API_KEY:'fake-secret',BREVO_LIST_ID:'3',BREVO_SENDER_EMAIL:'offers@example.com',BREVO_SENDER_NAME:'Example',BREVO_REPLY_TO:'help@example.com'};
- const mocked:typeof fetch=async (input,init)=>{assert.equal(String(input),'https://api.brevo.com/v3/contacts/lists/3');assert.equal(new Headers(init?.headers).get('api-key'),'fake-secret');return new Response('{}',{status:200});};
- assert.deepEqual(await brevoMarketingStatus(mocked,env),{configured:true,connected:true,listId:3});
+ const env={BREVO_API_KEY:'fake-secret',BREVO_LIST_ID:'8',BREVO_MANUAL_LIST_ID:'9',BREVO_SENDER_EMAIL:'offers@example.com',BREVO_SENDER_NAME:'Example',BREVO_REPLY_TO:'help@example.com'};
+ const mocked:typeof fetch=async (input,init)=>{assert.ok(['https://api.brevo.com/v3/contacts/lists/8','https://api.brevo.com/v3/contacts/lists/9'].includes(String(input)));assert.equal(new Headers(init?.headers).get('api-key'),'fake-secret');return new Response('{}',{status:200});};
+ assert.deepEqual(await brevoMarketingStatus(mocked,env),{configured:true,connected:true,listId:8,manualListId:9});
  assert.deepEqual(await brevoMarketingStatus(mocked,{}),{configured:false,connected:false});
 });
 
@@ -34,4 +34,13 @@ test('provider unsubscribe and blocklist take precedence',()=>{
  assert.equal(providerSuppressed({emailBlacklisted:true},3),true);
  assert.equal(providerSuppressed({listUnsubscribed:[3]},3),true);
  assert.equal(providerSuppressed({listUnsubscribed:[4]},3),false);
+});
+
+import {audienceListIds} from '../shared/marketingAudience';
+test('campaign audience is explicit and maps to distinct configured lists',()=>{
+ assert.deepEqual(audienceListIds('website',8,9),[8]);
+ assert.deepEqual(audienceListIds('manual',8,9),[9]);
+ assert.deepEqual(audienceListIds('both',8,9),[8,9]);
+ assert.throws(()=>audienceListIds(undefined,8,9));
+ assert.throws(()=>audienceListIds('both',8,8));
 });
