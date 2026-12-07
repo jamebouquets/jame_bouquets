@@ -39,3 +39,44 @@ export function flyBouquet(source?:HTMLElement,imageUrl?:string){
  };
  anim.oncancel=()=>icon.remove();window.setTimeout(()=>icon.remove(),1900);
 }
+
+/** A short, visible transition for deliberate storefront navigation.
+ * Never used for sending an order or payment; those retain real request states.
+ */
+let activeNavigation: HTMLElement | null = null;
+export function storefrontTransition(label: string, action: () => void) {
+  if (typeof window === 'undefined' || window.matchMedia('(prefers-reduced-motion: reduce)').matches || !document.body || !Element.prototype.animate) { action(); return; }
+  if (activeNavigation) return;
+  const originalLocation = window.location.href;
+  const cover = document.createElement('div');
+  cover.setAttribute('role', 'status');
+  cover.setAttribute('aria-live', 'polite');
+  Object.assign(cover.style, {
+    position:'fixed', inset:'0', zIndex:'2147483001', display:'grid', placeItems:'center',
+    background:'#faf8f5', color:'#650c2c', fontFamily:'inherit', pointerEvents:'auto'
+  });
+  const inner = document.createElement('div');
+  Object.assign(inner.style,{textAlign:'center',padding:'24px',maxWidth:'90vw'});
+  const text = document.createElement('div');
+  text.textContent = label;
+  Object.assign(text.style,{fontSize:'15px',fontWeight:'600',letterSpacing:'.01em'});
+  const track = document.createElement('div');
+  Object.assign(track.style,{height:'3px',width:'112px',margin:'14px auto 0',background:'#650c2c20',borderRadius:'6px',overflow:'hidden'});
+  const bar = document.createElement('div');
+  Object.assign(bar.style,{height:'100%',width:'100%',background:'currentColor',transformOrigin:'left',borderRadius:'6px'});
+  track.append(bar); inner.append(text,track); cover.append(inner); document.body.append(cover);
+  activeNavigation = cover;
+  const clear = () => { cover.remove(); if(activeNavigation===cover) activeNavigation=null; };
+  const cancel = () => { window.clearTimeout(timer); clear(); };
+  window.addEventListener('popstate',cancel,{once:true});
+  cover.animate([{opacity:0},{opacity:1}],{duration:230,fill:'both',easing:'ease-out'});
+  bar.animate([{transform:'scaleX(0)'},{transform:'scaleX(1)'}],{duration:520,fill:'both',easing:'cubic-bezier(.25,.7,.2,1)'});
+  const timer = window.setTimeout(() => {
+    window.removeEventListener('popstate',cancel);
+    if (window.location.href !== originalLocation) { clear(); return; }
+    try { action(); } finally {
+      cover.animate([{opacity:1},{opacity:0}],{duration:380,fill:'forwards',easing:'ease-in'}).onfinish=clear;
+      window.setTimeout(clear,450);
+    }
+  },520);
+}
