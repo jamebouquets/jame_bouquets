@@ -197,11 +197,11 @@ export default function ProductPage({
           </div>
 
           <div className="min-w-0">
-            <div className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.15em] text-stone-500">
+            <div className="hidden sm:flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.15em] text-stone-500">
               <span>{product.category.replace(/pipecleaner/gi, "Pipe Cleaner")}</span>
               {product.featured && <span className="border-l border-stone-300 pl-2"><CustomerCopy id={"productExtra.1"} fallback={"Featured"}/></span>}
             </div>
-            <h1 className="mt-4 font-serif text-[clamp(2rem,4vw,3.2rem)] font-normal leading-tight tracking-tight">{product.title}</h1>
+            <h1 className="mt-0 sm:mt-4 font-serif text-[clamp(1.65rem,4vw,3.2rem)] font-normal leading-tight tracking-tight">{product.title}</h1>
             {rating?.count > 0 && <div className="mt-2 flex items-center gap-1.5 text-[11px] text-stone-600">
               <span className="font-medium text-stone-900">{rating.average.toFixed(1)}</span>
               <span className="inline-flex items-center gap-0.5 text-[#AC7D55]" aria-label={`${rating.average.toFixed(1)} out of 5`}>
@@ -210,7 +210,7 @@ export default function ProductPage({
               <span aria-hidden="true" className="mx-1 text-stone-300">|</span>
               <a href="#product-reviews" className="hover:underline underline-offset-2">{rating.count} {rating.count===1?'review':'reviews'}</a>
             </div>}
-            <div className="mt-4 border-b border-stone-200 pb-4">
+            <div className="relative mt-3 border-b border-stone-200 pb-3 pr-12 sm:pr-0"><button type="button" aria-label="Add to cart" disabled={!canBuy} onClick={e=>add(false,e.currentTarget)} className="absolute right-0 top-0 grid h-10 w-10 place-items-center rounded-lg border border-stone-300 sm:hidden disabled:opacity-40"><ShoppingBag size={18}/></button>
               <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
                 {discount > 0 && <span className="text-2xl font-normal text-rose-700">-{discount}%</span>}
                 <span className="text-3xl font-medium tracking-tight text-stone-900">
@@ -253,21 +253,21 @@ export default function ProductPage({
             <p className="mt-6 text-sm leading-7 text-stone-700">{product.description}</p>
 
             {isBouquet && (
-              <section className="mt-8" aria-label="Bouquet size selection">
+              <section className="mt-4 sm:mt-8" aria-label="Bouquet size selection">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <h2 className="text-sm font-semibold text-stone-900"><CustomerCopy id={"product.2"} fallback={"Choose your size"}/></h2>
                 </div>
-                <div className="mt-3 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                <div className="mt-2 grid grid-cols-4 gap-1.5">
                   {PRODUCT_SIZE_KEYS.map(key => {
                     const option = options.find(x => x.size === key && x.available);
                     const chosenKey = selectedSize === key && Boolean(option);
                     return <button key={key} type="button" disabled={!option || !inStock}
                       onClick={() => { setSelectedSize(key); setPhotoIndex(0); setShowFullImage(false); }}
                       aria-pressed={chosenKey}
-                      className={`min-h-[74px] border p-2.5 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-stone-800 ${chosenKey ? 'border-stone-900 bg-stone-900 text-white' : option ? 'border-stone-300 bg-white text-stone-900 hover:border-stone-900' : 'border-stone-200 bg-stone-100 text-stone-400 cursor-not-allowed'}`}>
+                      className={`min-h-[54px] rounded-md border p-1.5 sm:min-h-[74px] sm:p-2.5 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-stone-800 ${chosenKey ? 'border-stone-900 bg-stone-900 text-white' : option ? 'border-stone-300 bg-white text-stone-900 hover:border-stone-900' : 'border-stone-200 bg-stone-100 text-stone-400 cursor-not-allowed'}`}>
                       <span className="block text-xs font-semibold">{option?.name || PRODUCT_SIZE_LABELS[key]}</span>
-                      <span className="mt-1.5 block text-[11px]">{option ? `${option.flowerCount} ${option.flowerCount === 1 ? 'flower' : 'flowers'}` : 'Not available'}</span>
-                      {option && <span className="mt-2 block text-xs font-medium">₹{option.price.toLocaleString('en-IN')}</span>}
+                      <span className="mt-1 block text-[10px] sm:text-[11px]">{option ? `${option.flowerCount} ${option.flowerCount === 1 ? 'flower' : 'flowers'}` : 'Not available'}</span>
+                      {option && <span className="mt-1 block text-xs font-medium">₹{option.price.toLocaleString('en-IN')}</span>}
                     </button>;
                   })}
                 </div>
