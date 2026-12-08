@@ -1,7 +1,7 @@
 name: Jame Bouquets Android 1.3
 on:
   push:
-    branches: [main, apk-1-3, apk-1-3-visual-refresh]
+    branches: [main, apk-1-3, apk-1-3-visual-refresh, apk-1-3-hd-fixes]
     paths:
       - 'android/**'
       - '.github/workflows/jame-android-1-3.yml'
