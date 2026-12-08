@@ -1882,3 +1882,27 @@ html.jb-studio-document,html.jb-studio-document body,html.jb-studio-document #ro
  .site-shell button:active{scale:1!important;transform:none!important;animation:none!important}
  .site-shell .jb-touch-spinner,.site-shell .jb-touch-success{animation:none!important}
 }
+
+/* Compact customer forms and accessible validation feedback. */
+:where(.site-shell,.ag-dialog) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=hidden]),textarea,select) {border-radius:8px}
+.jb-field-wrap {position:relative;display:block}
+.jb-field-wrap input {padding-right:36px!important}
+.jb-field-icon {position:absolute;right:12px;top:50%;transform:translateY(-50%);font-size:17px;font-weight:700;pointer-events:none}
+.jb-field-icon.is-valid {color:#15803d}
+.jb-field-icon.is-invalid {color:#b91c1c}
+.jb-field-error {display:block;margin-top:3px;color:#b91c1c;font-size:11px;line-height:1.35}
+.jb-field-wrap input[aria-invalid=true] {border-color:#b91c1c!important}
+@keyframes jb-input-reject {0%,100%{transform:translateX(0)}25%{transform:translateX(-4px)}50%{transform:translateX(4px)}75%{transform:translateX(-2px)}}
+@media(prefers-reduced-motion:no-preference){
+ .jb-field-wrap input[aria-invalid=true]:not(:focus),.ag-panel[data-rejected=true] input:not([type=checkbox]):not([type=radio]) {animation:jb-input-reject .32s ease}
+}
+@media(max-width:767px){
+ .jb-delivery-compact {padding:12px 14px}
+ .jb-delivery-compact form>section:first-child {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 8px}
+ .jb-delivery-compact form>section:first-child>:is(div):has(h2),.jb-delivery-compact form>section:first-child>div:last-child {grid-column:1/-1}
+ .jb-delivery-compact form>section:first-child>label:nth-child(2),.jb-delivery-compact form>section:first-child>label:nth-child(3),.jb-delivery-compact form>section:first-child>label:nth-child(8) {grid-column:1/-1}
+ .jb-delivery-compact form h2 {font-size:17px}
+ .jb-delivery-compact input:not([type=checkbox]):not([type=radio]),.jb-delivery-compact select {min-height:42px;font-size:16px}
+ .jb-delivery-compact fieldset label {padding:10px;border-radius:8px}
+ .jb-delivery-compact form label {overflow-wrap:anywhere}
+}
