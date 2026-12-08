@@ -9,6 +9,7 @@ interface Props {
   key?: string;
   content: SiteContent['collections'];
   products: RibbonBouquet[];
+  categories?: string[];
   catalogStatus: "loading" | "ready" | "offline";
   onCategoryClick: (category: string) => void;
   compact?: boolean;
@@ -16,8 +17,20 @@ interface Props {
   editorPreview?: boolean;
   textPresentations?: Record<TextSlot, TextPresentation>;
 }
-export default function CollectionShowcase({ content, products, catalogStatus, onCategoryClick, compact = false, headingScale = 1, editorPreview = false, textPresentations }: Props) {
-  const cards = content.cards.filter(card => card.visible);
+export default function CollectionShowcase({ content, categories, products, catalogStatus, onCategoryClick, compact = false, headingScale = 1, editorPreview = false, textPresentations }: Props) {
+  // Store Settings owns category membership, names and ordering. Keep
+  // matching editor artwork and captions, never add retired categories.
+  const cards = categories === undefined
+    ? content.cards.filter(card => card.visible)
+    : categories.map(categoryKey => {
+        const existing = content.cards.find(card => card.categoryKey.toLowerCase() === categoryKey.toLowerCase());
+        const photo = products.find(product => product.category.toLowerCase() === categoryKey.toLowerCase() && product.imageUrl)?.imageUrl || '';
+        return {
+          categoryKey, title: categoryKey, visible: true,
+          imageUrl: existing?.imageUrl || photo, imagePosition: existing?.imagePosition || 'center',
+          countMode: existing?.countMode || 'auto', countLabel: existing?.countLabel || '',
+        };
+      });
   if (!cards.length) return null;
   return (
     <section data-flow-box="collections.section" id="home-collections" className="category-showcase">
@@ -29,9 +42,9 @@ export default function CollectionShowcase({ content, products, catalogStatus, o
         </header>
         <div data-flow-box="collections.grid" className="category-grid">
           {cards.map((card) => {
-            const count = products.filter(product => product.category === card.categoryKey).length;
+            const count = products.filter(product => product.category.toLowerCase() === card.categoryKey.toLowerCase()).length;
             const imageUrl = card.imageUrl;
-            const title = card.title.replace(/pipecleaner/gi, "Pipe Cleaner");
+            const title = categories === undefined ? card.title.replace(/pipecleaner/gi, "Pipe Cleaner") : card.categoryKey;
             const countLabel = catalogStatus !== "ready" ? null : count === 0 ? "Coming soon" : `${count} ${count === 1 ? "piece" : "pieces"}`;
             return (
               <button key={card.categoryKey} type="button" data-flow-box="collections.card" data-studio-action="catalog" data-editor-category={editorPreview ? card.categoryKey : undefined} onClick={() => onCategoryClick(card.categoryKey)}
