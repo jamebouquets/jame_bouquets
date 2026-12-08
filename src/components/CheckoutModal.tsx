@@ -1,3 +1,4 @@
+import {validIndianMobile,validEmail} from '../../shared/customerInputValidation';
 import {storefrontTransition} from '../services/storefrontMotion';
 import {orderConsentInput} from '../../shared/orderConsent';
 import { DELIVERY_ADDRESS_LIMIT, normalizeDeliveryAddress, normalizeDeliveryAddressBook, type SavedDeliveryAddress } from '../../shared/deliveryAddress';
@@ -223,11 +224,11 @@ export default function CheckoutModal({
       setError('Complete your name, phone, house or flat, street or locality, delivery city and valid PIN code.');
       return;
     }
-    if (!/^[0-9+() .-]{7,25}$/.test(customer.phone.trim())) {
+    if (!validIndianMobile(customer.phone)) {
       setError('Enter a valid phone number.');
       return;
     }
-    if (alternativePhone.trim() && !/^[0-9+() .-]{7,25}$/.test(alternativePhone.trim())) {
+    if (alternativePhone.trim() && !validIndianMobile(alternativePhone)) {
       setError('Enter a valid alternative phone number or leave it blank.');
       return;
     }
@@ -337,10 +338,14 @@ export default function CheckoutModal({
     value: string,
     onChange: (value: string) => void,
     options: { type?: string; placeholder?: string; required?: boolean; inputMode?: 'text' | 'numeric' | 'tel' | 'email'; readOnly?: boolean; maxLength?: number } = {},
-  ) => (
-    <label className="block text-xs font-medium text-stone-700">
+  ) => {
+    const checkable=options.type==='tel'||options.type==='email'||options.inputMode==='numeric';
+    const valid=options.type==='tel'?validIndianMobile(value):options.type==='email'?validEmail(value):options.inputMode==='numeric'?/^[1-9][0-9]{5}$/.test(value):false;
+    const invalid=checkable&&!!value.trim()&&!valid;
+    return <label className="block text-xs font-medium text-stone-700">
       {label}{options.required ? ' *' : ''}
-      <input
+      <span className="jb-field-wrap"><input
+        aria-invalid={invalid||undefined}
         type={options.type || 'text'}
         required={options.required}
         inputMode={options.inputMode}
@@ -349,10 +354,10 @@ export default function CheckoutModal({
         value={value}
         onChange={event => onChange(event.target.value)}
         placeholder={options.placeholder}
-        className="mt-2 w-full border border-stone-300 bg-white px-4 py-3 text-sm outline-none transition focus:border-[#650c2c] focus:ring-1 focus:ring-[#650c2c]/20 read-only:bg-stone-50"
-      />
-    </label>
-  );
+        className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-base outline-none transition focus:border-[#650c2c] focus:ring-1 focus:ring-[#650c2c]/20 read-only:bg-stone-50"
+      />{checkable&&value.trim()&&<span className={'jb-field-icon '+(valid?'is-valid':'is-invalid')} aria-hidden="true">{valid?'✓':'×'}</span>}</span>{invalid&&<span className="jb-field-error">Please enter a valid {options.type==='tel'?'number':options.type==='email'?'email':'PIN code'}</span>}
+    </label>;
+  };
 
   if (!isOpen) return null;
 
@@ -372,12 +377,8 @@ export default function CheckoutModal({
       </header>
 
       {step === 'details' && (
-        <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-8 sm:py-10">
-          <div className="mb-8">
-            <p className="text-[10px] uppercase tracking-[0.22em] text-[#8a6670]">Delivery</p>
-            <h1 className="mt-2 font-serif text-3xl font-normal sm:text-4xl">Where should we deliver?</h1>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-stone-600">Add your contact and address details. We’ll use your account email if you leave the email field empty.</p>
-          </div>
+        <main className="jb-delivery-compact mx-auto w-full max-w-6xl px-4 py-4 sm:px-8 sm:py-8">
+          <h1 className="mb-4 font-serif text-2xl sm:text-4xl">Delivery Details</h1>
           {activeUser && (savedAddresses.length > 0 || legacyAddresses.length > 0) && (
             <label className="mb-6 block max-w-2xl text-xs font-medium text-stone-700">Use a saved address
               <select className="mt-2 w-full border border-stone-300 bg-white px-4 py-3 text-sm" value={addressSelection} onChange={event => chooseAddress(event.target.value)}>
@@ -389,14 +390,14 @@ export default function CheckoutModal({
           )}
 
           <form onSubmit={continueToPayment}>
-            <section className="grid gap-x-10 gap-y-6 border-y border-stone-200 py-7 md:grid-cols-2">
+            <section className="grid gap-x-3 gap-y-3 border-y border-stone-200 py-3 md:gap-x-6 md:grid-cols-2">
               <div className="md:col-span-2"><h2 className="font-serif text-xl">Contact details</h2></div>
               {field('Full name', customer.fullName, value => update('fullName', value), { required: true, placeholder: 'Your full name', maxLength: 120 })}
               {field('Email address (optional)', customer.email, value => update('email', value), { type: 'email', placeholder: activeUser?.email || 'name@example.com', maxLength: 254 })}
               {field('Phone number', customer.phone, value => update('phone', value), { type: 'tel', inputMode: 'tel', required: true, placeholder: '+91', maxLength: 25 })}
               {field('Alternative phone number (optional)', alternativePhone, setAlternativePhone, { type: 'tel', inputMode: 'tel', placeholder: 'Backup contact number', maxLength: 25 })}
 
-              <div className="md:col-span-2 mt-3 border-t border-stone-200 pt-6">
+              <div className="md:col-span-2 border-t border-stone-200 pt-3">
                 <h2 className="font-serif text-xl">Delivery address</h2>
               </div>
               {field('House number / Flat number', addressParts.houseNumber, value => updateAddressPart('houseNumber', value), { required: true, placeholder: 'House, flat or building number', maxLength: 120 })}
@@ -414,7 +415,7 @@ export default function CheckoutModal({
               </div>
             </section>
 
-            <section className="grid gap-x-10 gap-y-6 border-b border-stone-200 py-7 md:grid-cols-2">
+            <section className="grid gap-x-3 gap-y-3 border-b border-stone-200 py-3 md:grid-cols-2">
               <div className="md:col-span-2">
                 <h2 className="font-serif text-xl">Delivery estimate</h2>
                 <p className="mt-2 text-sm text-stone-700">
@@ -440,7 +441,7 @@ export default function CheckoutModal({
               {Number(storeSettings.freeDeliveryThreshold || 0) > 0 && <p className="text-xs text-emerald-800 md:col-span-2">{freeDeliveryEligible ? 'Your order qualifies for free delivery.' : 'Free delivery on eligible orders above ' + money(Number(storeSettings.freeDeliveryThreshold)) + '.'}</p>}
             </section>
 
-            <div className="grid gap-4 border-b border-stone-200 py-6 md:grid-cols-2">
+            <div className="grid gap-2 border-b border-stone-200 py-3 md:grid-cols-2">
               <label className="flex items-start gap-3 text-xs leading-5 text-stone-700">
                 <input type="checkbox" required checked={areaConfirmed} onChange={event => setAreaConfirmed(event.target.checked)} className="mt-1 h-4 w-4 accent-[#650c2c]"/>
                 I confirm that my delivery address and PIN code are correct.
@@ -453,7 +454,7 @@ export default function CheckoutModal({
               {activeUser && savedAddresses.length >= DELIVERY_ADDRESS_LIMIT && <p className="text-xs text-stone-500 md:col-span-2">Address book full. Remove an address in My Profile to save another.</p>}
             </div>
             {error && <p role="alert" className="mt-5 text-sm text-red-700">{error}</p>}
-            <div className="flex flex-col-reverse gap-3 py-7 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col-reverse gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
               <button type="button" onClick={onClose} className="px-1 py-3 text-sm text-stone-600 hover:text-stone-900">Return to cart</button>
               <button type="submit" disabled={shippingBusy || locationBusy || deliveryFee === null} className="flex items-center justify-center gap-2 bg-[#650c2c] px-8 py-4 text-sm font-semibold text-white transition hover:bg-[#4a071f] disabled:cursor-not-allowed disabled:opacity-50">Continue to review <ArrowRight size={17}/></button>
             </div>
