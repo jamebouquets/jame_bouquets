@@ -1,3 +1,4 @@
+import LegacyAppUpdate from './components/LegacyAppUpdate';
 import { isProductAvailable } from '../shared/stockRules';
 import StudioLanding from './components/StudioLanding';
 import {sanitizeStudioPro} from '../shared/studioPro';
@@ -1353,6 +1354,7 @@ renderCatalogue(true)
       )}
 
       </Suspense>
+      {!editorRoute&&!studioPreview&&androidApp&&<LegacyAppUpdate/>}
       </CustomerTextContext.Provider></CanvasOffsetContext.Provider>
     </div>
   );
