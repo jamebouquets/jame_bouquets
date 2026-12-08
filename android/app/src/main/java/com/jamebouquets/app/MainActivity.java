@@ -248,7 +248,7 @@ public class MainActivity extends Activity {
         int width=getResources().getDisplayMetrics().widthPixels;
         int heroHeight=Math.round(width*1.30f);
         ImageView photo=new ImageView(this);photo.setImageResource(R.drawable.welcome_hd);
-        photo.setScaleType(ImageView.ScaleType.CENTER_CROP);photo.setFilterBitmap(true);photo.setContentDescription("Jame Bouquets, woman holding a handmade bouquet");
+        photo.setScaleType(ImageView.ScaleType.CENTER_CROP);if(photo.getDrawable() instanceof android.graphics.drawable.BitmapDrawable)((android.graphics.drawable.BitmapDrawable)photo.getDrawable()).setFilterBitmap(true);photo.setContentDescription("Jame Bouquets, woman holding a handmade bouquet");
         hero.addView(photo,new FrameLayout.LayoutParams(-1,-1));
         TextView brand=label("Jame Bouquets",13,Color.parseColor("#FFF5E8"));
         brand.setLetterSpacing(.10f);brand.setPadding(dp(15),dp(6),dp(15),dp(6));
