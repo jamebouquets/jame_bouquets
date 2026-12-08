@@ -33,7 +33,7 @@ async function post(path:string,body:object):Promise<Reply>{
   return data;
 }
 type GoogleId={initialize:(opts:{client_id:string;callback:(value:{credential:string})=>void})=>void;renderButton:(el:HTMLElement,opts:object)=>void};
-function GoogleButton({onCredential}:{onCredential:(value:string)=>void}){
+function GoogleButton({onCredential,mode}:{onCredential:(value:string)=>void;mode:'login'|'register'}){
   const host=useRef<HTMLDivElement>(null),callback=useRef(onCredential);
   callback.current=onCredential;
   const [ready,setReady]=useState(false);
@@ -50,12 +50,13 @@ function GoogleButton({onCredential}:{onCredential:(value:string)=>void}){
       });
       if(!active||!host.current||!sdk())return;
       sdk()!.initialize({client_id:clientId,callback:({credential})=>{if(active)callback.current(credential);}});
-      sdk()!.renderButton(host.current,{theme:'outline',size:'large',text:'continue_with',width:Math.min(340,host.current.clientWidth)});
+      host.current.replaceChildren();
+      sdk()!.renderButton(host.current,{type:'standard',theme:'outline',size:'large',shape:'pill',logo_alignment:'left',text:mode==='register'?'signup_with':'signin_with',width:Math.min(400,Math.floor(host.current.clientWidth)||280)});
       setReady(true);
     }
     void load().catch(()=>{});return()=>{active=false;};
-  },[]);
-  return <><div ref={host}/>{!ready&&<button type="button" disabled title="Google sign-in is unavailable" className="ag-secondary">Continue with Google · unavailable</button>}</>;
+  },[mode]);
+  return <><div ref={host} style={{display:'flex',justifyContent:'center',width:'100%',minWidth:0}}/>{!ready&&<button type="button" disabled title="Google sign-in is unavailable" className="ag-secondary" style={{borderRadius:999,background:'#fff',fontWeight:500}}>{mode==='register'?'Sign up':'Sign in'} with Google · unavailable</button>}</>;
 }
 export default function AuthModal({isOpen,initialMode='login',onClose,onLoginSuccess,onAdminLoginSuccess,onRegisterSuccess}:AuthModalProps){
   const [step,setStep]=useState<Step>(initialMode),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[otp,setOtp]=useState(''),[proof,setProof]=useState('');
@@ -144,7 +145,7 @@ export default function AuthModal({isOpen,initialMode='login',onClose,onLoginSuc
     {step==='register'&&<label className="ag-check"><input type="checkbox" checked={marketingConsent} onChange={e=>setMarketingConsent(e.target.checked)}/><span>I agree to receive exclusive offers, discounts and new arrival updates from Jame Bouquets. (Optional)</span></label>}
     {(step==='register'||step==='details')&&policy}
     {error&&<p className="ag-error" role="alert">{error}</p>}{(step!=='otp'||(!!error&&!busy&&!otpVerified&&otp.length===6))&&<button className="ag-primary" disabled={(step==='otp'&&otp.length!==6)||duplicate||(step==='register'&&!!email&&!emailValid)||(step==='details'&&!!phone&&!phoneValid)} type="submit" aria-describedby={step==='register'||step==='details'?'ag-signup-terms':undefined}>{step==='otp'?'Retry verification':busy?'Please wait…':buttons[step]}</button>}
-    {(step==='login'||step==='register')&&<GoogleButton onCredential={credential=>void run(async()=>{const data=await post('customers/google',{credential,rememberMe:remember,intent:step==='register'?'signup':'login'});if(data.user){signedIn(data);return;}if(!data.verificationToken||!data.email)throw Error('Unable to verify Google account.');setEmail(data.email);setProof(data.verificationToken);setPassword('');setStep('register');})}/>}
+    {(step==='login'||step==='register')&&<GoogleButton mode={step} onCredential={credential=>void run(async()=>{const data=await post('customers/google',{credential,rememberMe:remember,intent:step==='register'?'signup':'login'});if(data.user){signedIn(data);return;}if(!data.verificationToken||!data.email)throw Error('Unable to verify Google account.');setEmail(data.email);setProof(data.verificationToken);setPassword('');setStep('register');})}/>}
     </fieldset></form>
     {(step==='login'||step==='register')&&<footer><div className="ag-switch-caption">{step==='login'?'Don’t have an account?':'Already have an account?'}</div><div className="ag-mode-switch" data-mode={step} role="group" aria-label="Account mode"><span className="ag-mode-thumb" aria-hidden="true"/><button type="button" aria-pressed={step==='login'} disabled={busy} onClick={()=>{if(step!=='login'){change('login');if(location.pathname==='/signup')history.replaceState(history.state,'','/login');}}}>Log In</button><button type="button" aria-pressed={step==='register'} disabled={busy} onClick={()=>{if(step!=='register'){change('register');if(location.pathname==='/login')history.replaceState(history.state,'','/signup');}}}>Sign Up</button></div></footer>}
     {step==='password'&&<button disabled={busy} onClick={()=>change('register')}>Start again</button>}</>}</section></main></dialog>;
