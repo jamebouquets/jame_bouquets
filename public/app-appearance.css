@@ -77,3 +77,17 @@ html[data-jb-app-theme=dark] :is(.jb-order-slide,.jb-prepaid-flow,.jb-prepaid-st
 html[data-jb-app-theme=dark][data-jb-static-page=true] :is(main,header,nav,footer,section,article,.card,.app){background:var(--jb-night-surface)!important;color:var(--jb-night-ink)!important;border-color:var(--jb-night-line)!important}
 html[data-jb-app-theme=dark][data-jb-static-page=true] a{color:var(--jb-night-accent)!important}
 html[data-jb-app-theme=dark][data-jb-static-page=true] :is(a.button,button){background:var(--jb-night-button)!important;color:#fff4ef!important;border-color:var(--jb-night-line)!important}
+
+/* Explicit overrides for custom components with their own fixed colours. */
+html[data-jb-app-theme=dark] .site-shell[data-site-theme] .jb-android-header #cart-btn{background-color:var(--jb-night-raised)!important;color:var(--jb-night-ink)!important}
+html[data-jb-app-theme=dark] .site-shell[data-site-theme] .jb-android-header #cart-btn img{filter:none!important;opacity:1}
+html[data-jb-app-theme=dark] .jb-profile-right{background-color:var(--jb-night-surface)!important;color:var(--jb-night-ink)!important;border-color:var(--jb-night-line)!important}
+html[data-jb-app-theme=dark] .jb-free-icon{background:#293b51;color:#aecdf8}
+html[data-jb-app-theme=dark] .jb-free-track{background:#4b3b48}
+html[data-jb-app-theme=dark] .jb-prepaid-timeline,html[data-jb-app-theme=dark] .jb-prepaid-steps{color:var(--jb-night-accent)}
+html[data-jb-app-theme=dark] .jb-prepaid-dot{background:var(--jb-night-raised);border-color:var(--jb-night-accent);color:var(--jb-night-accent)}
+html[data-jb-app-theme=dark] .jb-order-slide.jb-brand-slide{background:#412536;color:#f7dce6;border-color:#714657;box-shadow:none}
+html[data-jb-app-theme=dark] .jb-brand-slide .jb-slide-knob{background:#a64e72;color:#fff5ef}
+html[data-jb-app-theme=dark] .jb-brand-slide.is-placed{background:#7c3450;color:#fff5ef}
+html[data-jb-app-theme=dark] .jb-brand-slide.is-placed .jb-slide-knob{background:#fff5ef;color:#763047}
+html[data-jb-app-theme=dark] .jb-brand-slide .jb-slide-fill{background:linear-gradient(90deg,#734258,#a64e72)}
