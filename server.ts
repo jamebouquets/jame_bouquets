@@ -1,3 +1,4 @@
+import {validIndianMobile,validSignupEmail} from './shared/customerInputValidation';
 import {renderProductSeoPage,productSitemapEntry} from './server/productSearchPage';
 import {readFile as readSeoFile} from 'node:fs/promises';
 import {ORDER_MAIL_EVENTS,orderMailAdd,statusMailEvent,type OrderMailEvent} from './shared/orderMail';
@@ -840,7 +841,7 @@ async function startServer() {
       }
 
       const normalizedEmail = email.trim().toLowerCase();
-      if (normalizedEmail.length > 254) return res.status(400).json({ success: false, error: 'Invalid email address.' });
+      if (!validSignupEmail(normalizedEmail)) return res.status(400).json({ success: false, error: 'Please enter a valid email from Gmail, Outlook, Yahoo or Hotmail.' });
       const nowMs = Date.now();
       const ipKey = String(req.ip || req.headers['x-forwarded-for'] || 'unknown').split(',')[0].trim();
       const recentIp = (otpIpLog.get(ipKey) || []).filter(t => nowMs - t < 15 * 60 * 1000);
@@ -1039,7 +1040,7 @@ async function startServer() {
         return res.status(403).json({error:'Use owner sign-in with your password and verification code.'});
       }
       const user=await mongoFindCustomerByEmail(email);
-      if(!user)return res.json({success:true,email,verificationToken:signToken({role:'otp',email,verified:true},900)});
+      if(!user){if(!validSignupEmail(email))return res.status(400).json({error:'Please enter a valid email from an approved provider.'});return res.json({success:true,email,verificationToken:signToken({role:'otp',email,verified:true},900)});}
       if(!user.isVerified||accountBanned(user.bannedUntil))return res.status(403).json({error:'Unable to sign in.'});
       if(req.body.intent==='signup')return existingSignup(res,email);
       const ttl=req.body.rememberMe===true?2592000:86400;
@@ -1052,7 +1053,7 @@ async function startServer() {
     if(auth?.role!=='customer'||!auth.email)return res.sendStatus(401);
     const {name,phone}=req.body||{};
     const consent=recordSignupConsent(req.body?.consent);
-    if(!consent||typeof name!=='string'||name.trim().length<2||name.length>120||/[<>\x00-\x1f]/.test(name)||typeof phone!=='string'||!/^\+?[0-9]{10,15}$/.test(phone.trim()))return res.status(400).json({error:'Enter your full name, a valid phone number and confirm consent.'});
+    if(!consent||typeof name!=='string'||name.trim().length<2||name.length>120||/[<>\x00-\x1f]/.test(name)||typeof phone!=='string'||!validIndianMobile(phone))return res.status(400).json({error:'Enter your full name, a valid phone number and confirm consent.'});
     try {
       const user=await mongoCompleteBasicDetails(auth.email,name.trim(),phone.trim(),consent,recordMarketingPreference(req.body?.marketingConsent,'signup')||undefined);
       if(!user)return res.status(409).json({error:'Your profile could not be completed. Sign in and try again.'});
@@ -1070,8 +1071,9 @@ async function startServer() {
       if (!name || !email || (!staged && !phone) || !password || typeof verificationToken !== 'string') return res.status(400).json({ success: false, error: 'Name, email, phone, password and email verification are required.' });
       const otpAuth = verifyToken(verificationToken);
       const normalizedEmail = String(email).trim().toLowerCase();
+      if(!validSignupEmail(normalizedEmail))return res.status(400).json({success:false,error:'Please enter a valid email from an approved provider.'});
       if (!otpAuth || otpAuth.role !== 'otp' || !otpAuth.verified || otpAuth.email !== normalizedEmail) return res.status(401).json({ success: false, error: 'Email verification is required before creating the account.' });
-      if (typeof name !== 'string' || name.trim().length < 2 || name.length > 120 || /[<>\x00-\x1f]/.test(name) || typeof email !== 'string' || email.length > 254 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(normalizedEmail) || typeof phone !== 'string' || (!staged && !/^\+?[0-9]{10,15}$/.test(phone.trim())) || (address != null && (typeof address !== 'string' || address.length > 500 || /[<>\x00-\x1f]/.test(address))) || typeof password !== 'string' || password.length > 128) return res.status(400).json({ success: false, error: 'Invalid registration details.' });
+      if (typeof name !== 'string' || name.trim().length < 2 || name.length > 120 || /[<>\x00-\x1f]/.test(name) || typeof email !== 'string' || email.length > 254 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(normalizedEmail) || typeof phone !== 'string' || (!staged && !validIndianMobile(phone)) || (address != null && (typeof address !== 'string' || address.length > 500 || /[<>\x00-\x1f]/.test(address))) || typeof password !== 'string' || password.length > 128) return res.status(400).json({ success: false, error: 'Invalid registration details.' });
       if (normalizedEmail === ADMIN_EMAIL || await mongoFindCustomerByEmail(normalizedEmail)) return existingSignup(res);
       if (password.length < 8 || !/[a-z]/i.test(password) || !/[0-9]/.test(password) || !/[^a-z0-9\s]/i.test(password)) return res.status(400).json({ success: false, error: 'Use at least 8 characters with a letter, number and symbol.' });
       const saved = await mongoSaveCustomer({ name: String(name).trim(), email: normalizedEmail, phone: String(phone).trim(), address: String(address || '').trim(), password, isVerified: true, signupConsent, needsBasicDetails:staged, marketingPreference:recordMarketingPreference(req.body?.marketingConsent,'signup')||undefined });
@@ -2294,7 +2296,7 @@ async function startServer() {
       if(decorations.customDecoration&&!customDecoration)return res.status(400).json({success:false,error:'Describe your custom decoration.'});
       if(decorations.customMessage&&!customMessage)return res.status(400).json({success:false,error:'Enter the custom message for the bouquet.'});
       if(!isValidCustomDeliveryDate(deliveryDate))return res.status(400).json({success:false,error:'Choose a delivery date at least 10 days ahead.'});
-      if(!name||name.length>120||!isValidCustomPhone(phone)||!address||address.length>500||!city||city.length>100||!/^\d{6}$/.test(pincode)||extraNotes.length>1200||!slots.includes(callTimeSlot)||(email&&!isValidCustomEmail(email)))return res.status(400).json({success:false,error:'Review your contact details, delivery address, PIN code and call time.'});
+      if(!name||name.length>120||!validIndianMobile(phone)||!address||address.length>500||!city||city.length>100||!/^\d{6}$/.test(pincode)||extraNotes.length>1200||!slots.includes(callTimeSlot)||(email&&!isValidCustomEmail(email)))return res.status(400).json({success:false,error:'Review your contact details, delivery address, PIN code and call time.'});
       if(referenceImageData&&(referenceImageData.length>7*1024*1024||!/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(referenceImageData)))return res.status(413).json({success:false,error:'Use one JPG, PNG or WebP image up to 5 MB.'});
       const auth=await getCustomerAuth(req);if(!auth?.email)return res.status(401).json({success:false,error:'Sign in to submit a custom enquiry.'});
       const registered=await mongoFindCustomerByEmail(auth.email);
@@ -2366,7 +2368,8 @@ async function startServer() {
       const required = ['fullName', 'phone', 'deliveryAddress', 'city', 'pincode'];
       for (const key of required) if (!String(c[key] || '').trim()) return res.status(400).json({ success: false, error: 'Customer ' + key + ' is required.' });
       if (customerEmail && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(customerEmail)) return res.status(400).json({ success: false, error: 'A valid customer email is required.' });
-      if(c.alternativePhone && !/^[0-9+() .-]{7,25}$/.test(String(c.alternativePhone).trim())) return res.status(400).json({success:false,error:'Enter a valid alternative phone number.'});
+      if(!validIndianMobile(c.phone))return res.status(400).json({success:false,error:'Please enter a valid number.'});
+      if(c.alternativePhone && !validIndianMobile(c.alternativePhone)) return res.status(400).json({success:false,error:'Enter a valid alternative phone number.'});
       if (!/^\d{6}$/.test(String(c.pincode).replace(/\s/g, ''))) return res.status(400).json({ success: false, error: 'A valid 6-digit pincode is required.' });
       if (!/^[0-9]{6}$/.test(String(c.pincode || ''))) return res.status(400).json({ success: false, error: 'Enter a valid 6-digit delivery PIN code.' });
 
