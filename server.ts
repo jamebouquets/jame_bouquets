@@ -1,3 +1,4 @@
+import {calculateCodCharge} from './shared/codCharge';
 import {validIndianMobile,validSignupEmail} from './shared/customerInputValidation';
 import {renderProductSeoPage,productSitemapEntry} from './server/productSearchPage';
 import {readFile as readSeoFile} from 'node:fs/promises';
@@ -2435,8 +2436,8 @@ async function startServer() {
       }
       const paymentMethod=body.payment?.method??'PREPAID';
       if(!['PREPAID','COD','CONTACT_LATER'].includes(paymentMethod))return res.status(400).json({success:false,error:'Select prepaid or cash on delivery.'});
-      const configuredCodFee=Number(shippingSettings.codHandlingCharge||0);
-      let codHandlingCharge=paymentMethod==='COD'&&Number.isInteger(configuredCodFee)&&configuredCodFee>=0?configuredCodFee:0;
+      let codHandlingCharge=0;
+      let fixedPriceCoupon=false;
       let discountAmount = 0;
       const couponCode = String(body.couponCode || '').trim().toUpperCase();
       let couponDoc: any = null;
@@ -2454,12 +2455,13 @@ async function startServer() {
         discountAmount = calculateCouponDiscount(couponDoc, couponItems);
         const sellingAt=fixedSellingPrice(couponDoc,couponItems);
         if(couponDoc.discountType==='SELL_AT'&&(sellingAt===null||deliveryMode==='express'))return res.status(400).json({success:false,error:'Selling-at coupons require one eligible item, quantity one, and standard or local delivery.'});
-        if(sellingAt!==null)codHandlingCharge=0;
+        if(sellingAt!==null)fixedPriceCoupon=true;
         freeCouponDelivery=sellingAt!==null||(couponFreeDelivery(couponDoc,String(c.pincode),deliveryMode)&&couponApplicableBase(couponDoc,couponItems)>0);
         if (discountAmount <= 0&&!freeCouponDelivery) return res.status(400).json({ success: false, error: 'This coupon does not apply to the selected products or delivery PIN code.' });
       }
       const freeDeliveryThreshold = Number(shippingSettings.freeDeliveryThreshold || 0);
       deliveryFee=freeCouponDelivery?0:customerShippingFee(deliveryFee,subtotal,freeDeliveryThreshold,deliveryMode);
+      codHandlingCharge=paymentMethod==='COD'&&!fixedPriceCoupon?calculateCodCharge(Math.max(0,subtotal-discountAmount)+deliveryFee):0;
       const totalAmount = Math.round((Math.max(0, subtotal - discountAmount) + deliveryFee + codHandlingCharge) * 100) / 100;
       if(Math.abs(Number(body.totalAmount)-totalAmount)>0.009 || Math.abs(Number(body.deliveryFee)-deliveryFee)>0.009 || !Number.isFinite(Number(body.totalAmount)) || !Number.isFinite(Number(body.deliveryFee))) return res.status(409).json({success:false,error:'Order price or shipping changed. Refresh checkout to review the updated amount.'});
       const now = new Date().toISOString();
