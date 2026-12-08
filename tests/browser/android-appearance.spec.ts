@@ -10,7 +10,7 @@ test('Android home toggle, account navigation and persisted day/night surfaces',
   await page.route('**/api/**',async route=>{
     const path=new URL(route.request().url()).pathname;
     if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
-    let body:any={success:true,connected:true,bouquets:[product],products:[product],orders:[],reviews:[],highlights:[],coupons:[],summary:{},settings:{storeName:'Jame Bouquets'},tiers:[],ids:[]};
+    let body:any={success:true,connected:true,bouquets:[product],products:[product],orders:[],reviews:[],highlights:[],coupons:[],summary:{},settings:{storeName:'Jame Bouquets',productCategories:['Gift Combos','Ribbon Bouquets','New Category']},tiers:[],ids:[]};
     if(path==='/api/admin/session')body={authenticated:false};
     if(path==='/api/customers/session')body={authenticated:true,user:customer};
     if(path==='/api/site-content')body={success:true,content:sanitizeSiteContent(DEFAULT_SITE_CONTENT)};
@@ -19,6 +19,8 @@ test('Android home toggle, account navigation and persisted day/night surfaces',
   });
   await page.route('https://res.cloudinary.com/**',route=>route.fulfill({status:200,contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="#762a46"/></svg>'}));
   await page.goto('/');
+  const categoryButtons=page.getByRole('region',{name:'Shop by category'}).getByRole('button');
+  await expect(categoryButtons).toHaveText(['View all','Gift Combos','Ribbon Bouquets','New Category']);
   const toggle=page.getByRole('switch',{name:'Dark night mode'});
   await expect(toggle).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-jb-app-theme','light');
@@ -61,4 +63,41 @@ test('Android home toggle, account navigation and persisted day/night surfaces',
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-jb-app-theme','light');
   expect(errors).toEqual([]);
+});
+
+test('Android admin stays light without changing saved dark customer preference',async({page})=>{
+  await page.addInitScript(()=>localStorage.setItem('jb.app.appearance.v1','dark'));
+  await page.route('**/api/**',async route=>{
+    const headers={'Access-Control-Allow-Origin':'http://127.0.0.1:4173','Access-Control-Allow-Credentials':'true','Access-Control-Allow-Headers':'Content-Type, X-JG-Client','Access-Control-Allow-Methods':'GET, PUT, POST, DELETE, OPTIONS'};
+    if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
+    const path=new URL(route.request().url()).pathname;
+    const body:any=path==='/api/admin/session'?{authenticated:true}:path==='/api/site-content'?{success:true,content:sanitizeSiteContent(DEFAULT_SITE_CONTENT)}:{success:true,connected:true,bouquets:[],products:[],orders:[],customers:[],reviews:[],highlights:[],coupons:[],summary:{},settings:{storeName:'Jame Bouquets',productCategories:['Gift Combos','Ribbon Bouquets']},tiers:[],ids:[]};
+    return route.fulfill({status:200,headers,contentType:'application/json',body:JSON.stringify(body)});
+  });
+  await page.goto('/?owner=dashboard');
+  await expect(page.locator('.jb-admin-shell')).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-jb-admin-view','true');
+  await expect(page.locator('html')).toHaveCSS('color-scheme','light');
+  await expect(page.locator('.jb-admin-shell header')).toHaveCSS('background-color','rgba(255, 255, 255, 0.95)');
+  expect(await page.evaluate(()=>localStorage.getItem('jb.app.appearance.v1'))).toBe('dark');
+  await page.getByRole('button',{name:'Open navigation'}).click();
+  await page.getByRole('button',{name:'Back to store'}).click();
+  await expect(page.locator('html')).not.toHaveAttribute('data-jb-admin-view','true');
+  await expect(page.locator('html')).toHaveAttribute('data-jb-app-theme','dark');
+  await expect(page.locator('.site-shell')).toHaveCSS('background-color','rgb(27, 16, 22)');
+});
+
+test.describe('Desktop categories',()=>{
+  test.use({viewport:{width:1280,height:800},userAgent:'Mozilla/5.0 Chrome/131.0 Safari/537.36'});
+  test('homepage cards follow settings exactly, even when editor has different cards',async({page})=>{
+    await page.route('**/api/**',async route=>{
+      const headers={'Access-Control-Allow-Origin':'http://127.0.0.1:4173','Access-Control-Allow-Credentials':'true','Access-Control-Allow-Headers':'Content-Type, X-JG-Client','Access-Control-Allow-Methods':'GET, PUT, POST, DELETE, OPTIONS'};
+    if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
+    const path=new URL(route.request().url()).pathname;
+      const body:any=path==='/api/admin/session'||path==='/api/customers/session'?{authenticated:false}:path==='/api/site-content'?{success:true,content:sanitizeSiteContent(DEFAULT_SITE_CONTENT)}:{success:true,connected:true,bouquets:[],products:[],orders:[],reviews:[],highlights:[],settings:{storeName:'Jame Bouquets',productCategories:['New Category','Ribbon Bouquets']},summary:{},ids:[]};
+      return route.fulfill({status:200,headers,contentType:'application/json',body:JSON.stringify(body)});
+    });
+    await page.goto('/');
+    await expect(page.locator('#home-collections .category-caption strong')).toHaveText(['New Category','Ribbon Bouquets']);
+  });
 });
