@@ -254,8 +254,12 @@ public class MainActivity extends Activity {
         brand.setLetterSpacing(.10f);brand.setPadding(dp(15),dp(6),dp(15),dp(6));
         GradientDrawable pill=new GradientDrawable();pill.setColor(Color.parseColor("#804C2030"));pill.setCornerRadius(dp(50));pill.setStroke(dp(1),Color.parseColor("#A06D7F"));brand.setBackground(pill);
         FrameLayout.LayoutParams brandLp=new FrameLayout.LayoutParams(-2,-2,android.view.Gravity.TOP|android.view.Gravity.CENTER_HORIZONTAL);brandLp.topMargin=dp(25);hero.addView(brand,brandLp);
-        ImageView mark=new ImageView(this);mark.setImageResource(R.drawable.jb_brand_logo);mark.setScaleType(ImageView.ScaleType.FIT_CENTER);mark.setContentDescription("Jame Bouquets logo");
-        FrameLayout.LayoutParams markLp=new FrameLayout.LayoutParams(dp(67),dp(67),android.view.Gravity.TOP|android.view.Gravity.END);markLp.topMargin=dp(8);markLp.rightMargin=dp(8);hero.addView(mark,markLp);
+        ImageView mark=new ImageView(this);mark.setImageResource(R.drawable.jb_brand_logo);mark.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        GradientDrawable markBackground=new GradientDrawable();markBackground.setShape(GradientDrawable.OVAL);markBackground.setColor(Color.parseColor("#350D1C"));
+        mark.setBackground(markBackground);mark.setClipToOutline(true);mark.setElevation(dp(1));
+        if(mark.getDrawable() instanceof android.graphics.drawable.BitmapDrawable)((android.graphics.drawable.BitmapDrawable)mark.getDrawable()).setFilterBitmap(true);
+        mark.setContentDescription("Jame Bouquets logo");
+        FrameLayout.LayoutParams markLp=new FrameLayout.LayoutParams(dp(46),dp(46),android.view.Gravity.TOP|android.view.Gravity.END);markLp.topMargin=dp(14);markLp.rightMargin=dp(14);hero.addView(mark,markLp);
         View fade=new View(this);fade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{Color.TRANSPARENT,Color.parseColor("#350D1C")}));
         hero.addView(fade,new FrameLayout.LayoutParams(-1,dp(70),android.view.Gravity.BOTTOM));
         content.addView(hero,new LinearLayout.LayoutParams(-1,heroHeight));
