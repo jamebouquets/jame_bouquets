@@ -9,7 +9,7 @@ export default function AnimatedOtp({value,onChange,busy=false,verified=false,re
  const digits=value.replace(/\D/g,'').slice(0,6);
  const update=(raw:string)=>{setPasteError('');onChange(raw.replace(/\D/g,'').slice(0,6));};
  async function paste(){try{const raw=await navigator.clipboard.readText();if(busy||verified||input.current?.disabled)return;const code=raw.trim().match(/^\d{6}$/)?.[0];if(!code){setPasteError('Copy the six-digit code, then paste again.');return;}update(code);input.current?.focus();}catch{setPasteError('Press and hold the code field to paste.');input.current?.focus();}}
- return <div className="jb-otp" data-verified={verified} data-busy={busy}>
+ return <div className="jb-otp" data-verified={verified} data-busy={busy} data-invalid={rejected>0&&!verified}>
  <label htmlFor={id} className="jb-otp-label">{label}</label>
  <div className="jb-otp-stage">
  <div className="jb-otp-motion" key={rejected} data-rejected={rejected>0} aria-hidden="true">
