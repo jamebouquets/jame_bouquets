@@ -42,9 +42,8 @@ public class MainActivity extends Activity {
         return "https".equalsIgnoreCase(uri.getScheme()) && "jamebouquets.in".equalsIgnoreCase(uri.getHost()) && (uri.getPort() == -1 || uri.getPort() == 443);
     }
     @Override public void onCreate(Bundle saved) {
-        String mode = getPreferences(MODE_PRIVATE).getString("appearance", "system");
-        dark = "dark".equals(mode) || ("system".equals(mode) &&
-            (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES);
+        String mode = getPreferences(MODE_PRIVATE).getString("appearance", "light");
+        dark = "dark".equals(mode);
         setTheme(dark ? android.R.style.Theme_Material_NoActionBar : android.R.style.Theme_Material_Light_NoActionBar);
         super.onCreate(saved);
         surface = Color.parseColor(dark ? "#20171B" : "#FAF7F2");
@@ -97,7 +96,7 @@ public class MainActivity extends Activity {
         // The system document picker returns scoped content:// read grants.
         // Keep file access disabled and accept only user-selected image URIs.
         s.setAllowContentAccess(true);
-        if (android.os.Build.VERSION.SDK_INT >= 33) s.setAlgorithmicDarkeningAllowed(dark);
+        if (android.os.Build.VERSION.SDK_INT >= 33) s.setAlgorithmicDarkeningAllowed(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         s.setSupportMultipleWindows(false);
         if (android.os.Build.VERSION.SDK_INT >= 24) {
@@ -139,6 +138,12 @@ public class MainActivity extends Activity {
         });
         web.setWebViewClient(new WebViewClient() {
             private boolean route(Uri uri) {
+                if ("jbtheme".equals(uri.getScheme())) {
+                    String current=web.getUrl();
+                    String requested=uri.getHost();
+                    if(current!=null&&trusted(Uri.parse(current))&&("dark".equals(requested)||"light".equals(requested)))applyChromeTheme("dark".equals(requested));
+                    return true;
+                }
                 if (trusted(uri)) return false;
                 String scheme = uri.getScheme();
                 if ("https".equalsIgnoreCase(scheme) || "mailto".equalsIgnoreCase(scheme) || "tel".equalsIgnoreCase(scheme) || "whatsapp".equalsIgnoreCase(scheme)) {
@@ -153,6 +158,9 @@ public class MainActivity extends Activity {
                 if (trusted(Uri.parse(url))) retryUrl = url;
                 error.setVisibility(View.GONE);
             }
+            @Override public void onPageFinished(WebView v,String url) {
+                if(trusted(Uri.parse(url)))syncWebAppearance();
+            }
             @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
                 if (r.isForMainFrame()) error.setVisibility(View.VISIBLE);
             }
@@ -166,6 +174,39 @@ public class MainActivity extends Activity {
         updater.check(false);
     }
     private String appVersion(){try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception e){return "1.3";}}
+    private void applyChromeTheme(boolean night) {
+        dark=night;
+        getPreferences(MODE_PRIVATE).edit().putString("appearance",night?"dark":"light").apply();
+        surface=Color.parseColor(night?"#1B1016":"#FFF7EF");
+        ink=Color.parseColor(night?"#F8EEE9":"#492532");
+        muted=Color.parseColor(night?"#C9B4BC":"#826C71");
+        accent=Color.parseColor(night?"#7C3450":"#762A46");
+        setTheme(night?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);
+        if(root!=null)root.setBackgroundColor(surface);
+        if(web!=null)web.setBackgroundColor(surface);
+        if(error!=null){error.setBackgroundColor(surface);if(error.getChildAt(0) instanceof TextView)((TextView)error.getChildAt(0)).setTextColor(ink);}
+        setBars(welcome!=null?Color.parseColor("#350D1C"):surface,welcome==null&&!night);
+    }
+    private void setBars(int color,boolean light){
+        getWindow().setStatusBarColor(color);getWindow().setNavigationBarColor(color);
+        if(android.os.Build.VERSION.SDK_INT>=30){
+            android.view.WindowInsetsController controller=getWindow().getInsetsController();
+            if(controller!=null){
+                int flags=android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                controller.setSystemBarsAppearance(light?flags:0,flags);
+            }
+        }else{
+            int flags=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            if(android.os.Build.VERSION.SDK_INT>=26)flags|=View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            getWindow().getDecorView().setSystemUiVisibility(light?flags:0);
+        }
+    }
+    private void syncWebAppearance(){
+        if(web==null||web.getUrl()==null||!trusted(Uri.parse(web.getUrl())))return;
+        String fallback=dark?"dark":"light";
+        String script="(function(){var m='"+fallback+"';try{var saved=localStorage.getItem('jb.app.appearance.v1');if(saved==='light'||saved==='dark')m=saved;else localStorage.setItem('jb.app.appearance.v1',m)}catch(e){};document.documentElement.dataset.jbAppTheme=m;if(!document.getElementById('root'))document.documentElement.dataset.jbStaticPage='true';if(!document.getElementById('jb-app-appearance')){var s=document.createElement('link');s.id='jb-app-appearance';s.rel='stylesheet';s.href='/app-appearance.css';document.head.appendChild(s)}return m})()";
+        web.evaluateJavascript(script,result->{if(!isFinishing()&&!isDestroyed()&&("\"dark\"".equals(result)||"\"light\"".equals(result)))applyChromeTheme("\"dark\"".equals(result));});
+    }
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
     private TextView label(String text, int size, int color) {
         TextView view = new TextView(this);
@@ -174,57 +215,58 @@ public class MainActivity extends Activity {
     }
     private Button action(String title, boolean primary, View.OnClickListener click) {
         Button button = new Button(this);
-        button.setText(title); button.setAllCaps(false); button.setTextSize(16);
-        button.setTextColor(primary ? Color.WHITE : ink);
-        GradientDrawable shape = new GradientDrawable();
-        shape.setCornerRadius(dp(14)); shape.setColor(primary ? accent : surface);
-        if (!primary) shape.setStroke(dp(1), muted);
-        button.setBackground(shape);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(52));
-        lp.topMargin=dp(12); button.setLayoutParams(lp); button.setOnClickListener(click);
+        button.setText(title);button.setAllCaps(false);button.setTextSize(16);
+        button.setTypeface(Typeface.create("sans-serif",primary?Typeface.BOLD:Typeface.NORMAL));
+        button.setTextColor(Color.parseColor(primary?"#4C1023":"#FFF3E7"));
+        GradientDrawable shape=new GradientDrawable();
+        shape.setCornerRadius(dp(999));shape.setColor(Color.parseColor(primary?"#FFF5E8":"#603443"));
+        if(!primary)shape.setStroke(dp(1),Color.parseColor("#A06D7F"));
+        android.content.res.ColorStateList ripple=android.content.res.ColorStateList.valueOf(Color.parseColor(primary?"#20A35976":"#33FFF5E8"));
+        button.setBackground(new android.graphics.drawable.RippleDrawable(ripple,shape,null));
+        button.setStateListAnimator(null);button.setMinHeight(dp(52));
+        button.setPadding(dp(12),dp(9),dp(12),dp(9));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+        lp.topMargin=dp(12);button.setLayoutParams(lp);button.setOnClickListener(click);
         return button;
     }
     private void enter(String url) {
-        started = true;
-        if (welcome != null) { root.removeView(welcome); welcome = null; }
-        if (!HOME.equals(url)) web.loadUrl(url);
-    }
-    private void appearance() {
-        String[] modes={"system","light","dark"};
-        String current=getPreferences(MODE_PRIVATE).getString("appearance","system");
-        int selected="light".equals(current)?1:"dark".equals(current)?2:0;
-        new AlertDialog.Builder(this).setTitle("Appearance")
-            .setSingleChoiceItems(new String[]{"System default","Light","Dark"}, selected, (dialog, which)->{
-                getPreferences(MODE_PRIVATE).edit().putString("appearance",modes[which]).apply();
-                dialog.dismiss(); recreate();
-            }).setNegativeButton("Cancel",null).show();
+        started=true;
+        if(welcome!=null){root.removeView(welcome);welcome=null;}
+        applyChromeTheme(dark);
+        if(!HOME.equals(url))web.loadUrl(url);else syncWebAppearance();
     }
     private void showWelcome() {
-        if (started || isFinishing() || isDestroyed()) return;
-        if (welcome != null) root.removeView(welcome);
-        welcome = new LinearLayout(this);
+        if(started||isFinishing()||isDestroyed())return;
+        if(welcome!=null)root.removeView(welcome);
+        welcome=new LinearLayout(this);
         welcome.setOrientation(LinearLayout.VERTICAL);
-        welcome.setGravity(android.view.Gravity.CENTER);
-        welcome.setPadding(dp(32),dp(24),dp(32),dp(24));
-        welcome.setBackgroundColor(surface);
-        ImageView logo = new ImageView(this); logo.setImageResource(com.jamebouquets.app.R.drawable.app_icon);
-        welcome.addView(logo,new LinearLayout.LayoutParams(dp(92),dp(92)));
-        TextView title=label("Jame Bouquets",32,ink); title.setTypeface(Typeface.create("serif",Typeface.NORMAL));
-        welcome.addView(title);
-        TextView subtitle=label("Handmade with love.",15,muted); subtitle.setPadding(0,dp(8),0,dp(24)); welcome.addView(subtitle);
-        LinearLayout buttons = new LinearLayout(this); buttons.setOrientation(LinearLayout.VERTICAL);
-        welcome.addView(buttons,new LinearLayout.LayoutParams(-1,-2));
-        showWelcomeActions(buttons,false,false);
-        Button settings=action("Appearance",false,v->appearance()); welcome.addView(settings);
-        TextView info=label("Privacy & app information",13,muted);
-        info.setPadding(0,dp(22),0,dp(10)); info.setOnClickListener(v->new AlertDialog.Builder(this)
-            .setTitle("Jame Bouquets · "+appVersion())
-            .setMessage("This app uses the Jame Bouquets website over HTTPS. Image selection uses the Android system picker. Support: mail@jamebouquets.in.")
-            .setPositiveButton("Privacy notice",(d,w)->enter(HOME+"?policy=privacy"))
-            .setNeutralButton("Terms",(d,w)->enter(HOME+"?policy=terms")).setNegativeButton("Close",null).show());
-        welcome.addView(info);
-        Button updates=action("Check for updates",false,v->{if(updater!=null)updater.check(true);});welcome.addView(updates);
-        root.addView(welcome,new FrameLayout.LayoutParams(-1,-1));
+        welcome.setBackgroundColor(Color.parseColor("#350D1C"));
+        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setVerticalScrollBarEnabled(false);
+        LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);
+        content.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{Color.parseColor("#350D1C"),Color.parseColor("#411527"),Color.parseColor("#2F0B18")}));
+        FrameLayout hero=new FrameLayout(this);
+        int width=getResources().getDisplayMetrics().widthPixels;
+        int heroHeight=Math.round(width*463f/360f);
+        ImageView photo=new ImageView(this);photo.setImageResource(R.drawable.welcome_photo);
+        photo.setScaleType(ImageView.ScaleType.FIT_CENTER);photo.setContentDescription("Jame Bouquets, woman holding a handmade bouquet");
+        hero.addView(photo,new FrameLayout.LayoutParams(-1,-1));
+        View fade=new View(this);fade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{Color.TRANSPARENT,Color.parseColor("#350D1C")}));
+        hero.addView(fade,new FrameLayout.LayoutParams(-1,dp(70),android.view.Gravity.BOTTOM));
+        content.addView(hero,new LinearLayout.LayoutParams(-1,heroHeight));
+        LinearLayout copy=new LinearLayout(this);copy.setOrientation(LinearLayout.VERTICAL);
+        copy.setPadding(dp(22),0,dp(22),dp(24));
+        TextView title=label("Handmade\nBouquets",38,Color.parseColor("#FFF5E8"));
+        title.setGravity(android.view.Gravity.START);title.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
+        title.setLineSpacing(0,0.94f);title.setIncludeFontPadding(false);
+        copy.addView(title,new LinearLayout.LayoutParams(-1,-2));
+        TextView subtitle=label("Thoughtful gifts for couples, anniversaries, birthdays, and all your special moments.",15,Color.parseColor("#E8D4D7"));
+        subtitle.setGravity(android.view.Gravity.START);subtitle.setLineSpacing(dp(2),1f);subtitle.setPadding(0,dp(14),0,dp(18));
+        copy.addView(subtitle,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout buttons=new LinearLayout(this);buttons.setOrientation(LinearLayout.VERTICAL);
+        copy.addView(buttons,new LinearLayout.LayoutParams(-1,-2));showWelcomeActions(buttons,false,false);
+        content.addView(copy,new LinearLayout.LayoutParams(-1,-2));
+        scroll.addView(content,new ScrollView.LayoutParams(-1,-2));welcome.addView(scroll,new LinearLayout.LayoutParams(-1,-1));
+        root.addView(welcome,new FrameLayout.LayoutParams(-1,-1));setBars(Color.parseColor("#350D1C"),false);
         // Verify a real session, not merely the presence of a remembered cookie.
         String cookie=CookieManager.getInstance().getCookie(HOME);
         if (!sessionCheckStarted && cookie!=null && cookie.contains("jg_customer_session=")) {
@@ -252,14 +294,11 @@ public class MainActivity extends Activity {
     }
     private void showWelcomeActions(LinearLayout buttons, boolean authenticated, boolean checking) {
         buttons.removeAllViews();
-        if(checking) {
-            buttons.addView(label("Checking your account…",14,muted));
-            buttons.addView(action("Continue to shop",true,v->enter(HOME)));
-        } else if(authenticated) {
+        if(authenticated) {
             buttons.addView(action("Let’s Go",true,v->enter(HOME)));
         } else {
-            buttons.addView(action("Create new account",true,v->enter(HOME+"signup")));
-            buttons.addView(action("Login",false,v->enter(HOME+"login")));
+            buttons.addView(action("Create a new account",true,v->enter(HOME+"signup")));
+            buttons.addView(action("Login to existing account",false,v->enter(HOME+"login")));
         }
     }
     private void finishImageSelection(Uri[] uris) {

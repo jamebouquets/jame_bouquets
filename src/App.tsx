@@ -1,4 +1,5 @@
 import LegacyAppUpdate from './components/LegacyAppUpdate';
+import {useAppAppearance} from './services/appAppearance';
 import { isProductAvailable } from '../shared/stockRules';
 import StudioLanding from './components/StudioLanding';
 import {sanitizeStudioPro} from '../shared/studioPro';
@@ -146,6 +147,7 @@ export default function App() {
   const [ownerChecked, setOwnerChecked] = useState(false);
   const editorRoute = window.location.pathname.startsWith('/admin/editor');
   const androidApp = !editorRoute && /\bJameBouquetsAndroid\/\d{1,6}\.\d{1,6}(?:\.\d{1,6})?\b/.test(navigator.userAgent);
+  const appAppearance=useAppAppearance(androidApp);
   const studioPreview = window.parent !== window && new URLSearchParams(window.location.search).get('studio-preview') === '1';
   const [previewReady,setPreviewReady] = useState(false);
   // Give the published layout a brief opportunity to arrive before painting the defaults.
@@ -1008,6 +1010,8 @@ export default function App() {
   const cinematicOverlay = cinematicPalette && !allProducts && !landingSlug && siteContent.sections.visible.hero && siteContent.sections.order.find(id=>siteContent.sections.visible[id]) === 'hero' && (window.location.pathname === '/' || studioPreview && !previewLanding);
   const storefrontNavigation = (<Navbar
             androidApp={androidApp&&!studioPreview}
+            appAppearance={appAppearance.mode}
+            onToggleAppAppearance={appAppearance.toggle}
             appShop={allProducts||Boolean(productId)||customOrdersOpen}
             hideSearch={allProducts&&!productId}
             appTracking={trackingPage||trackingModalOpen}
