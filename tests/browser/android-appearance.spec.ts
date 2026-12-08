@@ -68,9 +68,11 @@ test('Android home toggle, account navigation and persisted day/night surfaces',
 test('Android admin stays light without changing saved dark customer preference',async({page})=>{
   await page.addInitScript(()=>localStorage.setItem('jb.app.appearance.v1','dark'));
   await page.route('**/api/**',async route=>{
+    const headers={'Access-Control-Allow-Origin':'http://127.0.0.1:4173','Access-Control-Allow-Credentials':'true','Access-Control-Allow-Headers':'Content-Type, X-JG-Client','Access-Control-Allow-Methods':'GET, PUT, POST, DELETE, OPTIONS'};
+    if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
     const path=new URL(route.request().url()).pathname;
     const body:any=path==='/api/admin/session'?{authenticated:true}:path==='/api/site-content'?{success:true,content:sanitizeSiteContent(DEFAULT_SITE_CONTENT)}:{success:true,connected:true,bouquets:[],products:[],orders:[],customers:[],reviews:[],highlights:[],coupons:[],summary:{},settings:{storeName:'Jame Bouquets',productCategories:['Gift Combos','Ribbon Bouquets']},tiers:[],ids:[]};
-    return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});
+    return route.fulfill({status:200,headers,contentType:'application/json',body:JSON.stringify(body)});
   });
   await page.goto('/?owner=dashboard');
   await expect(page.locator('.jb-admin-shell')).toBeVisible();
@@ -89,9 +91,11 @@ test.describe('Desktop categories',()=>{
   test.use({viewport:{width:1280,height:800},userAgent:'Mozilla/5.0 Chrome/131.0 Safari/537.36'});
   test('homepage cards follow settings exactly, even when editor has different cards',async({page})=>{
     await page.route('**/api/**',async route=>{
-      const path=new URL(route.request().url()).pathname;
+      const headers={'Access-Control-Allow-Origin':'http://127.0.0.1:4173','Access-Control-Allow-Credentials':'true','Access-Control-Allow-Headers':'Content-Type, X-JG-Client','Access-Control-Allow-Methods':'GET, PUT, POST, DELETE, OPTIONS'};
+    if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
+    const path=new URL(route.request().url()).pathname;
       const body:any=path==='/api/admin/session'||path==='/api/customers/session'?{authenticated:false}:path==='/api/site-content'?{success:true,content:sanitizeSiteContent(DEFAULT_SITE_CONTENT)}:{success:true,connected:true,bouquets:[],products:[],orders:[],reviews:[],highlights:[],settings:{storeName:'Jame Bouquets',productCategories:['New Category','Ribbon Bouquets']},summary:{},ids:[]};
-      return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});
+      return route.fulfill({status:200,headers,contentType:'application/json',body:JSON.stringify(body)});
     });
     await page.goto('/');
     await expect(page.locator('#home-collections .category-caption strong')).toHaveText(['New Category','Ribbon Bouquets']);
