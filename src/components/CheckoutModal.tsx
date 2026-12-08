@@ -1,3 +1,4 @@
+import {calculateCodCharge} from '../../shared/codCharge';
 import {validIndianMobile,validEmail} from '../../shared/customerInputValidation';
 import {storefrontTransition} from '../services/storefrontMotion';
 import {orderConsentInput} from '../../shared/orderConsent';
@@ -144,9 +145,13 @@ export default function CheckoutModal({
   const deliveryFee = validShipping ? (validCoupon?.freeDelivery ? 0 : validShipping.customerDeliveryFee) : null;
   const minimumDeliveryDate = validShipping?.earliestDeliveryDate || validShipping?.estimatedDeliveryDate || null;
   const discount = validCoupon?.discount || 0;
-  const configuredCodFee = Math.max(0, Number(storeSettings.codHandlingCharge || 0));
-  const codFee = paymentMethod === 'COD' && validCoupon?.sellingAt==null ? configuredCodFee : 0;
-  const finalTotal = deliveryFee === null ? 0 : Math.max(0, subtotal - discount) + deliveryFee + codFee;
+  const threshold = Math.max(0, Number(storeSettings.freeDeliveryThreshold || 0));
+  const codFee = paymentMethod === 'COD' && validCoupon?.sellingAt==null ? calculateCodCharge(Math.max(0,subtotal-discount)+(deliveryFee??0)) : 0;
+  const totalMrp=cartItems.reduce((sum,item)=>sum+Math.max(Number(item.bouquet.price||0),Number(item.bouquet.originalPrice||0))*item.quantity,0);
+  const [slide,setSlide]=useState(0);
+  const slideLock=useRef(false);
+  const [couponOpen,setCouponOpen]=useState(false);
+  const finalTotal = deliveryFee === null ? 0 : Math.round((Math.max(0, subtotal - discount) + deliveryFee + codFee)*100)/100;
   useEffect(()=>{setAdult(false);setAgree(false);},[isOpen,finalTotal,paymentMethod]);
 
   const update = (key: keyof CustomerDetails, value: string) => {
@@ -317,6 +322,8 @@ export default function CheckoutModal({
     }
   };
 
+  const confirmSlide=()=>{if(slideLock.current||busy||!adult||!agree||deliveryFee===null||shippingBusy||couponBusy||(paymentMethod==='COD'&&!validShipping?.codAvailable))return;slideLock.current=true;setSlide(0);setError('');if(paymentMethod==='PREPAID'){setPrepaidConfirmOpen(true);slideLock.current=false;}else void submitOrder().finally(()=>{slideLock.current=false;});};
+  const editAddress=()=>{setStep('details');setError('');};
   const goToOrders = () => {
     if (!submittedOrder) return;
     onClose();
@@ -342,7 +349,7 @@ export default function CheckoutModal({
     const checkable=options.type==='tel'||options.type==='email'||options.inputMode==='numeric';
     const valid=options.type==='tel'?validIndianMobile(value):options.type==='email'?validEmail(value):options.inputMode==='numeric'?/^[1-9][0-9]{5}$/.test(value):false;
     const invalid=checkable&&!!value.trim()&&!valid;
-    return <label className="block text-xs font-medium text-stone-700">
+    return <label className={'jb-checkout-field block text-xs font-medium text-stone-700 '+(label.startsWith('Phone number')||label.startsWith('Alternative phone')?'jb-phone-field':label.startsWith('House')||label.startsWith('Street')||label.startsWith('Full name')||label.startsWith('Email address')?'jb-wide-field':'')}>
       {label}{options.required ? ' *' : ''}
       <span className="jb-field-wrap"><input
         aria-invalid={invalid||undefined}
@@ -395,68 +402,51 @@ export default function CheckoutModal({
               {field('Full name', customer.fullName, value => update('fullName', value), { required: true, placeholder: 'Your full name', maxLength: 120 })}
               {field('Email address (optional)', customer.email, value => update('email', value), { type: 'email', placeholder: activeUser?.email || 'name@example.com', maxLength: 254 })}
               {field('Phone number', customer.phone, value => update('phone', value), { type: 'tel', inputMode: 'tel', required: true, placeholder: '+91', maxLength: 25 })}
-              {field('Alternative phone number (optional)', alternativePhone, setAlternativePhone, { type: 'tel', inputMode: 'tel', placeholder: 'Backup contact number', maxLength: 25 })}
+              {field('Alt. phone (optional)', alternativePhone, setAlternativePhone, { type: 'tel', inputMode: 'tel', placeholder: 'Backup number', maxLength: 25 })}
 
               <div className="md:col-span-2 border-t border-stone-200 pt-3">
                 <h2 className="font-serif text-xl">Delivery address</h2>
               </div>
-              {field('House number / Flat number', addressParts.houseNumber, value => updateAddressPart('houseNumber', value), { required: true, placeholder: 'House, flat or building number', maxLength: 120 })}
+              {field('House number / Flat number', addressParts.houseNumber, value => updateAddressPart('houseNumber', value), { required: true, placeholder: 'House / flat number', maxLength: 120 })}
               {field('Street / Locality', addressParts.streetLocality, value => updateAddressPart('streetLocality', value), { required: true, placeholder: 'Street, area or locality', maxLength: 250 })}
-              <div className="relative">
-                {field('Delivery city (from PIN code)', customer.city, value => update('city', value), { required: true, placeholder: locationBusy ? 'Finding city…' : 'Auto-filled from PIN code', readOnly: !locationError && !!customer.city, maxLength: 120 })}
+              {field('PIN code', customer.pincode, value => update('pincode', value), { inputMode: 'numeric', required: true, placeholder: '6-digit PIN code', maxLength: 6 })}
+              <div className="relative jb-city-field">
+                {field('City', customer.city, value => update('city', value), { required: true, placeholder: locationBusy ? 'Finding city…' : 'Auto-filled', readOnly: !locationError && !!customer.city, maxLength: 120 })}
                 {locationBusy && <span className="absolute right-3 top-9 text-[10px] text-stone-400">Looking up</span>}
                 {locationError && <p role="status" className="mt-1 text-[11px] text-amber-800">{locationError}</p>}
               </div>
               {field('Landmark (optional)', addressParts.landmark, value => updateAddressPart('landmark', value), { placeholder: 'Nearby landmark', maxLength: 120 })}
-              {field('PIN code', customer.pincode, value => update('pincode', value), { inputMode: 'numeric', required: true, placeholder: '6-digit PIN code', maxLength: 6 })}
-              <div className="md:col-span-2 flex items-start gap-2 text-xs text-stone-600">
-                <MapPin size={15} className="mt-0.5 shrink-0 text-[#650c2c]"/>
-                <span>{locationBusy ? 'Checking your PIN code…' : locationError || (customer.city ? 'Delivery city found: ' + customer.city : 'Enter a PIN code to find your delivery city.')}</span>
-              </div>
+              
             </section>
 
             <section className="grid gap-x-3 gap-y-3 border-b border-stone-200 py-3 md:grid-cols-2">
-              <div className="md:col-span-2">
-                <h2 className="font-serif text-xl">Delivery estimate</h2>
-                <p className="mt-2 text-sm text-stone-700">
-                  {validShipping && minimumDeliveryDate ? 'Approximate delivery: ' + displayDate(minimumDeliveryDate) : validShipping ? 'Approximate delivery date will be confirmed after the courier estimate is available.' : 'Enter a valid PIN code to check delivery options and an approximate date.'}
-                </p>
-                <p className="mt-1 text-xs text-stone-500">The arrival date is an estimate and may vary with preparation, courier transit and local conditions.</p>
-              </div>
-
+              <h2 className="font-serif text-xl md:col-span-2">Delivery</h2>
               {options.length > 0 && (
                 <fieldset className="md:col-span-2 space-y-2">
-                  <legend className="mb-3 text-sm font-semibold">Delivery option</legend>
+                  <legend className="sr-only">Delivery option</legend>
                   {options.map(option => (
-                    <label key={option.deliveryMode} className={'flex cursor-pointer items-center gap-3 border p-4 transition ' + (deliveryMode === option.deliveryMode ? 'border-[#650c2c] bg-rose-50/50' : 'border-stone-200 bg-white')}>
+                    <label key={option.deliveryMode} className={'flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition ' + (deliveryMode === option.deliveryMode ? 'border-[#650c2c] bg-rose-50/50' : 'border-stone-200 bg-white')}>
                       <input type="radio" name="deliveryMode" checked={deliveryMode === option.deliveryMode} onChange={() => { setDeliveryMode(option.deliveryMode); setCustomer(value => ({ ...value, deliveryDate: '' })); }} className="accent-[#650c2c]"/>
-                      <span className="min-w-0 flex-1 text-sm font-medium">{option.deliveryMode === 'local' ? 'Local delivery' : option.deliveryMode === 'express' ? 'Express delivery' : 'Standard delivery'}<span className="mt-1 block text-xs font-normal text-stone-500">{option.deliveryMode !== 'local' ? option.preparationDays + ' preparation days' + (option.transitDays == null ? '' : ' + ' + option.transitDays + ' courier days') + ' · ' : ''}{option.estimatedDeliveryDate ? 'Approx. ' + displayDate(option.estimatedDeliveryDate) : 'Date estimate pending'}</span></span>
+                      <span className="min-w-0 flex-1 text-sm font-medium">{option.deliveryMode === 'local' ? 'Local delivery' : option.deliveryMode === 'express' ? 'Express delivery' : 'Standard delivery'}<span className="mt-1 block text-xs font-normal text-stone-500">{option.estimatedDeliveryDate ? 'Within ' + displayDate(option.estimatedDeliveryDate) : 'Date estimate pending'}</span></span>
                       <span className="text-sm font-medium">{option.customerDeliveryFee === 0 ? 'Free' : money(option.customerDeliveryFee)}</span>
                     </label>
                   ))}
                 </fieldset>
               )}
-              {shippingBusy && <p role="status" className="text-xs text-stone-500 md:col-span-2">Checking delivery charges and courier estimate…</p>}
+              {shippingBusy && <p role="status" className="text-xs text-stone-500 md:col-span-2">Checking delivery…</p>}
               {shippingError && <p role="alert" className="text-xs text-red-700 md:col-span-2">{shippingError}</p>}
-              {Number(storeSettings.freeDeliveryThreshold || 0) > 0 && <p className="text-xs text-emerald-800 md:col-span-2">{freeDeliveryEligible ? 'Your order qualifies for free delivery.' : 'Free delivery on eligible orders above ' + money(Number(storeSettings.freeDeliveryThreshold)) + '.'}</p>}
+              {threshold>0&&deliveryMode!=='express'&&<div className="md:col-span-2 rounded-xl border border-blue-100 bg-white p-3"><div className="flex items-center gap-2"><div className="jb-free-pipe" role="progressbar" aria-label="Free delivery progress" aria-valuemin={0} aria-valuemax={threshold} aria-valuenow={Math.min(subtotal,threshold)}><span style={{width:Math.min(100,subtotal/threshold*100)+'%'}}/></div><span className="shrink-0 text-[11px] font-semibold text-blue-800">Free Delivery</span></div><p className="mt-2 text-xs font-medium text-blue-900">{subtotal>=threshold?'Free delivery threshold reached':'Add '+money(threshold-subtotal)+' more to get Free Delivery'}</p><p className="mt-1 text-[11px] text-stone-500">Free Delivery on orders above {money(threshold)}</p></div>}
             </section>
 
             <div className="grid gap-2 border-b border-stone-200 py-3 md:grid-cols-2">
-              <label className="flex items-start gap-3 text-xs leading-5 text-stone-700">
-                <input type="checkbox" required checked={areaConfirmed} onChange={event => setAreaConfirmed(event.target.checked)} className="mt-1 h-4 w-4 accent-[#650c2c]"/>
-                I confirm that my delivery address and PIN code are correct.
-              </label>
-              <label className="flex items-start gap-3 text-xs leading-5 text-stone-700">
-                <input type="checkbox" required checked={noPreferredDate} onChange={event => setNoPreferredDate(event.target.checked)} className="mt-1 h-4 w-4 accent-[#650c2c]"/>
-                I have no preferred delivery date and understand that the estimate may vary.
-              </label>
+              <label className="flex items-start gap-2 text-xs leading-5 text-stone-700 md:col-span-2"><input type="checkbox" required checked={areaConfirmed&&noPreferredDate} onChange={e=>{setAreaConfirmed(e.target.checked);setNoPreferredDate(e.target.checked);}} className="mt-1 h-4 w-4 shrink-0 accent-blue-700"/>I confirm my delivery address and PIN are correct, have no preferred delivery date, and understand delivery estimates may vary.</label>
               {activeUser && savedAddresses.length < DELIVERY_ADDRESS_LIMIT && <label className="flex items-center gap-3 text-xs text-stone-700 md:col-span-2"><input type="checkbox" checked={saveAddress} onChange={event => setSaveAddress(event.target.checked)} className="h-4 w-4 accent-[#650c2c]"/>Save this delivery address for future orders</label>}
               {activeUser && savedAddresses.length >= DELIVERY_ADDRESS_LIMIT && <p className="text-xs text-stone-500 md:col-span-2">Address book full. Remove an address in My Profile to save another.</p>}
             </div>
             {error && <p role="alert" className="mt-5 text-sm text-red-700">{error}</p>}
             <div className="flex flex-col-reverse gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
               <button type="button" onClick={onClose} className="px-1 py-3 text-sm text-stone-600 hover:text-stone-900">Return to cart</button>
-              <button type="submit" disabled={shippingBusy || locationBusy || deliveryFee === null} className="flex items-center justify-center gap-2 bg-[#650c2c] px-8 py-4 text-sm font-semibold text-white transition hover:bg-[#4a071f] disabled:cursor-not-allowed disabled:opacity-50">Continue to review <ArrowRight size={17}/></button>
+              <button type="submit" disabled={shippingBusy || locationBusy || deliveryFee === null} className="flex items-center justify-center rounded-lg bg-blue-700 px-8 py-3 text-sm font-semibold text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50">Proceed to Pay</button>
             </div>
           </form>
         </main>
@@ -464,14 +454,11 @@ export default function CheckoutModal({
 
       {step === 'payment' && (
         <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-8 sm:py-10">
-          <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
-            <div><p className="text-[10px] uppercase tracking-[0.22em] text-[#8a6670]">Order review</p><h1 className="mt-2 font-serif text-3xl sm:text-4xl">Review and pay</h1><p className="mt-2 text-sm text-stone-600">Check your items and final total before placing the order.</p></div>
-            <button type="button" onClick={() => { setStep('details'); setError(''); window.scrollTo({ top: 0, behavior: 'instant' }); }} className="inline-flex items-center gap-2 px-1 py-2 text-sm text-stone-700 hover:text-[#650c2c]"><ArrowLeft size={16}/>Edit delivery details</button>
-          </div>
+          <div className="mb-4"><button type="button" onClick={editAddress} className="mb-2 inline-flex items-center gap-1 text-xs text-stone-500"><ArrowLeft size={13}/> Delivery details</button><p className="text-[10px] uppercase tracking-[0.22em] text-[#8a6670]">Review Order and Complete Payment</p></div>
 
-          <div className="grid gap-10 lg:grid-cols-[minmax(0,1.4fr)_minmax(300px,.8fr)]">
+          <div className="grid gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(300px,.8fr)]">
             <section>
-              <h2 className="mb-4 font-serif text-xl">Items in this order</h2>
+              <h2 className="mb-4 font-serif text-xl">Cart</h2>
               <div className="divide-y divide-stone-200 border-y border-stone-200">
                 {cartItems.map((item, index) => {
                   const price = Number(item.bouquet.price || 0);
@@ -486,9 +473,8 @@ export default function CheckoutModal({
                 })}
               </div>
 
-              <section aria-label="Apply an offer code" className="mt-7 border-b border-stone-200 pb-7">
-                <label className="text-xs font-medium text-stone-700" htmlFor="checkout-coupon">Coupon code (optional)</label>
-                <div className="mt-2 flex max-w-lg gap-2">
+              <section aria-label="Apply an offer code" className="mt-4 rounded-xl border border-stone-200 bg-white p-3"><button type="button" aria-expanded={couponOpen} onClick={()=>setCouponOpen(v=>!v)} className="flex w-full items-center justify-between text-sm"><span>Have a Coupon Code?</span><span className="font-semibold text-blue-700 underline">Apply here</span></button>
+                <div className={couponOpen||validCoupon?"mt-3 flex max-w-lg gap-2":"hidden"}>
                   <input id="checkout-coupon" type="text" maxLength={30} autoCapitalize="characters" value={couponText} onChange={event => { setCouponText(event.target.value.toUpperCase()); setAppliedCoupon(null); setCouponError(''); }} placeholder="Enter code" className="min-w-0 flex-1 border border-stone-300 bg-white px-3 py-3 text-sm uppercase tracking-wide outline-none focus:border-[#650c2c]"/>
                   <button type="button" aria-busy={couponBusy} disabled={couponBusy || !couponText.trim()} onClick={applyCoupon} className="bg-stone-900 px-5 py-3 text-xs font-medium text-white hover:bg-stone-700 disabled:opacity-40">{couponBusy && <span className="jb-touch-spinner" aria-hidden="true"/>}{couponBusy ? 'Checking…' : 'Apply'}</button>
                 </div>
@@ -498,16 +484,16 @@ export default function CheckoutModal({
                 {appliedCoupon && !couponIsCurrent && <p className="mt-2 text-xs text-amber-800">Order details changed. Reapply the coupon to confirm eligibility.</p>}
               </section>
 
-              <section className="mt-7">
-                <h2 className="mb-4 font-serif text-xl">Payment method</h2>
+              <section className="mt-4">
+                <h2 className="mb-3 font-serif text-xl">Payment method</h2>
                 <div className="space-y-3">
                   <div className={'border p-4 transition ' + (paymentMethod === 'PREPAID' ? 'border-[#650c2c] bg-rose-50/40' : 'border-stone-200 bg-white')}>
                     <label className="flex cursor-pointer items-center gap-3"><input type="radio" name="payment-method" checked={paymentMethod === 'PREPAID'} onChange={() => setPaymentMethod('PREPAID')} className="accent-[#650c2c]"/><span className="text-sm font-semibold">Prepaid</span></label>
-                    {paymentMethod === 'PREPAID' && <details open className="ml-7 mt-3 border-l-2 border-[#650c2c]/30 pl-3 text-xs leading-5 text-stone-600"><summary className="cursor-pointer font-medium text-stone-700">Payment arrangement</summary><p className="mt-1">Our team will call you on the number provided to confirm the order and arrange payment manually. No payment is collected online at checkout.</p></details>}
+                    {paymentMethod === 'PREPAID' && <div className="jb-prepaid-steps mt-4" aria-label="We call, you pay, order placed"><span>We call</span><span>You pay</span><span>Order placed</span></div>}
                   </div>
                   <div className={'border p-4 transition ' + (paymentMethod === 'COD' ? 'border-[#650c2c] bg-rose-50/40' : 'border-stone-200 bg-white')}>
                     <label className="flex cursor-pointer items-center gap-3"><input type="radio" name="payment-method" checked={paymentMethod === 'COD'} disabled={!validShipping?.codAvailable} onChange={() => setPaymentMethod('COD')} className="accent-[#650c2c] disabled:opacity-50"/><span className="text-sm font-semibold">Cash on Delivery</span>{!validShipping?.codAvailable && <span className="text-[11px] text-stone-500">Unavailable for this PIN</span>}</label>
-                    {paymentMethod === 'COD' && <p className="ml-7 mt-3 text-xs leading-5 text-stone-600">Pay when your order is delivered.{codFee > 0 ? ' COD handling charge ' + money(codFee) + ' is added to the total.' : ' No COD handling charge is currently set.'}</p>}
+                    {paymentMethod === 'COD' && <p className="ml-7 mt-2 text-xs text-stone-600">Pay when you receive the order.</p>}
                   </div>
                 </div>
               </section>
@@ -516,21 +502,18 @@ export default function CheckoutModal({
             <aside className="self-start border-y border-stone-200 py-5 lg:sticky lg:top-28">
               <h2 className="font-serif text-xl">Bill details</h2>
               <div className="mt-5 space-y-3 text-sm">
-                <div className="flex justify-between gap-3"><span>Product subtotal</span><span>{money(subtotal)}</span></div>
-                {validCoupon && discount>0 && <div className="flex justify-between gap-3 text-emerald-800"><span>Coupon {validCoupon.code} discount</span><span>−{money(discount)}</span></div>}
+                <div className="flex justify-between gap-3"><span>Total MRP</span><span className="line-through text-stone-500">{money(totalMrp)}</span></div><div className="flex justify-between gap-3"><span>Total price</span><span>{money(subtotal)}</span></div>
+                {validCoupon && discount>0 && <div className="flex justify-between gap-3 text-emerald-800"><span>Discount coupon · {validCoupon.code}</span><span>−{money(discount)}</span></div>}
                 <div className="flex justify-between gap-3"><span>Delivery charge</span><span>{deliveryFee === null ? 'Checking…' : deliveryFee === 0 ? 'Free' : money(deliveryFee)}</span></div>
-                {paymentMethod === 'COD' && <div className="flex justify-between gap-3"><span>COD handling charge</span><span>{money(codFee)}</span></div>}
-                <div className="flex justify-between gap-3 border-t border-stone-200 pt-4 text-lg font-semibold"><span>Final price to pay</span><span>{money(finalTotal)}</span></div>
+                {paymentMethod === 'COD' && <div className="flex justify-between gap-3"><span>Cash On Delivery Charge<small className="block text-[10px] text-stone-500">Pay online to avoid this fee</small></span><span>{money(codFee)}</span></div>}
+                {deliveryFee!==null&&deliveryFee>0&&threshold>0&&deliveryMode!=='express'&&<p className="text-xs italic text-stone-500">Free Delivery over {money(threshold)}</p>}<div className="flex justify-between gap-3 border-t border-stone-200 pt-3 text-lg font-semibold"><span>Final price to pay</span><span>{money(finalTotal)}</span></div>
               </div>
               <div className="mt-5 border-t border-stone-200 pt-4 text-xs leading-5 text-stone-600">
-                <p className="font-medium text-stone-800">Delivering to</p>
-                <p>{addressLine}</p><p>{customer.city} · {customer.pincode}</p>
-                <p className="mt-3">{minimumDeliveryDate ? 'Approx. delivery within ' + displayDate(minimumDeliveryDate) + ' (may vary).' : 'The delivery date is approximate and will be updated when available.'}</p>
+                <p><strong>Delivering to</strong> {addressLine}, {customer.city} · {customer.pincode}</p><button type="button" onClick={editAddress} className="mt-1 text-xs underline text-stone-500">Change Address</button>
               </div>
-              <fieldset className="mt-5 space-y-3 border-t pt-4 text-xs leading-5"><legend className="font-semibold text-stone-800">Before placing your order</legend><label className="flex items-start gap-2"><input type="checkbox" checked={adult} onChange={e=>setAdult(e.target.checked)} className="mt-1 accent-[#650c2c]"/><span>I confirm that I am at least 18 years old.</span></label><label className="flex items-start gap-2"><input type="checkbox" checked={agree} onChange={e=>setAgree(e.target.checked)} className="mt-1 accent-[#650c2c]"/><span>I have read and agree to the <a className="underline" href="/?policy=terms" target="_blank" rel="noopener noreferrer">Terms &amp; Conditions</a>, <a className="underline" href="/?policy=privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>, and <a className="underline" href="/?policy=returns" target="_blank" rel="noopener noreferrer">Cancellation &amp; Refund Policy</a>.</span></label></fieldset>
+              <fieldset className="mt-4 border-t pt-3 text-xs leading-5"><label className="flex items-start gap-2"><input type="checkbox" checked={adult&&agree} onChange={e=>{setAdult(e.target.checked);setAgree(e.target.checked);}} className="mt-1 h-4 w-4 shrink-0 accent-blue-700"/><span>I confirm I am at least 18 years old and agree to the <a className="underline" href="/?policy=terms" target="_blank" rel="noopener noreferrer">Terms &amp; Conditions</a>, <a className="underline" href="/?policy=privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>, and <a className="underline" href="/?policy=returns" target="_blank" rel="noopener noreferrer">Cancellation &amp; Refund Policy</a>.</span></label></fieldset>
               {error && <p role="alert" className="mt-5 text-sm text-red-700">{error}</p>}
-              <button type="button" onClick={() => { setError(''); if (paymentMethod === 'PREPAID') setPrepaidConfirmOpen(true); else void submitOrder(); }} aria-busy={busy} disabled={busy || !adult || !agree || deliveryFee === null || (paymentMethod === 'COD' && !validShipping?.codAvailable)} className="mt-6 flex w-full items-center justify-center gap-2 bg-[#650c2c] px-6 py-4 text-sm font-semibold text-white transition hover:bg-[#4a071f] disabled:cursor-not-allowed disabled:opacity-50">{busy && <span className="jb-touch-spinner" aria-hidden="true"/>}{busy ? 'Placing your order…' : 'Place an Order'} <ArrowRight size={17}/></button>
-              <p className="mt-3 text-center text-[11px] leading-5 text-stone-500">We will confirm your order and final details with you by phone.</p>
+              <div className="mt-4"><p className="mb-2 text-center text-xs text-stone-500">Slide to place an order</p><div className="jb-order-slide" style={{'--slide':slide+'%'} as import('react').CSSProperties}><span aria-hidden="true">{busy?'Placing your order…':'Place Order'}</span><input aria-label="Slide to place order" type="range" min={0} max={100} value={slide} disabled={busy||!adult||!agree||deliveryFee===null||shippingBusy||couponBusy||(paymentMethod==='COD'&&!validShipping?.codAvailable)} onChange={e=>setSlide(Number(e.target.value))} onPointerUp={e=>{if(Number(e.currentTarget.value)>=95)confirmSlide();else setSlide(0);}} onPointerCancel={()=>setSlide(0)} onKeyUp={e=>{if(e.key==='End'||e.key==='Enter'||e.key===' '){if(Number(e.currentTarget.value)>=95)confirmSlide();}else if(Number(e.currentTarget.value)>=95)confirmSlide();}}/></div><button type="button" onClick={confirmSlide} disabled={busy||!adult||!agree||deliveryFee===null||shippingBusy||couponBusy||(paymentMethod==='COD'&&!validShipping?.codAvailable)} className="mt-2 w-full text-center text-[11px] text-stone-500 underline disabled:opacity-40">Place order without sliding</button></div>
             </aside>
           </div>
         </main>
