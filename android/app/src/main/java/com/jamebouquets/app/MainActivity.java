@@ -5,6 +5,19 @@ import android.app.AlertDialog;
 import android.content.res.Configuration;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import androidx.credentials.CredentialManager;
+import androidx.credentials.CredentialManagerCallback;
+import androidx.credentials.CustomCredential;
+import androidx.credentials.GetCredentialRequest;
+import androidx.credentials.GetCredentialResponse;
+import androidx.credentials.exceptions.GetCredentialException;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
+import androidx.webkit.JavaScriptReplyProxy;
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
+import android.os.CancellationSignal;
+import java.util.Collections;
 import android.content.ClipData;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -29,6 +42,7 @@ public class MainActivity extends Activity {
     private FrameLayout root;
     private LinearLayout welcome;
     private boolean dark;
+    private CancellationSignal googleCancellation;
     private AppUpdater updater;
     private boolean started;
     private boolean sessionCheckStarted;
@@ -136,6 +150,7 @@ public class MainActivity extends Activity {
                 progress.setVisibility(value == 100 ? View.GONE : View.VISIBLE);
             }
         });
+        installGoogleBridge();
         web.setWebViewClient(new WebViewClient() {
             private boolean route(Uri uri) {
                 if ("jbtheme".equals(uri.getScheme())) {
@@ -254,8 +269,11 @@ public class MainActivity extends Activity {
         brand.setLetterSpacing(.10f);brand.setPadding(dp(15),dp(6),dp(15),dp(6));
         GradientDrawable pill=new GradientDrawable();pill.setColor(Color.parseColor("#804C2030"));pill.setCornerRadius(dp(50));pill.setStroke(dp(1),Color.parseColor("#A06D7F"));brand.setBackground(pill);
         FrameLayout.LayoutParams brandLp=new FrameLayout.LayoutParams(-2,-2,android.view.Gravity.TOP|android.view.Gravity.CENTER_HORIZONTAL);brandLp.topMargin=dp(25);hero.addView(brand,brandLp);
-        ImageView mark=new ImageView(this);mark.setImageResource(R.drawable.jb_brand_logo);mark.setScaleType(ImageView.ScaleType.FIT_CENTER);mark.setContentDescription("Jame Bouquets logo");
-        FrameLayout.LayoutParams markLp=new FrameLayout.LayoutParams(dp(67),dp(67),android.view.Gravity.TOP|android.view.Gravity.END);markLp.topMargin=dp(8);markLp.rightMargin=dp(8);hero.addView(mark,markLp);
+        ImageView mark=new ImageView(this);mark.setImageResource(R.drawable.jb_brand_logo);mark.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        GradientDrawable roundMark=new GradientDrawable();roundMark.setShape(GradientDrawable.OVAL);roundMark.setColor(Color.parseColor("#350D1C"));mark.setBackground(roundMark);mark.setClipToOutline(true);
+        if(mark.getDrawable() instanceof android.graphics.drawable.BitmapDrawable)((android.graphics.drawable.BitmapDrawable)mark.getDrawable()).setFilterBitmap(true);
+        mark.setContentDescription("Jame Bouquets logo");
+        FrameLayout.LayoutParams markLp=new FrameLayout.LayoutParams(dp(48),dp(48),android.view.Gravity.TOP|android.view.Gravity.END);markLp.topMargin=dp(14);markLp.rightMargin=dp(14);hero.addView(mark,markLp);
         View fade=new View(this);fade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{Color.TRANSPARENT,Color.parseColor("#350D1C")}));
         hero.addView(fade,new FrameLayout.LayoutParams(-1,dp(70),android.view.Gravity.BOTTOM));
         content.addView(hero,new LinearLayout.LayoutParams(-1,heroHeight));
@@ -305,7 +323,45 @@ public class MainActivity extends Activity {
         } else {
             buttons.addView(action("Create a new account",true,v->enter(HOME+"signup")));
             buttons.addView(action("Login to existing account",false,v->enter(HOME+"login")));
+            if(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))buttons.addView(action("Continue with Google",false,v->enter(HOME+"login?google=1")));
         }
+    }
+    // Only the first-party main frame can request native Google credentials.
+    private void installGoogleBridge() {
+        if(!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))return;
+        WebViewCompat.addWebMessageListener(web,"JameGoogle",Collections.singleton("https://jamebouquets.in"),
+            (view,message,sourceOrigin,isMainFrame,reply)->{
+                if(!isMainFrame||!trusted(sourceOrigin)||view.getUrl()==null||!trusted(Uri.parse(view.getUrl())))return;
+                try {
+                    JSONObject request=new JSONObject(message.getData());
+                    String id=request.optString("requestId"),clientId=request.optString("clientId");
+                    if(!id.matches("[A-Za-z0-9-]{1,80}")||!clientId.matches("[A-Za-z0-9_-]{1,180}\\.apps\\.googleusercontent\\.com"))return;
+                    if(googleCancellation!=null){googleReply(reply,id,null,"Google sign-in is already open.");return;}
+                    googleCancellation=new CancellationSignal();
+                    GetSignInWithGoogleOption option=new GetSignInWithGoogleOption.Builder(clientId).build();
+                    GetCredentialRequest credentialRequest=new GetCredentialRequest.Builder().addCredentialOption(option).build();
+                    CredentialManager.create(this).getCredentialAsync(this,credentialRequest,googleCancellation,command->runOnUiThread(command),
+                        new CredentialManagerCallback<GetCredentialResponse,GetCredentialException>(){
+                            @Override public void onResult(GetCredentialResponse response){
+                                googleCancellation=null;
+                                try{
+                                    if(!(response.getCredential() instanceof CustomCredential)||!GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL.equals(response.getCredential().getType()))throw new IllegalArgumentException();
+                                    String token=GoogleIdTokenCredential.createFrom(response.getCredential().getData()).getIdToken();
+                                    googleReply(reply,id,token,null);
+                                }catch(Exception e){googleReply(reply,id,null,"Google could not verify your account. Try again.");}
+                            }
+                            @Override public void onError(GetCredentialException e){googleCancellation=null;googleReply(reply,id,null,"Google sign-in was cancelled or unavailable. Try again or use email.");}
+                        });
+                }catch(Exception e){googleCancellation=null;}
+            });
+    }
+    private void googleReply(JavaScriptReplyProxy reply,String id,String token,String error){
+        if(isDestroyed()||isFinishing()||web.getUrl()==null||!trusted(Uri.parse(web.getUrl())))return;
+        try{
+            JSONObject result=new JSONObject();result.put("requestId",id);
+            if(token!=null)result.put("credential",token);else result.put("error",error);
+            reply.postMessage(result.toString());
+        }catch(Exception ignored){}
     }
     private void finishImageSelection(Uri[] uris) {
         ValueCallback<Uri[]> callback=imageCallback; imageCallback=null;
@@ -342,5 +398,5 @@ public class MainActivity extends Activity {
     }
     @Override protected void onPause() { web.onPause(); CookieManager.getInstance().flush(); super.onPause(); }
     @Override protected void onResume() { super.onResume(); if (web != null) web.onResume(); }
-    @Override protected void onDestroy() { if(updater!=null)updater.close(); finishImageSelection(null); if(web!=null)web.destroy(); super.onDestroy(); }
+    @Override protected void onDestroy() { if(updater!=null)updater.close(); if(googleCancellation!=null)googleCancellation.cancel(); finishImageSelection(null); if(web!=null)web.destroy(); super.onDestroy(); }
 }
