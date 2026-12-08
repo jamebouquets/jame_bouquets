@@ -29,6 +29,7 @@ public class MainActivity extends Activity {
     private FrameLayout root;
     private LinearLayout welcome;
     private boolean dark;
+    private AppUpdater updater;
     private boolean started;
     private boolean sessionCheckStarted;
     private int surface, ink, muted, accent;
@@ -161,6 +162,8 @@ public class MainActivity extends Activity {
         });
         if (saved == null || web.restoreState(saved) == null) web.loadUrl(HOME);
         if (!started) showWelcome();
+        updater=new AppUpdater(this);
+        updater.check(false);
     }
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
     private TextView label(String text, int size, int color) {
@@ -219,6 +222,7 @@ public class MainActivity extends Activity {
             .setPositiveButton("Privacy notice",(d,w)->enter(HOME+"?policy=privacy"))
             .setNeutralButton("Terms",(d,w)->enter(HOME+"?policy=terms")).setNegativeButton("Close",null).show());
         welcome.addView(info);
+        Button updates=action("Check for updates",false,v->{if(updater!=null)updater.check(true);});welcome.addView(updates);
         root.addView(welcome,new FrameLayout.LayoutParams(-1,-1));
         // Verify a real session, not merely the presence of a remembered cookie.
         String cookie=CookieManager.getInstance().getCookie(HOME);
@@ -292,5 +296,5 @@ public class MainActivity extends Activity {
     }
     @Override protected void onPause() { web.onPause(); CookieManager.getInstance().flush(); super.onPause(); }
     @Override protected void onResume() { super.onResume(); if (web != null) web.onResume(); }
-    @Override protected void onDestroy() { finishImageSelection(null); if(web!=null)web.destroy(); super.onDestroy(); }
+    @Override protected void onDestroy() { if(updater!=null)updater.close(); finishImageSelection(null); if(web!=null)web.destroy(); super.onDestroy(); }
 }

@@ -27,6 +27,11 @@ jobs:
       - uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools'
+      - name: Version policy tests
+        run: |
+          mkdir -p /tmp/jb-version-test
+          javac -d /tmp/jb-version-test android/app/src/main/java/com/jamebouquets/app/UpdatePolicy.java android/tests/UpdatePolicyTest.java
+          java -cp /tmp/jb-version-test com.jamebouquets.app.UpdatePolicyTest
       - name: Android debug APK
         working-directory: android
         run: |
