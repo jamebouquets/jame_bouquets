@@ -22,8 +22,17 @@ test('Android home toggle, account navigation and persisted day/night surfaces',
   const toggle=page.getByRole('switch',{name:'Dark night mode'});
   await expect(toggle).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-jb-app-theme','light');
+  const card=page.locator('#shop-section .jb-product-card').first();
+  const buy=card.getByRole('button',{name:'Buy Now',exact:true});
+  await expect(card).toBeVisible();
+  await expect(card).toHaveCSS('background-color','rgb(255, 253, 249)');
+  await expect(card.locator('.jb-card-title')).toHaveCSS('color','rgb(72, 35, 49)');
+  await expect(buy).toHaveCSS('background-color','rgb(118, 42, 70)');
   await toggle.click();
   await expect(page.locator('html')).toHaveAttribute('data-jb-app-theme','dark');
+  await expect(card).toHaveCSS('background-color','rgb(48, 32, 41)');
+  await expect(card.locator('.jb-card-title')).toHaveCSS('color','rgb(248, 238, 233)');
+  await expect(buy).toHaveCSS('background-color','rgb(160, 80, 112)');
   await expect(page.locator('.jb-android-header')).toHaveCSS('background-color','rgb(40, 26, 34)');
   await page.getByRole('button',{name:'Account options'}).click();
   const menu=page.getByRole('dialog',{name:'Profile menu'});

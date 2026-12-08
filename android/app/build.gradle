@@ -6,8 +6,47 @@ android {
         applicationId 'com.jamebouquets.app'
         minSdk 23
         targetSdk 35
-        versionCode 5
+        versionCode 6
         versionName '1.3'
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
+
+// Bundle the exact versioned Cloudinary asset, not a screenshot thumbnail.
+// Gradle downloads the unchanged bytes once per clean build.
+def portraitRes = layout.buildDirectory.dir("generated/welcome/res")
+def portraitFile = portraitRes.map { it.file("drawable-nodpi/welcome_hd.webp") }
+android.sourceSets.main.res.srcDir(portraitRes)
+def prepareWelcomePortrait = tasks.register("prepareWelcomePortrait") {
+    inputs.property("portraitUrl", "https://res.cloudinary.com/ajq29txd/image/upload/v1796758399/Lavender_Portrait_with_Burgundy_Roses.webp")
+    outputs.file(portraitFile)
+    doLast {
+        def target = portraitFile.get().asFile
+        target.parentFile.mkdirs()
+        def tmp = new File(target.parentFile, "portrait.download")
+        def conn = new URI(inputs.properties.portraitUrl.toString()).toURL().openConnection()
+        conn.connectTimeout = 20000
+        conn.readTimeout = 30000
+        conn.instanceFollowRedirects = false
+        try {
+            if (conn.responseCode != 200) throw new GradleException("Portrait download failed: HTTP " + conn.responseCode)
+            conn.inputStream.withCloseable { input ->
+                tmp.withOutputStream { output ->
+                    byte[] buffer = new byte[32768]
+                    long total = 0
+                    int n
+                    while ((n = input.read(buffer)) != -1) {
+                        total += n
+                        if (total > 20L * 1024 * 1024) throw new GradleException("Portrait too large")
+                        output.write(buffer, 0, n)
+                    }
+                }
+            }
+            byte[] bytes = tmp.bytes
+            if (bytes.length < 12000 || new String(bytes,0,4,"US-ASCII") != "RIFF" || new String(bytes,8,4,"US-ASCII") != "WEBP") throw new GradleException("Invalid original WebP portrait")
+            java.nio.file.Files.move(tmp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            logger.lifecycle("Bundled original portrait: " + target.length() + " bytes")
+        } finally { conn.disconnect(); tmp.delete() }
+    }
+}
+tasks.named("preBuild").configure { dependsOn(prepareWelcomePortrait) }

@@ -91,3 +91,47 @@ html[data-jb-app-theme=dark] .jb-brand-slide .jb-slide-knob{background:#a64e72;c
 html[data-jb-app-theme=dark] .jb-brand-slide.is-placed{background:#7c3450;color:#fff5ef}
 html[data-jb-app-theme=dark] .jb-brand-slide.is-placed .jb-slide-knob{background:#fff5ef;color:#763047}
 html[data-jb-app-theme=dark] .jb-brand-slide .jb-slide-fill{background:linear-gradient(90deg,#734258,#a64e72)}
+
+/* App catalogue palette. Override the web editor's fixed burgundy/white card
+   rules in BOTH modes, without changing any product photograph or web visitor. */
+html[data-jb-app-theme=light] .site-shell {
+ --app-shop-bg:#fff7ef;--app-card-bg:#fffdf9;--app-card-photo:#f4ece5;
+ --app-card-ink:#482331;--app-card-muted:#765b65;--app-card-line:#e8d8d8;
+ --app-card-button:#762a46;--app-card-on-button:#fff7ef;--app-card-soft:#f6e8e9;
+ --jb-card-bg:var(--app-card-bg)!important;--jb-card-text:var(--app-card-ink)!important;
+ --jb-card-button:var(--app-card-button)!important;--jb-card-button-text:var(--app-card-on-button)!important;
+ --jb-product-bg:#fff7ef!important;--jb-product-text:#482331!important;
+}
+html[data-jb-app-theme=dark] .site-shell {
+ --app-shop-bg:#1b1016;--app-card-bg:#302029;--app-card-photo:#392931;
+ --app-card-ink:#f8eee9;--app-card-muted:#c9b4bc;--app-card-line:#604653;
+ --app-card-button:#a05070;--app-card-on-button:#fff7ef;--app-card-soft:#462b39;
+ --jb-card-bg:var(--app-card-bg)!important;--jb-card-text:var(--app-card-ink)!important;
+ --jb-card-button:var(--app-card-button)!important;--jb-card-button-text:var(--app-card-on-button)!important;
+ --jb-product-bg:#1b1016!important;--jb-product-text:#f8eee9!important;
+}
+html[data-jb-app-theme] .site-shell #shop-section.customer-catalog{
+ background:var(--app-shop-bg)!important;color:var(--app-card-ink)!important;
+}
+html[data-jb-app-theme] .site-shell #shop-section.customer-catalog::before,
+html[data-jb-app-theme] .site-shell #shop-section.customer-catalog::after{display:none!important}
+html[data-jb-app-theme] .site-shell #shop-section.customer-catalog .jb-product-card,
+html[data-jb-app-theme] .site-shell #shop-section.customer-catalog .jb-product-card:hover{
+ background:var(--app-card-bg)!important;color:var(--app-card-ink)!important;border-color:var(--app-card-line)!important;
+}
+html[data-jb-app-theme] .site-shell #shop-section.customer-catalog .jb-card-image{background:var(--app-card-photo)!important}
+html[data-jb-app-theme] .site-shell #shop-section.customer-catalog [data-flow-box="product.card.body"],
+html[data-jb-app-theme] .site-shell #shop-section.customer-catalog .jb-card-title,
+html[data-jb-app-theme] .site-shell #shop-section.customer-catalog .jb-card-title a{color:var(--app-card-ink)!important}
+html[data-jb-app-theme] .site-shell #shop-section.customer-catalog [data-flow-box="product.card.body"] :is(.text-stone-400,.text-stone-500,.text-stone-600,.catalog-stock,.line-through){color:var(--app-card-muted)!important}
+html[data-jb-app-theme] .site-shell #shop-section.customer-catalog [data-flow-box="product.card.price-actions"]{border-color:var(--app-card-line)!important}
+html[data-jb-app-theme] .site-shell #shop-section.customer-catalog .jb-card-buy,
+html[data-jb-app-theme] .site-shell #shop-section.customer-catalog .jb-card-buy:enabled:hover{background:var(--app-card-button)!important;color:var(--app-card-on-button)!important;border-color:var(--app-card-button)!important}
+html[data-jb-app-theme] .site-shell #shop-section.customer-catalog button[aria-label^="Add "][aria-label$=" to cart"],
+html[data-jb-app-theme] .site-shell #shop-section.customer-catalog button[aria-label^="Add "][aria-label$=" to cart"]:enabled:hover{background:var(--app-card-soft)!important;color:var(--app-card-ink)!important;border-color:var(--app-card-line)!important}
+html[data-jb-app-theme] .site-shell #shop-section.customer-catalog .catalog-discount,
+html[data-jb-app-theme] .site-shell #shop-section.customer-catalog .catalog-heart button{background:var(--app-card-soft)!important;color:var(--app-card-ink)!important}
+html[data-jb-app-theme] .site-shell #shop-section.customer-catalog .jb-shop-filter{color:var(--app-card-ink)!important;border-color:var(--app-card-line)!important}
+html[data-jb-app-theme] .site-shell #shop-section.customer-catalog .jb-filter-selected{background:var(--app-card-button)!important;color:var(--app-card-on-button)!important}
+html[data-jb-app-theme] .site-shell #shop-section.customer-catalog a[href="/all-products"]{border-color:var(--app-card-line)!important;color:var(--app-card-ink)!important}
+html[data-jb-app-theme] .site-shell #product-page{background:var(--jb-product-bg)!important;color:var(--jb-product-text)!important}
