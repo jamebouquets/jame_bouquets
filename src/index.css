@@ -1931,3 +1931,28 @@ html.jb-studio-document,html.jb-studio-document body,html.jb-studio-document #ro
  .jb-delivery-compact .jb-field-wrap:has(.jb-field-icon) input{padding-right:30px!important}
 }
 @media(prefers-reduced-motion:reduce){.jb-free-pipe>span{transition:none}}
+
+/* Reference-inspired checkout micro UI. */
+.jb-free-card{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid #e9e3e5;border-radius:18px;background:white}
+.jb-free-icon{display:grid;place-items:center;width:50px;height:50px;flex:none;border-radius:13px;background:#e1edff;color:#2563eb}
+.jb-free-track{position:relative;height:12px;flex:1;min-width:0;background:#edf0f4;border-radius:999px}
+.jb-free-track>span{position:relative;display:block;height:100%;border-radius:inherit;background:#5d91e8;transition:width .7s ease}
+.jb-free-track>span:not([style*="width: 0%"]):after{content:"";position:absolute;right:0;top:50%;width:17px;height:17px;border:2px solid #fff;background:#6599ed;border-radius:50%;box-shadow:0 0 0 4px #6599ed35;transform:translate(1px,-50%)}
+.jb-prepaid-timeline{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));position:relative;gap:3px;color:#650c2c}
+.jb-prepaid-timeline:before{content:"";position:absolute;top:10px;left:10%;right:10%;height:1.5px;background:#c89bab}
+.jb-prepaid-stage{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;font-size:10px;font-weight:500;line-height:1.25;gap:6px;min-width:0;overflow-wrap:normal}
+.jb-prepaid-dot{width:22px;height:22px;display:grid;place-items:center;border-radius:50%;background:#fff;border:1.5px solid #650c2c;color:#650c2c;font-size:10px;font-weight:600}
+.jb-slide-wrap{max-width:270px;margin-inline:auto}
+.jb-order-slide.jb-brand-slide{height:52px;border-radius:999px;background:#f6eef1;border:1px solid #e5d2da;color:#650c2c;overflow:visible;box-shadow:0 3px 12px #650c2c10;isolation:isolate}
+.jb-brand-slide .jb-slide-fill{position:absolute;inset:0 auto 0 0;width:calc(48px + (100% - 48px) * 0);width:var(--slide);border-radius:999px;background:linear-gradient(90deg,#e9c8d5,#650c2c);opacity:.8;filter:blur(3px);z-index:-1}
+.jb-brand-slide .jb-slide-label{position:relative;z-index:1;pointer-events:none;padding-inline:42px;font-size:13px;white-space:nowrap}
+.jb-brand-slide .jb-slide-knob{position:absolute;top:4px;left:clamp(4px,calc(var(--slide) - 22px),calc(100% - 46px));width:42px;height:42px;border-radius:50%;background:#650c2c;color:#f5dce6;display:grid;place-items:center;font-size:26px;font-weight:400;line-height:1;box-shadow:0 2px 8px #650c2c30;pointer-events:none;z-index:2}
+.jb-brand-slide input{z-index:3;opacity:0;touch-action:pan-y}
+.jb-brand-slide:has(input:focus-visible){outline:2px solid #650c2c;outline-offset:4px}
+.jb-brand-slide.is-placed{background:#650c2c;color:white;border-color:#650c2c;opacity:1}
+.jb-brand-slide.is-placed .jb-slide-knob{background:#fff;color:#650c2c;font-size:21px}
+.jb-slide-confetti{position:absolute;right:25px;top:50%;pointer-events:none;z-index:4}
+.jb-slide-confetti i{position:absolute;width:5px;height:8px;border-radius:1px;background:var(--hue);animation:jb-order-confetti .85s ease-out both;transform:rotate(var(--angle)) translateY(0)}
+@keyframes jb-order-confetti{0%{opacity:1;transform:rotate(var(--angle)) translateY(0) scale(.5)}65%{opacity:1}100%{opacity:0;transform:rotate(var(--angle)) translateY(-65px) scale(.8)}}
+@media(max-width:359px){.jb-prepaid-stage{font-size:9px}.jb-free-card{gap:8px;padding:10px}.jb-free-icon{width:42px;height:42px}}
+@media(prefers-reduced-motion:reduce){.jb-free-track>span{transition:none}.jb-slide-confetti{display:none}}
