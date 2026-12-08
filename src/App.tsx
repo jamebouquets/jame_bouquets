@@ -14,7 +14,7 @@ import { updateStorefrontSeo } from './services/storefrontSeo';
 import { DELIVERY_ADDRESS_FIELDS, DELIVERY_ADDRESS_LIMIT, normalizeDeliveryAddressBook, type SavedDeliveryAddress } from '../shared/deliveryAddress';
 import type { DeliveryMode } from '../shared/deliveryModes';
 import { CustomerTextContext } from './services/customerText';
-import { useState, useEffect, useRef, lazy, Suspense, type CSSProperties } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, lazy, Suspense, type CSSProperties } from 'react';
 import { Filter, Check, ShoppingBag, ArrowRight, Flower2, KeyRound, Gift, Sprout, LayoutGrid } from 'lucide-react';
 import {
   RibbonBouquet,
@@ -230,6 +230,14 @@ export default function App() {
   };
   const [isOwner, setIsOwner] = useState<boolean>(false);
   const [isOwnerView, setIsOwnerView] = useState<boolean>(false);
+  const adminWorkspace = editorRoute || (isOwner && isOwnerView);
+  // Exclude the entire admin document, including portalled dialogs, from the
+  // storefront appearance stylesheet. Do not change the saved customer mode.
+  useLayoutEffect(() => {
+    if (adminWorkspace) document.documentElement.setAttribute('data-jb-admin-view','true');
+    else document.documentElement.removeAttribute('data-jb-admin-view');
+    return () => document.documentElement.removeAttribute('data-jb-admin-view');
+  }, [adminWorkspace]);
   const [storeSettings, setSettings] = useState<StoreSettings>(getStoreSettings);
 
   // Filter & Search
@@ -685,18 +693,13 @@ export default function App() {
     return false;
   };
 
-  const productCategories: string[] = Array.from(new Set<string>(storeSettings.productCategories ?? ['Ribbon Bouquets', 'Pipecleaner Bouquets', 'Bouquet Keychains', 'Pipecleaner Keychains', 'Gift Combos', 'Decor Items', ...bouquets.map(b => b.category).filter(Boolean)]));
+  const productCategories: string[] = Array.from(new Set<string>(storeSettings.productCategories ?? ['Ribbon Bouquets', 'Pipecleaner Bouquets', 'Bouquet Keychains', 'Pipecleaner Keychains', 'Gift Combos', 'Decor Items']));
 
-  const appGroups = [
-    { id: '__app:ribbon', label: 'Ribbon Flowers', Icon: Flower2, test: (s: string) => /ribbon|bouquet/i.test(s) && !/pipe|chenille|keychain|gift/i.test(s) },
-    { id: '__app:keychains', label: 'Keychains', Icon: KeyRound, test: (s: string) => /key\s*chain/i.test(s) },
-    { id: '__app:pipe', label: 'Pipe Cleaners', Icon: Sprout, test: (s: string) => /pipe\s*cleaner|chenille/i.test(s) && !/key\s*chain/i.test(s) },
-    { id: '__app:gifts', label: 'Gift Boxes', Icon: Gift, test: (s: string) => /gift|combo|box/i.test(s) },
-  ];
-  const appCategories = [
-    ...appGroups,
-    ...productCategories.filter(c=>!appGroups.some(g=>g.test(c))).map(c=>({id:c,label:c,Icon:LayoutGrid,test:(s:string)=>s.toLowerCase()===c.toLowerCase()}))
-  ];
+  const appCategories = productCategories.map(c => ({
+    id: c, label: c,
+    Icon: /key\s*chain/i.test(c) ? KeyRound : /pipe\s*cleaner|chenille/i.test(c) ? Sprout : /gift|combo|box/i.test(c) ? Gift : /ribbon|bouquet|flower/i.test(c) ? Flower2 : LayoutGrid,
+    test: (s:string) => s.toLowerCase() === c.toLowerCase(),
+  }));
   const renderAppCategories = () => <section aria-label="Shop by category" className="px-3 py-4 bg-white">
     <div className="flex items-center justify-between mb-3"><h2 className="text-sm font-semibold text-stone-900">Shop by category</h2><button className="text-xs font-semibold text-rose-700" onClick={()=>navigateCatalogue()}>View all</button></div>
     <div className="flex gap-3 overflow-x-auto pb-1">
@@ -716,7 +719,7 @@ export default function App() {
   });
   const filteredBouquets = productListings.filter((b) => {
     const matchesCategory =
-      selectedCategory === 'ALL' || (androidApp && selectedCategory.startsWith('__app:') ? Boolean(appGroups.find(g=>g.id===selectedCategory)?.test(b.category)) : b.category.toLowerCase() === selectedCategory.toLowerCase());
+      selectedCategory === 'ALL' || b.category.toLowerCase() === selectedCategory.toLowerCase();
 
     const rawQuery = normalizeSearchText(searchQuery);
     if (!rawQuery) return matchesCategory;
@@ -1056,7 +1059,7 @@ export default function App() {
           />);
 
   return (
-    <div className={`${editorRoute?'jb-editor-shell':'site-shell'} flex flex-col selection:bg-rose-100 selection:text-rose-900 ${editorRoute ? 'min-h-0' : 'min-h-screen'} ${androidApp&&!isOwnerView?'pb-24':''}`} style={editorRoute?undefined:storefrontStyle} data-studio-preview={studioPreview?'true':undefined} data-store-design={!editorRoute && siteContent.storeDesign.enabled ? "on" : "off"} data-cinematic-palette={cinematicPalette?'on':undefined} data-cinematic-overlay={cinematicOverlay?'on':undefined} data-site-theme={siteContent.theme} data-hover-lift={siteContent.effects.hoverLift ? "on" : "off"} data-festive-decor={siteContent.effects.enabled && siteContent.effects.illustrationEnabled ? "on" : "off"} data-illustration-placement={siteContent.effects.illustrationPlacement} data-festive-motion={siteContent.effects.enabled && siteContent.effects.artworkMotion ? "on" : "off"}>
+    <div className={`${editorRoute?'jb-editor-shell':adminWorkspace?'jb-admin-shell':'site-shell'} flex flex-col selection:bg-rose-100 selection:text-rose-900 ${editorRoute ? 'min-h-0' : 'min-h-screen'} ${androidApp&&!isOwnerView?'pb-24':''}`} style={adminWorkspace?undefined:storefrontStyle} data-studio-preview={studioPreview?'true':undefined} data-store-design={!adminWorkspace && siteContent.storeDesign.enabled ? "on" : "off"} data-cinematic-palette={cinematicPalette?'on':undefined} data-cinematic-overlay={cinematicOverlay?'on':undefined} data-site-theme={adminWorkspace?undefined:siteContent.theme} data-hover-lift={!adminWorkspace&&siteContent.effects.hoverLift ? "on" : "off"} data-festive-decor={!adminWorkspace&&siteContent.effects.enabled && siteContent.effects.illustrationEnabled ? "on" : "off"} data-illustration-placement={siteContent.effects.illustrationPlacement} data-festive-motion={!adminWorkspace&&siteContent.effects.enabled && siteContent.effects.artworkMotion ? "on" : "off"}>
       
       {cinematicPalette&&!studioPreview&&cinematicState.revision>0&&<div key={'cinematic-flow-'+cinematicState.revision} className="jb-cinematic-color-flow" aria-hidden="true" style={{'--cin-previous-light':siteContent.cinematicScenes[cinematicState.previous]?.light||cinematicSlide.light,'--cin-previous-dark':siteContent.cinematicScenes[cinematicState.previous]?.dark||cinematicSlide.dark} as CSSProperties}/>}
       {!editorRoute&&<style>{'.site-shell{--studio-radius:'+pro.tokens.radius+'px;--studio-gap:'+pro.tokens.gap+'px;--studio-shadow:'+({none:'none',soft:'0 4px 18px #00000018',strong:'0 12px 32px #00000033'}[pro.tokens.shadow])+'}'+flowStyles(siteContent.flowLayouts,siteContent.studioThemes.active||siteContent.theme)}</style>}
@@ -1183,7 +1186,7 @@ export default function App() {
               </div>
             );
             if (id === 'collections') return (
-              <CollectionShowcase key={id} editorPreview={studioPreview} content={siteContent.collections} products={bouquets} catalogStatus={catalogStatus} headingScale={siteContent.appearance.headingScale} textPresentations={siteContent.textPresentations[siteContent.theme]}
+              <CollectionShowcase key={id} editorPreview={studioPreview} content={siteContent.collections} categories={productCategories} products={bouquets} catalogStatus={catalogStatus} headingScale={siteContent.appearance.headingScale} textPresentations={siteContent.textPresentations[siteContent.theme]}
                 onCategoryClick={cat=>navigateCatalogue(cat)}/>
             );
             if (id === 'shop') return (
