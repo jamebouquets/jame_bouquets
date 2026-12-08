@@ -1906,3 +1906,28 @@ html.jb-studio-document,html.jb-studio-document body,html.jb-studio-document #ro
  .jb-delivery-compact fieldset label {padding:10px;border-radius:8px}
  .jb-delivery-compact form label {overflow-wrap:anywhere}
 }
+
+/* Checkout compact layout, water-fill progress and accessible slide confirmation. */
+.jb-free-pipe{position:relative;flex:1;min-width:0;height:18px;border-radius:999px;border:1px solid #93c5fd;background:linear-gradient(#eff6ff,#dbeafe,#fff);overflow:hidden;box-shadow:inset 0 2px 4px #1e40af18}
+.jb-free-pipe>span{display:block;height:100%;border-radius:999px;background:linear-gradient(180deg,#93c5fd 0%,#38bdf8 28%,#2563eb 75%,#1d4ed8 100%);transition:width .7s ease}
+.jb-prepaid-steps{display:flex;position:relative;justify-content:space-between;gap:8px;font-size:11px;color:#57534e;text-align:center}
+.jb-prepaid-steps:before{content:"";position:absolute;top:5px;left:16.66%;right:16.66%;height:2px;background:#93c5fd}
+.jb-prepaid-steps>span{position:relative;flex:1}
+.jb-prepaid-steps>span:before{content:"";display:block;margin:0 auto 7px;width:12px;height:12px;border-radius:50%;background:#2563eb;border:2px solid white;box-shadow:0 0 0 1px #93c5fd}
+.jb-order-slide{position:relative;height:54px;border-radius:12px;overflow:hidden;background:linear-gradient(to right,#1d4ed8 var(--slide),#2563eb var(--slide));color:white;display:grid;place-items:center;font-size:14px;font-weight:600}
+.jb-order-slide input{appearance:none;-webkit-appearance:none;position:absolute;inset:0;width:100%;height:100%;margin:0;background:transparent;cursor:grab;padding:4px;touch-action:pan-y}
+.jb-order-slide input::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:46px;height:46px;border:1px solid #dbeafe;background:white;border-radius:9px;box-shadow:0 2px 6px #0002}
+.jb-order-slide input::-moz-range-thumb{width:44px;height:44px;border:1px solid #dbeafe;background:white;border-radius:9px}
+.jb-order-slide:has(input:disabled){opacity:.45}
+.jb-order-slide input:focus-visible{outline:2px solid #172554;outline-offset:-3px}
+@media(max-width:767px){
+ .jb-delivery-compact form>section:first-child>label.jb-wide-field{grid-column:1/-1!important}
+ .jb-delivery-compact form>section:first-child>label.jb-phone-field{grid-column:auto!important;display:flex;flex-direction:column;justify-content:flex-end}
+ .jb-delivery-compact form>section:first-child>.jb-city-field{grid-column:auto}
+ .jb-delivery-compact form>section:first-child>.jb-checkout-field:not(.jb-wide-field):not(.jb-phone-field){grid-column:auto}
+ .jb-delivery-compact form>section:first-child>label.jb-checkout-field:last-child{grid-column:1/-1}
+ .jb-delivery-compact .jb-phone-field .jb-field-wrap{margin-top:auto}
+ .jb-delivery-compact .jb-field-wrap input{padding-right:12px!important}
+ .jb-delivery-compact .jb-field-wrap:has(.jb-field-icon) input{padding-right:30px!important}
+}
+@media(prefers-reduced-motion:reduce){.jb-free-pipe>span{transition:none}}
