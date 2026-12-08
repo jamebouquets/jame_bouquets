@@ -94,10 +94,8 @@ final class AppUpdater {
         if(checking||downloading||!alive()||dialog!=null&&dialog.isShowing())return;
         checking=true;
         if(available==null)available=readRequired();
-        if(!manual){
-            dialog=new AlertDialog.Builder(activity).setTitle("Checking for updates")
-                .setMessage("Connecting to the official release server…").setCancelable(false).create();dialog.show();
-        }
+        // Startup checks run silently so the onboarding remains uncluttered.
+        if(manual){dialog=new AlertDialog.Builder(activity).setTitle("Checking for updates").setMessage("Connecting to the official release server…").setCancelable(false).create();dialog.show();}
         new Thread(()->{
             Release r=null;boolean failed=false;
             try{r=latest();}catch(Exception e){failed=true;}

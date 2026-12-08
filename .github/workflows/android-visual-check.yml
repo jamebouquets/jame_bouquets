@@ -1,0 +1,40 @@
+name: Verify Android visual refresh
+on:
+  pull_request:
+    paths:
+      - 'android/**'
+      - 'src/**'
+      - 'public/app-appearance.css'
+      - 'index.html'
+      - 'tests/browser/android-appearance.spec.ts'
+      - '.github/workflows/android-visual-check.yml'
+  push:
+    branches: [apk-1-3-visual-refresh, main]
+    paths:
+      - 'android/**'
+      - 'src/**'
+      - 'public/app-appearance.css'
+      - 'index.html'
+      - 'tests/browser/android-appearance.spec.ts'
+      - '.github/workflows/android-visual-check.yml'
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - run: npx vite build
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test android-appearance.spec.ts
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: android-visual-check-failure
+          path: |
+            test-results/
+            playwright-report/
