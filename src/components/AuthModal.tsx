@@ -1,3 +1,4 @@
+import {validIndianMobile,validSignupEmail,validEmail} from '../../shared/customerInputValidation';
 import {useState,useEffect,useRef,type FormEvent} from 'react';
 import {X} from 'lucide-react';
 import PasswordRecovery from './PasswordRecovery';
@@ -63,10 +64,12 @@ export default function AuthModal({isOpen,initialMode='login',onClose,onLoginSuc
   const [existingEmail,setExistingEmail]=useState('');
   const [marketingConsent,setMarketingConsent]=useState(false);
   const normalizedEmail=email.trim().toLowerCase();
+  const emailValid=step==='register'?validSignupEmail(normalizedEmail):validEmail(normalizedEmail);
+  const phoneValid=validIndianMobile(phone);
   const duplicate=step==='register'&&Boolean(existingEmail)&&existingEmail===normalizedEmail;
   useEffect(()=>{
     setExistingEmail('');
-    if(step!=='register'||!isOpen||! /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(normalizedEmail))return;
+    if(step!=='register'||!isOpen||!validSignupEmail(normalizedEmail))return;
     const controller=new AbortController();
     const timer=setTimeout(async()=>{
       try{
@@ -97,10 +100,10 @@ export default function AuthModal({isOpen,initialMode='login',onClose,onLoginSuc
     if(data.user.needsBasicDetails){change('details');return;}
     onLoginSuccess(data.user);onClose();
   }
-  async function sendCode(){await post('send-otp',{email,consent});setOtp('');setCooldown(60);setStep('otp');}
+  async function sendCode(){if(!validSignupEmail(normalizedEmail))throw Error('Please enter a valid email from Gmail, Outlook, Yahoo or Hotmail.');await post('send-otp',{email,consent});setOtp('');setCooldown(60);setStep('otp');}
   function submit(e:FormEvent){e.preventDefault();void run(async()=>{
     if(step==='login')signedIn(await post('customers/login',{email,password,otp,pin,trustDevice,rememberMe:remember}));
-    if(step==='register'){if(proof)setStep('password');else await sendCode();}
+    if(step==='register'){if(!validSignupEmail(normalizedEmail))throw Error('Please enter a valid email.');if(proof)setStep('password');else await sendCode();}
     if(step==='otp'){const data=await post('verify-otp',{email,otp});if(!data.verificationToken)throw Error('Please verify your email again.');setProof(data.verificationToken);setStep('password');}
     if(step==='password'){
       if(password.length<8||!/[a-z]/i.test(password)||!/[0-9]/.test(password)||! /[^a-z0-9\s]/i.test(password))throw Error('Include a letter, a number and a special character.');
@@ -108,7 +111,7 @@ export default function AuthModal({isOpen,initialMode='login',onClose,onLoginSuc
       if(!data.user)throw Error('Account creation failed.');
       change('details');setNotice('Account created successfully.');
     }
-    if(step==='details'){const data=await post('customers/basic-details',{name,phone,consent});if(!data.user)throw Error('Could not save your details.');onRegisterSuccess(data.user);signedIn(data);}
+    if(step==='details'){if(!phoneValid)throw Error('Please enter a valid number.');const data=await post('customers/basic-details',{name,phone,consent});if(!data.user)throw Error('Could not save your details.');onRegisterSuccess(data.user);signedIn(data);}
   });}
   const policy=<p id="ag-signup-terms" className="ag-signup-terms">By {step==='details'?'submitting your details':'creating an account'}, you confirm that you are 18 or older and agree to the <a href="/?policy=terms" target="_blank" rel="noreferrer">Terms and Conditions</a> and <a href="/?policy=privacy" target="_blank" rel="noreferrer">Privacy Policy</a>.</p>;
   const headings={login:'Welcome back',register:'Create an account',otp:'Check your email',password:'Set a password',details:'Your basic details',recover:'Reset your password'};
@@ -116,19 +119,19 @@ export default function AuthModal({isOpen,initialMode='login',onClose,onLoginSuc
   return <dialog ref={dialog} className="ag-dialog" aria-label="Jame Bouquets account" onCancel={e=>{e.preventDefault();if(!busy)onClose();}}>
     <main className="ag-scene"><div className="ag-brand">Jame Bouquets</div><button className="ag-close" aria-label="Close" disabled={busy} onClick={onClose}><X size={20}/></button>
     <section className="ag-art" aria-hidden="true" onPointerMove={e=>{if(e.pointerType!=='mouse')return;const el=e.currentTarget,r=el.getBoundingClientRect();el.style.setProperty('--ag-ry',((e.clientX-r.left)/r.width-.5)*12+'deg');el.style.setProperty('--ag-rx',(.5-(e.clientY-r.top)/r.height)*8+'deg');}} onPointerLeave={e=>{e.currentTarget.style.setProperty('--ag-ry','0deg');e.currentTarget.style.setProperty('--ag-rx','0deg');}}><div className="ag-floor-shadow"/><div className="ag-bouquet-perspective"><div className="ag-flower"><img src="https://res.cloudinary.com/ajq29txd/image/upload/v1796336753/red.webp" alt="" draggable={false} decoding="async"/></div></div></section>
-    <section className="ag-panel" data-flow-box="auth.panel">{step==='recover'?<PasswordRecovery initialEmail={email} onBack={()=>change('login')} onDone={address=>{change('login');setEmail(address);setNotice('Password updated. Sign in to continue.');}}/>:<>
+    <section className="ag-panel" data-rejected={error?'true':undefined} data-flow-box="auth.panel">{step==='recover'?<PasswordRecovery initialEmail={email} onBack={()=>change('login')} onDone={address=>{change('login');setEmail(address);setNotice('Password updated. Sign in to continue.');}}/>:<>
     <h1>{headings[step]}</h1>{notice&&<p role="status">{notice}</p>}
     <form onSubmit={submit}><fieldset disabled={busy}>
-    {(step==='login'||step==='register')&&<label>Email<input type="email" aria-describedby={duplicate?"signup-email-alert":undefined} aria-invalid={duplicate} required autoComplete="email" readOnly={!!proof} value={email} onChange={e=>{setEmail(e.target.value);setOwner(false);setOtp('');setPin('');setRequiresPin(false);}}/></label>}
+    {(step==='login'||step==='register')&&<label>Email<span className="jb-field-wrap"><input placeholder="Enter your email" type="email" aria-describedby={duplicate?"signup-email-alert":undefined} aria-invalid={duplicate|| (!!email&&!emailValid)} required autoComplete="email" readOnly={!!proof} value={email} onChange={e=>{setEmail(e.target.value);setOwner(false);setOtp('');setPin('');setRequiresPin(false);}}/>{email&&<span className={'jb-field-icon '+(emailValid&&!duplicate?'is-valid':'is-invalid')} aria-hidden="true">{emailValid&&!duplicate?'✓':'×'}</span>}</span>{email&&!emailValid&&<small className="jb-field-error">Please enter a valid email{step==='register'?' (Gmail, Outlook, Yahoo or Hotmail)':''}.</small>}</label>}
     {duplicate&&<small id="signup-email-alert" className="ag-error" role="alert">An account with this email already exists. <button type="button" className="underline" onClick={()=>{change('login');if(location.pathname==='/signup')history.replaceState(history.state,'','/login');}}>Sign in</button></small>}
     {(step==='login'||step==='password')&&<label>Password<input type="password" required autoComplete={step==='login'?'current-password':'new-password'} minLength={step==='password'?8:1} maxLength={128} value={password} onChange={e=>{setPassword(e.target.value);setOwner(false);setOtp('');setPin('');setRequiresPin(false);}}/></label>}
     {step==='password'&&<p>Use at least 8 characters, including a letter, a number and a special character.</p>}
     {step==='login'&&<><div className="ag-row"><label className="ag-check"><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/>Remember me</label><button type="button" onClick={()=>change('recover')}>Forgot password?</button></div>{owner&&<><label>Google Authenticator code<input required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={otp} onChange={e=>setOtp(e.target.value.replace(/\D/g,''))}/></label>{requiresPin&&<label>Admin security PIN<input required type="password" autoComplete="off" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={pin} onChange={e=>setPin(e.target.value.replace(/\D/g,''))}/></label>}{requiresPin&&<label className="ag-check"><input type="checkbox" checked={trustDevice} onChange={e=>setTrustDevice(e.target.checked)}/>Trust this private device for 30 days</label>}</>}</>}
     {step==='otp'&&<><p>Enter the six-digit code sent to {email}.</p><label>Verification code<input autoComplete="one-time-code" required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={otp} onChange={e=>setOtp(e.target.value)}/></label><div className="ag-row"><button type="button" disabled={cooldown>0} onClick={()=>void run(sendCode)}>{cooldown?'Resend in '+cooldown+'s':'Resend code'}</button><button type="button" onClick={()=>change('register')}>Change email</button></div></>}
-    {step==='details'&&<><label>Your full name<input required minLength={2} maxLength={120} autoComplete="name" value={name} onChange={e=>setName(e.target.value)}/></label><label>Phone number<input type="tel" pattern="[+]?[0-9]{10,15}" required autoComplete="tel" value={phone} onChange={e=>setPhone(e.target.value)}/></label></>}
+    {step==='details'&&<><label>Your full name<input required minLength={2} maxLength={120} autoComplete="name" value={name} onChange={e=>setName(e.target.value)}/></label><label>Phone number<span className="jb-field-wrap"><input type="tel" placeholder="Enter mobile number" aria-invalid={!!phone&&!phoneValid} required autoComplete="tel" value={phone} onChange={e=>setPhone(e.target.value)}/>{phone&&<span className={'jb-field-icon '+(phoneValid?'is-valid':'is-invalid')} aria-hidden="true">{phoneValid?'✓':'×'}</span>}</span>{phone&&!phoneValid&&<small className="jb-field-error">Please enter a valid number.</small>}</label></>}
     {step==='register'&&<label className="ag-check"><input type="checkbox" checked={marketingConsent} onChange={e=>setMarketingConsent(e.target.checked)}/><span>I agree to receive exclusive offers, discounts and new arrival updates from Jame Bouquets. (Optional)</span></label>}
     {(step==='register'||step==='details')&&policy}
-    {error&&<p className="ag-error" role="alert">{error}</p>}<button className="ag-primary" disabled={duplicate} type="submit" aria-describedby={step==='register'||step==='details'?'ag-signup-terms':undefined}>{busy?'Please wait…':buttons[step]}</button>
+    {error&&<p className="ag-error" role="alert">{error}</p>}<button className="ag-primary" disabled={duplicate||(step==='register'&&!!email&&!emailValid)||(step==='details'&&!!phone&&!phoneValid)} type="submit" aria-describedby={step==='register'||step==='details'?'ag-signup-terms':undefined}>{busy?'Please wait…':buttons[step]}</button>
     {(step==='login'||step==='register')&&<GoogleButton onCredential={credential=>void run(async()=>{const data=await post('customers/google',{credential,rememberMe:remember,intent:step==='register'?'signup':'login'});if(data.user){signedIn(data);return;}if(!data.verificationToken||!data.email)throw Error('Unable to verify Google account.');setEmail(data.email);setProof(data.verificationToken);setPassword('');setStep('register');})}/>}
     </fieldset></form>
     {(step==='login'||step==='register')&&<footer><div className="ag-switch-caption">{step==='login'?'Don’t have an account?':'Already have an account?'}</div><div className="ag-mode-switch" data-mode={step} role="group" aria-label="Account mode"><span className="ag-mode-thumb" aria-hidden="true"/><button type="button" aria-pressed={step==='login'} disabled={busy} onClick={()=>{if(step!=='login'){change('login');if(location.pathname==='/signup')history.replaceState(history.state,'','/login');}}}>Log In</button><button type="button" aria-pressed={step==='register'} disabled={busy} onClick={()=>{if(step!=='register'){change('register');if(location.pathname==='/login')history.replaceState(history.state,'','/signup');}}}>Sign Up</button></div></footer>}
