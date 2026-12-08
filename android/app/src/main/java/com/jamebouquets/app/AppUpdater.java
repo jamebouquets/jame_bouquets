@@ -93,6 +93,7 @@ final class AppUpdater {
     void check(boolean manual){
         if(checking||downloading||!alive()||dialog!=null&&dialog.isShowing())return;
         checking=true;
+        if(available==null)available=readRequired();
         if(!manual){
             dialog=new AlertDialog.Builder(activity).setTitle("Checking for updates")
                 .setMessage("Connecting to the official release server…").setCancelable(false).create();dialog.show();
@@ -106,15 +107,42 @@ final class AppUpdater {
                 dismiss();
                 if(found!=null){
                     available=found;
+                    rememberRequired(found);
                     if(manual||found.kind==UpdatePolicy.Kind.REQUIRED||!found.version.equals(skipped))prompt(found,null);
                 }else if(available!=null&&available.kind==UpdatePolicy.Kind.REQUIRED&&unavailable){
                     prompt(available,"Unable to refresh release information. Try updating again.");
                 }else{
                     available=null;
+                    rememberRequired(null);
                     if(manual)Toast.makeText(activity,unavailable?"Unable to check for updates. Try again.":"You are using the latest version.",Toast.LENGTH_LONG).show();
                 }
             });
         },"jb-update-check").start();
+    }
+    // Keep a previously confirmed mandatory release active if the network is down.
+    // A successful check can clear it if the owner withdraws the release.
+    private void rememberRequired(Release r){
+        try{
+            android.content.SharedPreferences.Editor p=activity.getSharedPreferences("jb-updates",0).edit();
+            if(r==null||r.kind!=UpdatePolicy.Kind.REQUIRED){p.remove("required");}
+            else{JSONObject o=new JSONObject();o.put("tag",r.tag);o.put("url",r.url);o.put("digest",r.digest);o.put("size",r.size);p.putString("required",o.toString());}
+            p.apply();
+        }catch(Exception ignored){}
+    }
+    private Release readRequired(){
+        try{
+            String raw=activity.getSharedPreferences("jb-updates",0).getString("required",null);
+            if(raw==null)return null;
+            JSONObject o=new JSONObject(raw);Release r=new Release();
+            r.tag=o.getString("tag");r.version=UpdatePolicy.normalized(r.tag);
+            r.kind=UpdatePolicy.classify(installed().versionName,r.tag);
+            r.url=o.getString("url");r.digest=o.getString("digest");r.size=o.getLong("size");
+            URL url=new URL(r.url);
+            if(r.kind!=UpdatePolicy.Kind.REQUIRED||!allowed(url,false)||!"github.com".equalsIgnoreCase(url.getHost())||
+               !url.getPath().startsWith(RELEASE_PREFIX+r.tag+"/")||!url.getPath().endsWith(".apk")||
+               !r.digest.matches("sha256:[a-fA-F0-9]{64}")||r.size<=0||r.size>LIMIT)return null;
+            return r;
+        }catch(Exception e){return null;}
     }
     private void dismiss(){if(dialog!=null){dialog.dismiss();dialog=null;}}
     private void prompt(Release r,String message){
@@ -126,7 +154,7 @@ final class AppUpdater {
             .setCancelable(!mandatory)
             .setPositiveButton("Update now",null);
         if(!mandatory)builder.setNegativeButton("Later",(d,w)->{skipped=r.version;dialog=null;});
-        else builder.setNegativeButton("Exit app",(d,w)->activity.finish());
+        else {builder.setNegativeButton("Exit app",(d,w)->activity.finish());builder.setNeutralButton("Check again",(d,w)->{dialog=null;check(false);});}
         dialog=builder.create();
         if(!mandatory)dialog.setOnCancelListener(d->{skipped=r.version;dialog=null;});
         dialog.show();dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->download(r));
@@ -153,7 +181,7 @@ final class AppUpdater {
         dialog=new AlertDialog.Builder(activity).setTitle("Downloading update")
             .setMessage("Downloading and verifying the official APK…").setCancelable(false).create();dialog.show();
         new Thread(()->{
-            File out=verifiedFile(),tmp=new File(out.getParentFile(),"download.tmp");
+            File out=verifiedFile(),tmp=new File(out.getParentFile(),"download-"+UUID.randomUUID()+".apk");
             String error=null;
             try{
                 if(!out.getParentFile().isDirectory()&&!out.getParentFile().mkdirs())throw new IOException("Cannot prepare download");

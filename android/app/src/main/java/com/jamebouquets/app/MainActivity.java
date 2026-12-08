@@ -89,7 +89,7 @@ public class MainActivity extends Activity {
         setContentView(root);
         root.requestApplyInsets();
         WebSettings s = web.getSettings();
-        s.setUserAgentString(s.getUserAgentString() + " JameBouquetsAndroid/1.3");
+        s.setUserAgentString(s.getUserAgentString() + " JameBouquetsAndroid/"+appVersion());
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setCacheMode(WebSettings.LOAD_NO_CACHE);
@@ -165,6 +165,7 @@ public class MainActivity extends Activity {
         updater=new AppUpdater(this);
         updater.check(false);
     }
+    private String appVersion(){try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception e){return "1.3";}}
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
     private TextView label(String text, int size, int color) {
         TextView view = new TextView(this);
@@ -217,7 +218,7 @@ public class MainActivity extends Activity {
         Button settings=action("Appearance",false,v->appearance()); welcome.addView(settings);
         TextView info=label("Privacy & app information",13,muted);
         info.setPadding(0,dp(22),0,dp(10)); info.setOnClickListener(v->new AlertDialog.Builder(this)
-            .setTitle("Jame Bouquets · 1.3")
+            .setTitle("Jame Bouquets · "+appVersion())
             .setMessage("This app uses the Jame Bouquets website over HTTPS. Image selection uses the Android system picker. Support: mail@jamebouquets.in.")
             .setPositiveButton("Privacy notice",(d,w)->enter(HOME+"?policy=privacy"))
             .setNeutralButton("Terms",(d,w)->enter(HOME+"?policy=terms")).setNegativeButton("Close",null).show());

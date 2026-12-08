@@ -144,7 +144,7 @@ export default function App() {
   useEffect(()=>{if(!publishedReady)return;const frame=requestAnimationFrame(()=>document.getElementById('jb-boot-splash')?.remove());return()=>cancelAnimationFrame(frame);},[publishedReady]);
   const [ownerChecked, setOwnerChecked] = useState(false);
   const editorRoute = window.location.pathname.startsWith('/admin/editor');
-  const androidApp = !editorRoute && /\bJameBouquetsAndroid\/1\.(?:1|2|3)\b/.test(navigator.userAgent);
+  const androidApp = !editorRoute && /\bJameBouquetsAndroid\/\d{1,6}\.\d{1,6}(?:\.\d{1,6})?\b/.test(navigator.userAgent);
   const studioPreview = window.parent !== window && new URLSearchParams(window.location.search).get('studio-preview') === '1';
   const [previewReady,setPreviewReady] = useState(false);
   // Give the published layout a brief opportunity to arrive before painting the defaults.
