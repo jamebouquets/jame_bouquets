@@ -1040,13 +1040,32 @@ async function startServer() {
         if(req.body.intent==='signup')return existingSignup(res,email);
         return res.status(403).json({error:'Use owner sign-in with your password and verification code.'});
       }
-      const user=await mongoFindCustomerByEmail(email);
-      if(!user){if(!validSignupEmail(email))return res.status(400).json({error:'Please enter a valid email from an approved provider.'});return res.json({success:true,email,verificationToken:signToken({role:'otp',email,verified:true},900)});}
-      if(!user.isVerified||accountBanned(user.bannedUntil))return res.status(403).json({error:'Unable to sign in.'});
-      if(req.body.intent==='signup')return existingSignup(res,email);
-      const ttl=req.body.rememberMe===true?2592000:86400;
-      setAuthCookie(res,CUSTOMER_COOKIE,signToken({role:'customer',email,sessionVersion:user.sessionVersion||''},ttl),req.body.rememberMe===true?ttl:undefined);
-      return res.json({success:true,user});
+      let user=await mongoFindCustomerByEmail(email);
+      let created=false;
+      if(!user){
+        if(!validSignupEmail(email))return res.status(400).json({error:'Please enter a valid email from an approved provider.'});
+        // Older storefront builds retain their email-verification flow.
+        if(req.body.oneClick!==true)return res.json({success:true,email,verificationToken:signToken({role:'otp',email,verified:true},900)});
+        const signupConsent=recordSignupConsent(req.body.consent);
+        if(!signupConsent)return res.status(400).json({error:'Confirm you are 18 or older and accept the terms and privacy policy.'});
+        const rawName=typeof identity.name==='string'?identity.name.replace(/[<>\x00-\x1f]/g,'').trim().slice(0,120):'';
+        const name=rawName.length>=2?rawName:'Customer';
+        try{
+          user=await mongoSaveCustomer({name,email,isVerified:true,signupConsent,marketingPreference:recordMarketingPreference(req.body.marketingConsent===true,'signup')||undefined});
+          if(!user)return res.status(503).json({error:'Account service temporarily unavailable. Please try again.'});
+          created=true;
+        }catch(e:any){
+          if(e?.code!==11000)throw e;
+          user=await mongoFindCustomerByEmail(email);
+        }
+      }
+      if(!user||!user.isVerified||accountBanned(user.bannedUntil))return res.status(403).json({error:'Unable to sign in.'});
+      if(req.body.intent==='signup'&&req.body.oneClick!==true&&!created)return existingSignup(res,email);
+      const remember=req.body.rememberMe===true||created;
+      const ttl=remember?2592000:86400;
+      setAuthCookie(res,CUSTOMER_COOKIE,signToken({role:'customer',email,sessionVersion:user.sessionVersion||''},ttl),remember?ttl:undefined);
+      if(created&&marketingSubscribed(user.marketingPreference))void getMongoDb().then(db=>db&&syncMarketingIfConfigured(db)).catch(()=>{});
+      return res.json({success:true,user,created});
     } catch {return res.status(401).json({error:'Google sign-in could not be verified.'});}
   });
   app.post('/api/customers/basic-details',requireClientHeader,async(req,res)=>{
