@@ -1420,7 +1420,7 @@ async function startServer() {
 
   // Customer support cases are independent from order/refund decisions.
   const grievancePublic=(g:any)=>{const {_id,customerId,notification,customerEmail,...rest}=g;return rest;};
-  const grievanceEmail=(to:'support',subject:string,text:string)=>({id:crypto.randomUUID(),to,subject,text,state:'pending'});
+  const grievanceEmail=(to:'support',subject:string,text:string)=>({id:crypto.randomUUID(),to,subject,text,state:'pending' as const});
   const supportAddress='mail@jamebouquets.in';
   async function sendGrievanceNotice(db:any,g:any,n:any){
     if(n.to!=='support')return;
