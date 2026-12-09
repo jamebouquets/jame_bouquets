@@ -59,7 +59,8 @@ function GoogleButton({onCredential,onError,busy}:{onCredential:(value:string)=>
       const response=await fetch(API_URL+'/api/customers/google-config');
       if(!response.ok)throw Error('Google sign-in is temporarily unavailable.');
       const {clientId}=await response.json();
-      if(!active||!clientId)return;
+      if(!active)return;
+      if(!clientId)throw Error('Google sign-in is temporarily unavailable. Please use email sign-in.');
       setClientId(clientId);
       if(android){setReady(true);return;}
       await loadGoogleScript();

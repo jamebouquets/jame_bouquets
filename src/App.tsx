@@ -794,7 +794,7 @@ export default function App() {
       setProductId(area==='product'&&product?product.id:null);
       setCartDrawerOpen(area==='cart');setCheckoutModalOpen(area==='checkout');
       setAuthModalOpen(area==='auth');setTrackingModalOpen(area==='tracking');
-      setPolicyOpen(area==='policy'&&['delivery','returns','privacy','terms'].includes(event.data.productId)?event.data.productId as PolicyType:area==='policy'?'delivery':null);setCustomMobileOpen(true);
+      setPolicyOpen(area==='policy'&&['delivery','returns','privacy','terms'].includes(event.data.productId)?event.data.productId as PolicyType:area==='policy'?'delivery':null);setCustomOrdersOpen(false);
       setCartItems(product&&(area==='cart'||area==='checkout')?[{bouquet:product,quantity:1}]:[]);
     };
     let localPreviewClick:HTMLElement|null=null;

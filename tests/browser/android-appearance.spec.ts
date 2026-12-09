@@ -98,7 +98,14 @@ test('Android admin stays light without changing saved dark customer preference'
   await expect(page.locator('.jb-admin-shell')).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-jb-admin-view','true');
   await expect(page.locator('html')).toHaveCSS('color-scheme','light');
-  await expect(page.locator('.jb-admin-shell header')).toHaveCSS('background-color','rgba(255, 255, 255, 0.95)');
+  // Browsers may serialize the same CSS color as rgba() or oklab().
+  await expect.poll(()=>page.locator('.jb-admin-shell header').evaluate(el=>{
+    const canvas=document.createElement('canvas');canvas.width=canvas.height=1;
+    const ctx=canvas.getContext('2d')!;
+    const pixel=(color:string)=>{ctx.clearRect(0,0,1,1);ctx.fillStyle=color;ctx.fillRect(0,0,1,1);return Array.from(ctx.getImageData(0,0,1,1).data);};
+    const actual=pixel(getComputedStyle(el).backgroundColor),expected=pixel('rgba(255,255,255,0.95)');
+    return actual.every((v,i)=>Math.abs(v-expected[i])<=1);
+  })).toBe(true);
   expect(await page.evaluate(()=>localStorage.getItem('jb.app.appearance.v1'))).toBe('dark');
   await page.getByRole('button',{name:'Open navigation'}).click();
   await page.getByRole('button',{name:'Back to store'}).click();

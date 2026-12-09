@@ -28,6 +28,15 @@ test.describe('Android Google account flow',()=>{
     expect(submissions).toHaveLength(1);
     expect(submissions[0]).toMatchObject({credential:'mock-google-id-token',oneClick:true,marketingConsent:false,consent:{adult:true,termsAccepted:true,privacyAccepted:true}});
   });
+  test('native Google logs in an existing account with one action',async({page})=>{
+    const submissions=await mockApi(page,false);
+    await page.addInitScript(()=>{const bridge:any={onmessage:null,postMessage(){bridge.onmessage?.({data:JSON.stringify({credential:'mock-google-id-token'})});}};(window as any).JameGoogle=bridge;});
+    await page.goto('/login');
+    await page.getByRole('button',{name:'Continue with Google',exact:true}).click();
+    await expect(page).toHaveURL(/\/$/);
+    expect(submissions).toHaveLength(1);
+    expect(submissions[0]).toMatchObject({credential:'mock-google-id-token',oneClick:true,intent:'login'});
+  });
   test('older Android WebView does not launch unsupported Google web flow',async({page})=>{
     await mockApi(page,false);
     await page.goto('/login');
