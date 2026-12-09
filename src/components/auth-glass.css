@@ -43,3 +43,13 @@
 @media(prefers-reduced-motion:reduce){.ag-mode-thumb{transition:none}}
 
 .ag-panel .ag-signup-terms{font-size:11px;line-height:1.5;color:inherit;opacity:.82;margin:2px 0;text-align:center}.ag-panel .ag-check{align-items:flex-start}.ag-panel .ag-check input{margin-top:2px;flex-shrink:0}
+
+/* Android direct account routes: a normal document page, not a dialog/card. */
+.ag-standalone{--inset:0px;min-height:100dvh;color:#281c25;font:15px/1.45 'DM Sans',sans-serif;background:#fff7f1;}
+.ag-standalone .ag-scene{min-height:100dvh;grid-template-columns:minmax(0,1fr);padding:66px 0 24px;border:0;border-radius:0;background:transparent;box-shadow:none;}
+.ag-standalone .ag-art{display:none;}
+.ag-standalone .ag-panel{grid-column:1;grid-row:1;justify-content:flex-start;padding:28px clamp(20px,6vw,48px);border:0;border-radius:0;background:transparent;box-shadow:none;backdrop-filter:none;}
+.ag-standalone .ag-brand{top:24px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:22px;}
+.ag-standalone .ag-close{top:15px;right:12px;}
+html[data-jb-app-theme=dark] .ag-standalone{background:#1b1016;color:#f8eee9;}
+html[data-jb-app-theme=dark] .ag-standalone .ag-scene,html[data-jb-app-theme=dark] .ag-standalone .ag-panel{background:transparent!important;}
