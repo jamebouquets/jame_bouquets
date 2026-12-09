@@ -5,7 +5,7 @@ test.use({viewport:{width:390,height:844},userAgent:'Mozilla/5.0 (Linux; Android
 test('Android home toggle, account navigation and persisted day/night surfaces',async({page})=>{
   const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
   const customer={id:'test-account',name:'Test Customer',email:'test@example.invalid',createdAt:'2026-01-01',address:'',savedDeliveryAddresses:[]};
-  const product={id:'test-rose',title:'Test Rose',price:300,featured:true,category:'Ribbon Bouquets',imageUrl:'',description:'Handmade flower',ribbonColors:['Red'],ribbonMaterial:'Ribbon',flowerCount:3,inStock:true,stockLeft:10,createdAt:'2026-11-01'};
+  const product={id:'test-rose',title:'Test Rose',price:300,featured:true,category:'Ribbon Bouquets',imageUrl:'',description:'Handmade flower',ribbonColors:['Red'],ribbonMaterial:'Ribbon',flowerCount:3,inStock:true,stockLeft:10,createdAt:'2026-11-01',parcelLengthCm:20,parcelWidthCm:15,parcelHeightCm:10,parcelWeightGrams:400};
   const headers={'Access-Control-Allow-Origin':'http://127.0.0.1:4173','Access-Control-Allow-Credentials':'true','Access-Control-Allow-Headers':'Content-Type, X-JG-Client','Access-Control-Allow-Methods':'GET, PUT, POST, DELETE, OPTIONS'};
   await page.route('**/api/**',async route=>{
     const path=new URL(route.request().url()).pathname;
@@ -15,9 +15,12 @@ test('Android home toggle, account navigation and persisted day/night surfaces',
     if(path==='/api/customers/session')body={authenticated:true,user:customer};
     if(path==='/api/site-content')body={success:true,content:sanitizeSiteContent(DEFAULT_SITE_CONTENT)};
     if(path==='/api/customers/vip-badge')body={rank:'Brass',iconUrl:'',completed:0};
+    if(path==='/api/shipping/serviceability')body={success:true,serviceable:true,prepaid:true};
+    if(path==='/api/shipping/quote')body={success:true,shippingCharge:58,estimatedDeliveryDate:'2027-01-15',estimateStatus:'store_estimate'};
     return route.fulfill({status:200,headers,contentType:'application/json',body:JSON.stringify(body)});
   });
   await page.route('https://res.cloudinary.com/**',route=>route.fulfill({status:200,contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="#762a46"/></svg>'}));
+  await page.addInitScript(()=>localStorage.setItem('jb_delivery_pin','742101'));
   await page.goto('/');
   const categoryButtons=page.getByRole('region',{name:'Shop by category'}).getByRole('button');
   await expect(categoryButtons).toHaveText(['View all','Gift Combos','Ribbon Bouquets','New Category']);
@@ -27,6 +30,8 @@ test('Android home toggle, account navigation and persisted day/night surfaces',
   const card=page.locator('#shop-section .jb-product-card').first();
   const buy=card.getByRole('button',{name:'Buy Now',exact:true});
   await expect(card).toBeVisible();
+  await expect(card.getByText(/Estimated delivery by/)).toBeVisible();
+  await expect(card.getByText(/Delivery Charge:/)).toHaveCount(0);
   await expect(card).toHaveCSS('background-color','rgb(255, 253, 249)');
   await expect(card.locator('.jb-card-title')).toHaveCSS('color','rgb(72, 35, 49)');
   await expect(buy).toHaveCSS('background-color','rgb(118, 42, 70)');
@@ -47,12 +52,27 @@ test('Android home toggle, account navigation and persisted day/night surfaces',
   await expect(page.getByRole('heading',{name:'Saved addresses',exact:true})).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-jb-app-theme','dark');
   await expect(page.locator('.jb-profile-center')).toHaveCSS('background-color','rgb(40, 26, 34)');
-  for(const path of ['/all-products','/products/test-rose','/custom-orders','/track-order','/login']){
+  for(const path of ['/all-products','/products/test-rose','/custom-orders','/track-order']){
     await page.goto(path);
     await expect(page.locator('.site-shell')).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-jb-app-theme','dark');
     await expect(page.locator('.site-shell')).toHaveCSS('background-color','rgb(27, 16, 22)');
   }
+  const accountRequests:string[]=[];
+  const captureAccountRequests=(request:import('@playwright/test').Request)=>{const path=new URL(request.url()).pathname;if(path.includes('/api/'))accountRequests.push(path);};
+  page.on('request',captureAccountRequests);
+  await page.goto('/login');
+  await expect(page.getByRole('heading',{name:'Welcome back'})).toBeVisible();
+  await expect(page.locator('.ag-standalone')).toBeVisible();
+  await expect(page.locator('.ag-dialog, .site-shell, #jb-boot-splash')).toHaveCount(0);
+  await expect(page.locator('.ag-standalone')).toHaveCSS('background-color','rgb(27, 16, 22)');
+  await page.getByRole('button',{name:'Sign Up',exact:true}).click();
+  await expect(page).toHaveURL(/\/signup$/);
+  await expect(page.getByRole('heading',{name:'Create an account'})).toBeVisible();
+  await page.goto('/signup');
+  await expect(page.getByRole('heading',{name:'Create an account'})).toBeVisible();
+  expect(accountRequests.filter(p=>!p.endsWith('/api/customers/google-config'))).toEqual([]);
+  page.off('request',captureAccountRequests);
   await page.goto('/');
   await expect(toggle).toHaveAttribute('aria-checked','true');
   await page.getByRole('button',{name:/Shopping cart,/}).click();
