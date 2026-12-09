@@ -50,7 +50,9 @@ public class MainActivity extends Activity {
     private boolean started;
     private boolean sessionCheckStarted;
     private CancellationSignal googleCancellation;
-    private boolean googleBusy;
+    private volatile boolean googleBusy;
+    private Thread.UncaughtExceptionHandler previousCrashHandler;
+    private Thread.UncaughtExceptionHandler googleCrashHandler;
     private int surface, ink, muted, accent;
     private WebView web;
     private LinearLayout error;
@@ -65,6 +67,7 @@ public class MainActivity extends Activity {
         dark = "dark".equals(mode);
         setTheme(dark ? android.R.style.Theme_Material_NoActionBar : android.R.style.Theme_Material_Light_NoActionBar);
         super.onCreate(saved);
+        installGoogleCrashDiagnostics();
         surface = Color.parseColor(dark ? "#20171B" : "#FAF7F2");
         ink = Color.parseColor(dark ? "#F8EEF1" : "#492532");
         muted = Color.parseColor(dark ? "#D0B8C0" : "#826C71");
@@ -138,7 +141,7 @@ public class MainActivity extends Activity {
                     try {
                         String clientId = new JSONObject(googleMessage.getData()).optString("clientId");
                         if (!clientId.matches("[A-Za-z0-9_-]{10,150}\\.apps\\.googleusercontent\\.com")) throw new IllegalArgumentException();
-                        requestGoogle(clientId, reply);
+                        view.post(()->{if(!isFinishing()&&!isDestroyed()&&trusted(Uri.parse(view.getUrl()==null?"":view.getUrl())))requestGoogle(clientId,reply);});
                     } catch (Exception e) { googleReply(reply, null, "Google sign-in is unavailable. Please try email sign-in."); }
                 });
         }
@@ -207,6 +210,30 @@ public class MainActivity extends Activity {
         else showWelcome();
         updater=new AppUpdater(this);
         updater.check(false);
+        showPreviousGoogleCrash();
+    }
+    // Only exception types and a few code locations; never log tokens, email or exception messages.
+    private void installGoogleCrashDiagnostics(){
+        previousCrashHandler=Thread.getDefaultUncaughtExceptionHandler();
+        googleCrashHandler=(thread,failure)->{
+            if(googleBusy){try{
+                StringBuilder report=new StringBuilder("App "+appVersion()+" | Android "+android.os.Build.VERSION.SDK_INT);
+                Throwable cause=failure;
+                for(int depth=0;cause!=null&&depth<3;depth++,cause=cause.getCause()){
+                    report.append("\n").append(cause.getClass().getName());
+                    StackTraceElement[] frames=cause.getStackTrace();
+                    for(int i=0;i<Math.min(frames.length,10);i++)report.append("\n  ").append(frames[i].getClassName()).append(".").append(frames[i].getMethodName()).append(":").append(frames[i].getLineNumber());
+                }
+                getSharedPreferences("jb-google-diagnostics",MODE_PRIVATE).edit().putString("crash",report.toString()).commit();
+            }catch(Exception ignored){}}
+            if(previousCrashHandler!=null)previousCrashHandler.uncaughtException(thread,failure);else android.os.Process.killProcess(android.os.Process.myPid());
+        };
+        Thread.setDefaultUncaughtExceptionHandler(googleCrashHandler);
+    }
+    private void showPreviousGoogleCrash(){
+        android.content.SharedPreferences prefs=getSharedPreferences("jb-google-diagnostics",MODE_PRIVATE);
+        String report=prefs.getString("crash",null);if(report==null)return;
+        new AlertDialog.Builder(this).setTitle("Google sign-in diagnostic").setMessage(report).setPositiveButton("Copy report",(d,w)->{android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(clipboard!=null)clipboard.setPrimaryClip(ClipData.newPlainText("Google sign-in diagnostic",report));prefs.edit().remove("crash").apply();}).setNegativeButton("Dismiss",(d,w)->prefs.edit().remove("crash").apply()).show();
     }
     private void googleReply(JavaScriptReplyProxy reply, String token, String errorMessage) {
         if (isDestroyed() || isFinishing()) return;
@@ -246,7 +273,7 @@ public class MainActivity extends Activity {
                         googleReply(reply,null,"Google sign-in could not complete ("+e.getClass().getSimpleName()+"). Try again or use email sign-in.");
                     }
                 });
-        } catch(Exception e){googleBusy=false;googleReply(reply,null,"Could not open Google sign-in.");}
+        } catch(Exception | LinkageError e){googleBusy=false;android.util.Log.w("JameGoogle","Credential launch failed: "+e.getClass().getSimpleName());googleReply(reply,null,"Could not open Google sign-in ("+e.getClass().getSimpleName()+").");}
     }
     private String appVersion(){try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception e){return "1.3";}}
     private void applyChromeTheme(boolean night) {
@@ -430,5 +457,5 @@ public class MainActivity extends Activity {
     }
     @Override protected void onPause() { web.onPause(); CookieManager.getInstance().flush(); super.onPause(); }
     @Override protected void onResume() { super.onResume(); if (web != null) web.onResume(); }
-    @Override protected void onDestroy() { if(updater!=null)updater.close(); if(googleCancellation!=null)googleCancellation.cancel(); finishImageSelection(null); if(web!=null)web.destroy(); super.onDestroy(); }
+    @Override protected void onDestroy() { if(updater!=null)updater.close(); if(googleCancellation!=null)googleCancellation.cancel(); finishImageSelection(null); if(web!=null)web.destroy(); if(Thread.getDefaultUncaughtExceptionHandler()==googleCrashHandler)Thread.setDefaultUncaughtExceptionHandler(previousCrashHandler); super.onDestroy(); }
 }
