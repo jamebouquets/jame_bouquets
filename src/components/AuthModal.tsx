@@ -10,6 +10,7 @@ import { API_URL } from '../services/apiBase';
 
 interface AuthModalProps {
   isOpen: boolean;
+  standalone?: boolean;
   initialMode?: 'login' | 'register';
   onClose: () => void;
   onLoginSuccess: (user: UserAccount) => void;
@@ -58,7 +59,7 @@ function GoogleButton({onCredential,mode}:{onCredential:(value:string)=>void;mod
   },[mode]);
   return <><div ref={host} style={{display:'flex',justifyContent:'center',width:'100%',minWidth:0}}/>{!ready&&<button type="button" disabled title="Google sign-in is unavailable" className="ag-secondary" style={{borderRadius:999,background:'#fff',fontWeight:500}}>{mode==='register'?'Sign up':'Sign in'} with Google · unavailable</button>}</>;
 }
-export default function AuthModal({isOpen,initialMode='login',onClose,onLoginSuccess,onAdminLoginSuccess,onRegisterSuccess}:AuthModalProps){
+export default function AuthModal({isOpen,standalone=false,initialMode='login',onClose,onLoginSuccess,onAdminLoginSuccess,onRegisterSuccess}:AuthModalProps){
   const [step,setStep]=useState<Step>(initialMode),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[otp,setOtp]=useState(''),[proof,setProof]=useState('');
   const [name,setName]=useState(''),[phone,setPhone]=useState(''),[remember,setRemember]=useState(false);
   const [owner,setOwner]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[cooldown,setCooldown]=useState(0);
@@ -83,7 +84,7 @@ export default function AuthModal({isOpen,initialMode='login',onClose,onLoginSuc
     return()=>{clearTimeout(timer);controller.abort();};
   },[normalizedEmail,step,isOpen]);
   const lock=useRef(false),dialog=useRef<HTMLDialogElement>(null);
-  useEffect(()=>{const d=dialog.current;if(isOpen&&!d?.open)d?.showModal();return()=>d?.close();},[isOpen]);
+  useEffect(()=>{if(standalone)return;const d=dialog.current;if(isOpen&&!d?.open)d?.showModal();return()=>d?.close();},[isOpen,standalone]);
   useEffect(()=>{if(cooldown){const id=setTimeout(()=>setCooldown(cooldown-1),1000);return()=>clearTimeout(id);}},[cooldown]);
   function change(next:Step){setOtpVerified(false);setOtpRejection(0);setStep(next);setError('');setNotice('');setPassword('');setOtp('');setProof('');setMarketingConsent(false);setOwner(false);setPin('');setRequiresPin(false);setTrustDevice(false);}
   // Required declarations are accepted by the explicit signup/submit action; marketing remains independent.
@@ -129,9 +130,8 @@ export default function AuthModal({isOpen,initialMode='login',onClose,onLoginSuc
   const policy=<p id="ag-signup-terms" className="ag-signup-terms">By {step==='details'?'submitting your details':'creating an account'}, you confirm that you are 18 or older and agree to the <a href="/?policy=terms" target="_blank" rel="noreferrer">Terms and Conditions</a> and <a href="/?policy=privacy" target="_blank" rel="noreferrer">Privacy Policy</a>.</p>;
   const headings={login:'Welcome back',register:'Create an account',otp:'Check your email',password:'Set a password',details:'Your basic details',recover:'Reset your password'};
   const buttons={login:'Sign in',register:'Create account',otp:'Verify code',password:'Set password',details:'Submit',recover:''};
-  return <dialog ref={dialog} className="ag-dialog" aria-label="Jame Bouquets account" onCancel={e=>{e.preventDefault();if(!busy)onClose();}}>
-    <main className="ag-scene"><div className="ag-brand">Jame Bouquets</div><button className="ag-close" aria-label="Close" disabled={busy} onClick={onClose}><X size={20}/></button>
-    <section className="ag-art" aria-hidden="true" onPointerMove={e=>{if(e.pointerType!=='mouse')return;const el=e.currentTarget,r=el.getBoundingClientRect();el.style.setProperty('--ag-ry',((e.clientX-r.left)/r.width-.5)*12+'deg');el.style.setProperty('--ag-rx',(.5-(e.clientY-r.top)/r.height)*8+'deg');}} onPointerLeave={e=>{e.currentTarget.style.setProperty('--ag-ry','0deg');e.currentTarget.style.setProperty('--ag-rx','0deg');}}><div className="ag-floor-shadow"/><div className="ag-bouquet-perspective"><div className="ag-flower"><img src="https://res.cloudinary.com/ajq29txd/image/upload/v1796336753/red.webp" alt="" draggable={false} decoding="async"/></div></div></section>
+  const scene = <main className="ag-scene"><div className="ag-brand">Jame Bouquets</div><button className="ag-close" aria-label={standalone?'Back to shop':'Close'} disabled={busy} onClick={onClose}><X size={20}/></button>
+    {!standalone&&<section className="ag-art" aria-hidden="true" onPointerMove={e=>{if(e.pointerType!=='mouse')return;const el=e.currentTarget,r=el.getBoundingClientRect();el.style.setProperty('--ag-ry',((e.clientX-r.left)/r.width-.5)*12+'deg');el.style.setProperty('--ag-rx',(.5-(e.clientY-r.top)/r.height)*8+'deg');}} onPointerLeave={e=>{e.currentTarget.style.setProperty('--ag-ry','0deg');e.currentTarget.style.setProperty('--ag-rx','0deg');}}><div className="ag-floor-shadow"/><div className="ag-bouquet-perspective"><div className="ag-flower"><img src="https://res.cloudinary.com/ajq29txd/image/upload/v1796336753/red.webp" alt="" draggable={false} decoding="async"/></div></div></section>}
     <section className="ag-panel" data-rejected={error?'true':undefined} data-flow-box="auth.panel">{step==='recover'?<PasswordRecovery initialEmail={email} onBack={()=>change('login')} onDone={address=>{change('login');setEmail(address);setNotice('Password updated. Sign in to continue.');}}/>:<>
     <h1>{headings[step]}</h1>{notice&&<p role="status">{notice}</p>}
     <form onSubmit={submit}><fieldset disabled={busy}>
@@ -148,5 +148,7 @@ export default function AuthModal({isOpen,initialMode='login',onClose,onLoginSuc
     {(step==='login'||step==='register')&&<GoogleButton mode={step} onCredential={credential=>void run(async()=>{const data=await post('customers/google',{credential,rememberMe:remember,intent:step==='register'?'signup':'login'});if(data.user){signedIn(data);return;}if(!data.verificationToken||!data.email)throw Error('Unable to verify Google account.');setEmail(data.email);setProof(data.verificationToken);setPassword('');setStep('register');})}/>}
     </fieldset></form>
     {(step==='login'||step==='register')&&<footer><div className="ag-switch-caption">{step==='login'?'Don’t have an account?':'Already have an account?'}</div><div className="ag-mode-switch" data-mode={step} role="group" aria-label="Account mode"><span className="ag-mode-thumb" aria-hidden="true"/><button type="button" aria-pressed={step==='login'} disabled={busy} onClick={()=>{if(step!=='login'){change('login');if(location.pathname==='/signup')history.replaceState(history.state,'','/login');}}}>Log In</button><button type="button" aria-pressed={step==='register'} disabled={busy} onClick={()=>{if(step!=='register'){change('register');if(location.pathname==='/login')history.replaceState(history.state,'','/signup');}}}>Sign Up</button></div></footer>}
-    {step==='password'&&<button disabled={busy} onClick={()=>change('register')}>Start again</button>}</>}</section></main></dialog>;
+    {step==='password'&&<button disabled={busy} onClick={()=>change('register')}>Start again</button>}</>}</section></main>;
+  if(standalone)return <div className="ag-standalone" aria-label="Jame Bouquets account">{scene}</div>;
+  return <dialog ref={dialog} className="ag-dialog" aria-label="Jame Bouquets account" onCancel={e=>{e.preventDefault();if(!busy)onClose();}}>{scene}</dialog>;
 }

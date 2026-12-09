@@ -168,8 +168,9 @@ public class MainActivity extends Activity {
                 if (r.isForMainFrame() && e.getStatusCode() >= 500) error.setVisibility(View.VISIBLE);
             }
         });
-        if (saved == null || web.restoreState(saved) == null) web.loadUrl(HOME);
-        if (!started) showWelcome();
+        // Do not preload the storefront under the native welcome screen.
+        if (started) { if (saved == null || web.restoreState(saved) == null) web.loadUrl(HOME); }
+        else showWelcome();
         updater=new AppUpdater(this);
         updater.check(false);
     }
@@ -233,7 +234,7 @@ public class MainActivity extends Activity {
         started=true;
         if(welcome!=null){root.removeView(welcome);welcome=null;}
         applyChromeTheme(dark);
-        if(!HOME.equals(url))web.loadUrl(url);else syncWebAppearance();
+        web.loadUrl(url);
     }
     private void showWelcome() {
         if(started||isFinishing()||isDestroyed())return;
