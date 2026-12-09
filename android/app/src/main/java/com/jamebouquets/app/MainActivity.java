@@ -370,6 +370,15 @@ public class MainActivity extends Activity {
             buttons.addView(action("Create a new account",true,v->enter(HOME+"signup")));
             buttons.addView(action("Login to existing account",false,v->enter(HOME+"login")));
         }
+        TextView updates=new TextView(this);
+        updates.setText("Check for updates");
+        updates.setTextSize(12);
+        updates.setTextColor(Color.parseColor("#E8C9D2"));
+        updates.setGravity(android.view.Gravity.CENTER);
+        updates.setPadding(dp(8),dp(8),dp(8),dp(8));
+        updates.setMinHeight(dp(48));
+        updates.setOnClickListener(v->{if(updater!=null)updater.check(true);});
+        buttons.addView(updates,new LinearLayout.LayoutParams(-1,-2));
     }
     private void finishImageSelection(Uri[] uris) {
         ValueCallback<Uri[]> callback=imageCallback; imageCallback=null;
