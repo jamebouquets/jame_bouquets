@@ -98,7 +98,15 @@ test('Android admin stays light without changing saved dark customer preference'
   await expect(page.locator('.jb-admin-shell')).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-jb-admin-view','true');
   await expect(page.locator('html')).toHaveCSS('color-scheme','light');
-  await expect(page.locator('.jb-admin-shell header')).toHaveCSS('background-color','rgba(255, 255, 255, 0.95)');
+  // Chromium can serialize Tailwind's translucent white as rgba or OKLab.
+  // Compare the rendered sRGB pixels rather than the CSS serialization.
+  const headerColor=await page.locator('.jb-admin-shell header').evaluate(el=>{
+    const canvas=document.createElement('canvas');canvas.width=1;canvas.height=1;
+    const ctx=canvas.getContext('2d')!;
+    ctx.fillStyle=getComputedStyle(el).backgroundColor;ctx.fillRect(0,0,1,1);
+    return Array.from(ctx.getImageData(0,0,1,1).data);
+  });
+  for(const [i,value] of [255,255,255,242].entries())expect(Math.abs(headerColor[i]-value)).toBeLessThanOrEqual(2);
   expect(await page.evaluate(()=>localStorage.getItem('jb.app.appearance.v1'))).toBe('dark');
   await page.getByRole('button',{name:'Open navigation'}).click();
   await page.getByRole('button',{name:'Back to store'}).click();
