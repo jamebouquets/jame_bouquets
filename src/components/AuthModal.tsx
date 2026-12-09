@@ -7,6 +7,7 @@ import {SIGNUP_CONSENT_VERSION} from '../../shared/signupConsent';
 import type {UserAccount} from '../types';
 import './auth-glass.css';
 import { API_URL } from '../services/apiBase';
+import {isAndroidStorefront} from '../services/appAppearance';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -50,7 +51,7 @@ function GoogleButton({onCredential,onError,busy}:{onCredential:(value:string)=>
   callback.current=onCredential;error.current=onError;
   const [ready,setReady]=useState(false),[clientId,setClientId]=useState(''),[pending,setPending]=useState(false);
   const bridge=(window as Window & {JameGoogle?:NativeGoogleBridge}).JameGoogle;
-  const android=/\\bJameBouquetsAndroid\\/\\d+\\.\\d+(?:\\.\\d+)?\\b/.test(navigator.userAgent);
+  const android=isAndroidStorefront();
   useEffect(()=>{
     let active=true;
     async function load(){
