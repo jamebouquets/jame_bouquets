@@ -20,7 +20,7 @@ interface AuthModalProps {
 }
 
 type Step='login'|'register'|'otp'|'password'|'details'|'recover';
-type Reply={user?:UserAccount & {needsBasicDetails?:boolean};role?:string;email?:string;verificationToken?:string};
+type Reply={user?:UserAccount & {needsBasicDetails?:boolean};role?:string;email?:string;verificationToken?:string;created?:boolean};
 class OwnerMfaRequired extends Error { constructor(message:string,readonly requiresPin:boolean){super(message);} }
 class AccountExists extends Error {
   constructor(message:string,readonly email?:string){super(message);}
@@ -34,30 +34,54 @@ async function post(path:string,body:object):Promise<Reply>{
   return data;
 }
 type GoogleId={initialize:(opts:{client_id:string;callback:(value:{credential:string})=>void})=>void;renderButton:(el:HTMLElement,opts:object)=>void};
-function GoogleButton({onCredential,mode}:{onCredential:(value:string)=>void;mode:'login'|'register'}){
-  const host=useRef<HTMLDivElement>(null),callback=useRef(onCredential);
-  callback.current=onCredential;
-  const [ready,setReady]=useState(false);
+type NativeGoogleBridge={postMessage:(message:string)=>void;onmessage:((event:{data:string})=>void)|null};
+let googleScript:Promise<void>|undefined;
+function loadGoogleScript(){
+  if((window as any).google?.accounts?.id)return Promise.resolve();
+  if(!googleScript)googleScript=new Promise<void>((resolve,reject)=>{
+    const script=document.createElement('script');script.src='https://accounts.google.com/gsi/client';script.async=true;
+    script.onload=()=>resolve();script.onerror=()=>{script.remove();googleScript=undefined;reject(Error('Google sign-in could not load.'));};
+    document.head.append(script);
+  });
+  return googleScript;
+}
+function GoogleButton({onCredential,onError,busy}:{onCredential:(value:string)=>void;onError:(message:string)=>void;busy:boolean}){
+  const host=useRef<HTMLDivElement>(null),callback=useRef(onCredential),error=useRef(onError);
+  callback.current=onCredential;error.current=onError;
+  const [ready,setReady]=useState(false),[clientId,setClientId]=useState(''),[pending,setPending]=useState(false);
+  const bridge=(window as Window & {JameGoogle?:NativeGoogleBridge}).JameGoogle;
+  const android=/\\bJameBouquetsAndroid\\/\\d+\\.\\d+(?:\\.\\d+)?\\b/.test(navigator.userAgent);
   useEffect(()=>{
     let active=true;
     async function load(){
-      const {clientId}=await (await fetch(API_URL+'/api/customers/google-config')).json();
+      if(android&&!bridge)return;
+      const response=await fetch(API_URL+'/api/customers/google-config');
+      if(!response.ok)throw Error('Google sign-in is temporarily unavailable.');
+      const {clientId}=await response.json();
       if(!active||!clientId)return;
-      const sdk=()=>(window as Window & {google?:{accounts:{id:GoogleId}}}).google?.accounts.id;
-      if(!sdk())await new Promise<void>((resolve,reject)=>{
-        let script=document.querySelector<HTMLScriptElement>('script[src="https://accounts.google.com/gsi/client"]');
-        if(!script){script=document.createElement('script');script.src='https://accounts.google.com/gsi/client';script.async=true;document.head.append(script);}
-        script.addEventListener('load',()=>resolve(),{once:true});script.addEventListener('error',reject,{once:true});
-      });
-      if(!active||!host.current||!sdk())return;
-      sdk()!.initialize({client_id:clientId,callback:({credential})=>{if(active)callback.current(credential);}});
+      setClientId(clientId);
+      if(android){setReady(true);return;}
+      await loadGoogleScript();
+      const sdk=(window as Window & {google?:{accounts:{id:GoogleId}}}).google?.accounts.id;
+      if(!active||!host.current||!sdk)return;
+      sdk.initialize({client_id:clientId,callback:({credential})=>{if(active)callback.current(credential);}});
       host.current.replaceChildren();
-      sdk()!.renderButton(host.current,{type:'standard',theme:'outline',size:'large',shape:'pill',logo_alignment:'left',text:mode==='register'?'signup_with':'signin_with',width:Math.min(400,Math.floor(host.current.clientWidth)||280)});
+      sdk.renderButton(host.current,{type:'standard',theme:'outline',size:'large',shape:'pill',logo_alignment:'left',text:'continue_with',width:Math.min(400,Math.floor(host.current.clientWidth)||280)});
       setReady(true);
     }
-    void load().catch(()=>{});return()=>{active=false;};
-  },[mode]);
-  return <><div ref={host} style={{display:'flex',justifyContent:'center',width:'100%',minWidth:0}}/>{!ready&&<button type="button" disabled title="Google sign-in is unavailable" className="ag-secondary" style={{borderRadius:999,background:'#fff',fontWeight:500}}>{mode==='register'?'Sign up':'Sign in'} with Google · unavailable</button>}</>;
+    void load().catch(e=>{if(active)error.current(e.message);});return()=>{active=false;};
+  },[android,bridge]);
+  useEffect(()=>{
+    if(!bridge)return;
+    bridge.onmessage=event=>{
+      setPending(false);
+      try{const result=JSON.parse(event.data);if(typeof result.credential==='string'&&result.credential)callback.current(result.credential);else if(result.error)error.current(result.error);}
+      catch{error.current('Google sign-in could not be completed.');}
+    };
+    return()=>{bridge.onmessage=null;};
+  },[bridge]);
+  if(android)return <><button type="button" className="ag-secondary" disabled={!ready||busy||pending} onClick={()=>{if(!bridge||!clientId)return;setPending(true);try{bridge.postMessage(JSON.stringify({clientId}));}catch{setPending(false);error.current('Could not open Google sign-in.');}}}>{pending?'Opening Google…':'Continue with Google'}</button>{!bridge&&<small>Update the Jame Bouquets app to use Google sign-in. Email login is still available.</small>}</>;
+  return <><div ref={host} inert={busy} style={{display:'flex',justifyContent:'center',width:'100%',minWidth:0}}/>{!ready&&<button type="button" disabled className="ag-secondary">Continue with Google · unavailable</button>}</>;
 }
 export default function AuthModal({isOpen,standalone=false,initialMode='login',onClose,onLoginSuccess,onAdminLoginSuccess,onRegisterSuccess}:AuthModalProps){
   const [step,setStep]=useState<Step>(initialMode),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[otp,setOtp]=useState(''),[proof,setProof]=useState('');
@@ -145,7 +169,7 @@ export default function AuthModal({isOpen,standalone=false,initialMode='login',o
     {step==='register'&&<label className="ag-check"><input type="checkbox" checked={marketingConsent} onChange={e=>setMarketingConsent(e.target.checked)}/><span>I agree to receive exclusive offers, discounts and new arrival updates from Jame Bouquets. (Optional)</span></label>}
     {(step==='register'||step==='details')&&policy}
     {error&&<p className="ag-error" role="alert">{error}</p>}{(step!=='otp'||(!!error&&!busy&&!otpVerified&&otp.length===6))&&<button className="ag-primary" disabled={(step==='otp'&&otp.length!==6)||duplicate||(step==='register'&&!!email&&!emailValid)||(step==='details'&&!!phone&&!phoneValid)} type="submit" aria-describedby={step==='register'||step==='details'?'ag-signup-terms':undefined}>{step==='otp'?'Retry verification':busy?'Please wait…':buttons[step]}</button>}
-    {(step==='login'||step==='register')&&<GoogleButton mode={step} onCredential={credential=>void run(async()=>{const data=await post('customers/google',{credential,rememberMe:remember,intent:step==='register'?'signup':'login'});if(data.user){signedIn(data);return;}if(!data.verificationToken||!data.email)throw Error('Unable to verify Google account.');setEmail(data.email);setProof(data.verificationToken);setPassword('');setStep('register');})}/>}
+    {(step==='login'||step==='register')&&<><p className="ag-signup-terms">If you are new, continuing with Google creates your account and confirms you are 18 or older and accept the <a href="/?policy=terms" target="_blank" rel="noreferrer">Terms and Conditions</a> and <a href="/?policy=privacy" target="_blank" rel="noreferrer">Privacy Policy</a>.</p><GoogleButton busy={busy} onError={setError} onCredential={credential=>void run(async()=>{const data=await post('customers/google',{credential,oneClick:true,consent,marketingConsent:step==='register'&&marketingConsent,rememberMe:remember,intent:step==='register'?'signup':'login'});if(!data.user)throw Error('Google account service is updating. Please try again.');if(data.created)onRegisterSuccess(data.user);signedIn(data);})}/></>}
     </fieldset></form>
     {(step==='login'||step==='register')&&<footer><div className="ag-switch-caption">{step==='login'?'Don’t have an account?':'Already have an account?'}</div><div className="ag-mode-switch" data-mode={step} role="group" aria-label="Account mode"><span className="ag-mode-thumb" aria-hidden="true"/><button type="button" aria-pressed={step==='login'} disabled={busy} onClick={()=>{if(step!=='login'){change('login');if(location.pathname==='/signup')history.replaceState(history.state,'','/login');}}}>Log In</button><button type="button" aria-pressed={step==='register'} disabled={busy} onClick={()=>{if(step!=='register'){change('register');if(location.pathname==='/login')history.replaceState(history.state,'','/signup');}}}>Sign Up</button></div></footer>}
     {step==='password'&&<button disabled={busy} onClick={()=>change('register')}>Start again</button>}</>}</section></main>;
