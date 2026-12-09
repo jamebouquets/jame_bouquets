@@ -127,10 +127,10 @@ public class MainActivity extends Activity {
         // Only the main frame of our exact HTTPS origin can initiate or receive credentials.
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             WebViewCompat.addWebMessageListener(web, "JameGoogle", Collections.singleton("https://jamebouquets.in"),
-                (view, message, origin, mainFrame, reply) -> {
+                (view, googleMessage, origin, mainFrame, reply) -> {
                     if (!mainFrame || !trusted(origin) || !trusted(Uri.parse(view.getUrl()==null?"":view.getUrl()))) return;
                     try {
-                        String clientId = new JSONObject(message.getData()).optString("clientId");
+                        String clientId = new JSONObject(googleMessage.getData()).optString("clientId");
                         if (!clientId.matches("[A-Za-z0-9_-]{10,150}\\.apps\\.googleusercontent\\.com")) throw new IllegalArgumentException();
                         requestGoogle(clientId, reply);
                     } catch (Exception e) { googleReply(reply, null, "Google sign-in is unavailable. Please try email sign-in."); }
