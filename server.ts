@@ -1402,6 +1402,7 @@ async function startServer() {
   // Customer support cases are independent from order/refund decisions.
   const grievancePublic=(g:any)=>{const {_id,customerId,notification,customerEmail,...rest}=g;return rest;};
   const grievanceEmail=(to:'support',subject:string,text:string)=>({id:crypto.randomUUID(),to,subject,text,state:'pending'});
+  type GrievanceRecord = {id:string;status:GrievanceStatus;updatedAt:string;messages:{id:string;by:'customer'|'support';text:string;at:string;status?:GrievanceStatus}[];notification:ReturnType<typeof grievanceEmail>[]};
   const supportAddress='mail@jamebouquets.in';
   async function sendGrievanceNotice(db:any,g:any,n:any){
     if(n.to!=='support')return;
@@ -1430,7 +1431,7 @@ async function startServer() {
   });
   app.post('/api/customers/grievances/:id/reply',requireClientHeader,async(req,res)=>{
     const auth=await getCustomerAuth(req);if(!auth?.email)return res.sendStatus(401);if(!allowLoginAttempt('grievance-reply:'+auth.email,10))return res.sendStatus(429);const message=grievanceText(req.body?.message);if(!message)return res.status(400).json({error:'Enter a message.'});
-    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const identity=await grievanceIdentity(db,auth.email);if(!identity)return res.sendStatus(401);const col=db.collection('grievances'),g=await col.findOne({id:req.params.id,...identity});if(!g||['Resolved','Closed'].includes(g.status))return res.status(409).json({error:'This complaint is closed or resolved. Email support with your reference to reopen it.'});
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const identity=await grievanceIdentity(db,auth.email);if(!identity)return res.sendStatus(401);const col=db.collection<GrievanceRecord>('grievances'),g=await col.findOne({id:req.params.id,...identity});if(!g||['Resolved','Closed'].includes(g.status))return res.status(409).json({error:'This complaint is closed or resolved. Email support with your reference to reopen it.'});
       const now=new Date().toISOString(),n=grievanceEmail('support','Customer reply: '+g.id,message+'\n\nComplaint '+g.id+' | '+auth.email),status=g.status==='Awaiting Customer Response'?'Under Investigation':g.status;
       const updated=await col.findOneAndUpdate({_id:g._id,updatedAt:g.updatedAt},{$set:{status,updatedAt:now},$push:{messages:{id:crypto.randomUUID(),by:'customer',text:message,at:now,status},notification:n}},{returnDocument:'after'});if(!updated)return res.status(409).json({error:'Complaint changed. Refresh and retry.'});await sendGrievanceNotice(db,updated,n).catch(()=>{});return res.json({grievance:grievancePublic(updated)});
     }catch{return res.status(503).json({error:'Could not save response.'});}
@@ -1441,7 +1442,7 @@ async function startServer() {
   app.patch('/api/admin/grievances/:id',requireOwner,requireClientHeader,async(req,res)=>{
     const message=grievanceText(req.body?.message),status=req.body?.status;
     if(!message)return res.status(400).json({error:'Enter a customer-visible response or status explanation.'});
-    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const col=db.collection('grievances'),g=await col.findOne({id:req.params.id});if(!g)return res.sendStatus(404);
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const col=db.collection<GrievanceRecord>('grievances'),g=await col.findOne({id:req.params.id});if(!g)return res.sendStatus(404);
       if(status!==g.status&&!(GRIEVANCE_NEXT[g.status as GrievanceStatus]||[]).includes(status))return res.status(409).json({error:'Invalid status transition.'});const now=new Date().toISOString();
       const fields:any={status,updatedAt:now};if(status==='Acknowledged'&&!g.acknowledgedAt)fields.acknowledgedAt=now;if(status==='Resolved')fields.resolvedAt=now;if(status==='Under Investigation'&&['Resolved','Closed'].includes(g.status))fields.resolvedAt=null;
       const updated=await col.findOneAndUpdate({_id:g._id,updatedAt:g.updatedAt},{$set:fields,$push:{messages:{id:crypto.randomUUID(),by:'support',text:message,at:now,status}}},{returnDocument:'after'});if(!updated)return res.status(409).json({error:'Complaint changed. Refresh and retry.'});return res.json({success:true});
