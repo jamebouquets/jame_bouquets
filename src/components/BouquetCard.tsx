@@ -1,5 +1,6 @@
 import { isProductAvailable, stockStatus } from '../../shared/stockRules';
 import WishlistButton from './WishlistButton';
+import {isAndroidStorefront} from '../services/appAppearance';
 import OptimizedProductImage from './OptimizedProductImage';
 import { productImageAlt } from '../../shared/productSeo';
 import { validParcel, chargeableGrams } from '../../shared/parcelShipping';
@@ -135,7 +136,7 @@ export default function BouquetCard({
             </div>
             {shipping && <div className="mt-1.5">
               <p className="text-[11px] font-semibold text-stone-800">{shipping.estimatedDeliveryDate ? (shipping.estimateStatus==='store_estimate'?'Estimated delivery by ':'Delivery within ') + new Date(shipping.estimatedDeliveryDate + 'T12:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', weekday: 'long', timeZone: 'UTC' }) : 'Delivery date pending'}</p>
-              <p className="mt-0.5 text-[10px] text-stone-600">Delivery Charge: <span className="line-through text-stone-400">₹{shipping.shippingCharge + 15}</span> <span className="font-semibold text-stone-900">₹{shipping.shippingCharge}</span></p>
+              {!isAndroidStorefront()&&<p className="mt-0.5 text-[10px] text-stone-600">Delivery Charge: <span className="line-through text-stone-400">₹{shipping.shippingCharge + 15}</span> <span className="font-semibold text-stone-900">₹{shipping.shippingCharge}</span></p>}
             </div>}
           </div>
           <p className="catalog-stock">{stockStatus(bouquet)}</p>
