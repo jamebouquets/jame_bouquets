@@ -2887,7 +2887,7 @@ async function startServer() {
     if(req.body?.confirmation!=='DELETE ORDER')return res.status(400).json({success:false,error:'Type DELETE ORDER exactly.'});
     try{
       const ok=await mongoDeleteSafeOrder(req.params.id,ADMIN_EMAIL,req.body?.testOnly===true);
-      if(!ok)return res.status(409).json({success:false,error:'For a simulated order with no real payment or shipment, select Delete test order. Otherwise cancel and settle any real payment, refund and courier obligations before deletion.'});
+      if(!ok)return res.status(409).json({success:false,error:'For a simulated order with no real payment or shipment, select Delete test order. Otherwise settle any real payment, refund and courier obligations before deletion.'});
       const warnings:string[]=[];
       if(process.env.GOOGLE_ORDERS_SHEET_ID||process.env.GOOGLE_USERS_SHEET_ID){
         try{const orders=await mongoGetOrders();if(!orders)throw Error('Orders unavailable');if(process.env.GOOGLE_ORDERS_SHEET_ID)await syncGoogleSheets('orders',[],orders);if(process.env.GOOGLE_USERS_SHEET_ID){const customers=await mongoGetCustomers();if(!customers)throw Error('Customers unavailable');await syncGoogleSheets('users',customers,orders);}}catch{warnings.push('Order deleted. Google Sheets sync failed; resync in Admin.');}

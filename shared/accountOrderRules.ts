@@ -64,7 +64,10 @@ export function withinRefundReportingWindow(order:any,now=Date.now()){const at=D
 export function canPermanentlyDeleteOrder(order:any,testOnly=false){
  if(!order)return false;
  if(testOnly)return !order.courierShipment&&!order.shippedAt&&!order.deliveredAt&&[...PREPARATION_STATUSES,'Cancelled','Ready for Ship'].includes(order.status);
- return order.status==='Cancelled'&&!order.courierShipment&&!order.refundPending&&(!order.payment?.submittedAt||order.payment?.paymentStatus==='Refunded')&&['Awaiting Payment','Awaiting Confirmation','Pending on Delivery','Not Required','Refunded','Awaiting Quote'].includes(order.payment?.paymentStatus);
+ const noShipment=!order.courierShipment&&!order.shippedAt&&!order.deliveredAt;
+ if(!noShipment||order.refundPending||order.payment?.submittedAt&&order.payment?.paymentStatus!=='Refunded')return false;
+ if(order.status==='Cancelled')return ['Awaiting Payment','Awaiting Confirmation','Pending on Delivery','Not Required','Refunded','Awaiting Quote'].includes(order.payment?.paymentStatus);
+ return PREPARATION_STATUSES.includes(order.status)&&!order.refundRequest&&!order.delayedCancellation&&['Awaiting Payment','Awaiting Confirmation','Pending on Delivery','Not Required','Awaiting Quote'].includes(order.payment?.paymentStatus);
 }
 export function orderSequenceKey(number:unknown){const m=String(number||'').match(/^O-(\d{6})#(\d+|G)-(\d+)$/);return m?{key:m[2]==='G'?'O-'+m[1]+'#G-':'customer-orders:'+m[2],pattern:m[2]==='G'?'^O-'+m[1]+'#G-[0-9]+$':'^O-[0-9]{6}#'+m[2]+'-[0-9]+$',sequence:Number(m[3])}:null;}
 export function highestOrderSequence(orders:{orderNumber?:unknown}[]){return orders.reduce((max,o)=>Math.max(max,orderSequenceKey(o.orderNumber)?.sequence||0),0);}

@@ -1054,7 +1054,7 @@ export async function mongoDeleteSafeOrder(id:string,actor:string,testOnly=false
   await database.collection('refund_evidence').deleteMany({orderId:order.id},{session});
   if(seq){
    const remaining=await orders.find({orderNumber:{$regex:seq.pattern}},{session,projection:{orderNumber:1}}).toArray();
-   await counters.updateOne({_id:seq.key as any},{$set:{count:highestOrderSequence(remaining)}},{session});
+   await counters.updateOne({_id:seq.key as any},{$set:{count:highestOrderSequence(remaining.map(o=>({orderNumber:o.orderNumber})))}},{session});
   }
   if(account&&account.rewardVersionId&&Array.isArray(account.earnedRewards)){
    const program=await database.collection('reward_program').findOne({key:'active'},{session});
