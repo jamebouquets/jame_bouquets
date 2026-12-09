@@ -59,3 +59,12 @@ export function refundNext(claim:any):readonly RefundStatus[]{if(claim?.kind==='
 
 // Presentation only: the ordinary 48-hour reporting window does not remove statutory remedies.
 export function withinRefundReportingWindow(order:any,now=Date.now()){const at=Date.parse(order?.deliveredAt||'');return Number.isFinite(at)&&at<=now&&now-at<=48*3600000;}
+
+// Test deletion is explicitly attested by the owner, with no real shipment or money owed.
+export function canPermanentlyDeleteOrder(order:any,testOnly=false){
+ if(!order)return false;
+ if(testOnly)return !order.courierShipment&&!order.shippedAt&&!order.deliveredAt&&[...PREPARATION_STATUSES,'Cancelled','Ready for Ship'].includes(order.status);
+ return order.status==='Cancelled'&&!order.courierShipment&&!order.refundPending&&(!order.payment?.submittedAt||order.payment?.paymentStatus==='Refunded')&&['Awaiting Payment','Awaiting Confirmation','Pending on Delivery','Not Required','Refunded','Awaiting Quote'].includes(order.payment?.paymentStatus);
+}
+export function orderSequenceKey(number:unknown){const m=String(number||'').match(/^O-(\d{6})#(\d+|G)-(\d+)$/);return m?{key:m[2]==='G'?'O-'+m[1]+'#G-':'customer-orders:'+m[2],pattern:m[2]==='G'?'^O-'+m[1]+'#G-[0-9]+$':'^O-[0-9]{6}#'+m[2]+'-[0-9]+$',sequence:Number(m[3])}:null;}
+export function highestOrderSequence(orders:{orderNumber?:unknown}[]){return orders.reduce((max,o)=>Math.max(max,orderSequenceKey(o.orderNumber)?.sequence||0),0);}

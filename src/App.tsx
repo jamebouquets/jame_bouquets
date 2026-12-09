@@ -1098,7 +1098,8 @@ export default function App() {
           bouquets={bouquets}
           storeSettings={storeSettings}
           onUpdateOrderStatus={handleUpdateOrderStatus}
-          onOrderDeleted={id=>setOrders(old=>old.filter(o=>o.id!==id))}
+          onOrderDeleted={id=>{setOrders(old=>old.filter(o=>o.id!==id));setSelectedOrderForDetails(old=>old?.id===id?null:old);void apiGetBouquets().then(r=>{if(r.connected)setBouquets(r.bouquets);});}}
+          onPaymentUpdated={updated=>{setOrders(old=>old.map(o=>o.id===updated.id?updated:o));setSelectedOrderForDetails(old=>old?.id===updated.id?updated:old);}}
           onOpenOrderDetails={(ord) => {setReadyShipIntent(false);setSelectedOrderForDetails(ord);}}
           onOpenBouquetEditor={(b) => {
             setBouquetToEdit(b || null);
@@ -1244,6 +1245,7 @@ renderCatalogue(true)
 
       <Suspense fallback={<ModalLoading/>}>
       {wishlistOpen&&!studioPreview&&<WishlistDrawer ids={wishlist.ids} products={bouquets} busy={wishlist.busy} error={wishlist.error} onClose={()=>setWishlistOpen(false)} onSelect={p=>{setWishlistOpen(false);navigateToProduct(p);}} onRemove={id=>void wishlist.toggle(id)} onShop={()=>{setWishlistOpen(false);navigateCatalogue();}}/>}
+      {!adminWorkspace&&!studioPreview&&cart.length>0&&!cartDrawerOpen&&!checkoutModalOpen&&!authModalOpen&&!wishlistOpen&&!trackingModalOpen&&!policyOpen&&!ownerLoginModalOpen&&<button type="button" onClick={()=>setCartDrawerOpen(true)} aria-label={'View Cart, '+cart.reduce((sum,i)=>sum+i.quantity,0)+' items'} className="fixed left-1/2 z-[45] flex -translate-x-1/2 items-center gap-3 whitespace-nowrap rounded-full bg-[#400719] px-6 py-3 text-sm font-semibold text-white shadow-[0_8px_28px_rgba(64,7,25,0.28)] ring-1 ring-white/20 transition hover:bg-[#650c2c] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4" style={{bottom:androidApp?'calc(82px + env(safe-area-inset-bottom, 0px))':'calc(24px + env(safe-area-inset-bottom, 0px))'}}><ShoppingBag size={18}/><span>View Cart</span><span className="rounded-full bg-white/20 px-2 py-0.5 text-xs">{cart.reduce((sum,i)=>sum+i.quantity,0)}</span><ArrowRight size={16}/></button>}
       {/* Cart Drawer */}
       {cartDrawerOpen && (
         <CartDrawer

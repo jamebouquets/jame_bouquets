@@ -4,6 +4,8 @@ import {payoutEditable,type RefundPayout} from '../shared/refundPayout';
 import { isStockAdjustmentAmount } from '../shared/stockRules';
 import {productSizeFor as rewardSizeFor,hasProductSizes as rewardHasSizes} from '../shared/productSizes';
 import {customerRewards} from './rewards';
+import {qualifyingOrders} from '../shared/rewards';
+import {canPermanentlyDeleteOrder,orderSequenceKey,highestOrderSequence} from '../shared/accountOrderRules';
 import {accountBanned,canCancelOrder,canDeleteOrder,refundTotal,refundDeadline,canRequestRefund,canRequestDelayedCancellation,dispatchTime} from '../shared/accountOrderRules';
 import { DELIVERY_ADDRESS_LIMIT, normalizeDeliveryAddressBook } from '../shared/deliveryAddress.js';
 import 'dotenv/config';
@@ -790,6 +792,9 @@ export async function mongoCreateOrder(
         if(!current||Boolean(current.singleUse)!==Boolean(expectedCoupon.singleUse))throw new Error('UNIQUE_COUPON_UNAVAILABLE');
         if(current.rewardTierId||current.rewardCustomerId||current.vipReward===true){const access=await database.collection('reward_restriction_settings').findOne({key:'active'},{session});if(access?.enabled===false)throw new Error('UNIQUE_COUPON_UNAVAILABLE');}
         if((current.rewardTierId||current.rewardCustomerId||current.vipReward===true)&&(!account||account.accountDeletion||account.rewardRestriction||current.rewardCustomerId!==account.customerId))throw new Error('UNIQUE_COUPON_UNAVAILABLE');
+        const usageFilter={customerEmail:email,status:{$ne:'Cancelled'}};
+        if(current.firstOrderOnly&&await database.collection('orders').findOne(usageFilter,{session}))throw Error('UNIQUE_COUPON_UNAVAILABLE');
+        if(current.usageLimitPerCustomer&&await database.collection('orders').countDocuments({...usageFilter,couponCode:current.code},{session})>=Number(current.usageLimitPerCustomer))throw Error('UNIQUE_COUPON_UNAVAILABLE');
         // Write the coupon document even for regular codes so concurrent edits and orders serialize.
         const guard=await database.collection('coupons').updateOne({_id:current._id,updatedAt:expectedCoupon.updatedAt},{$inc:{orderRevision:1}},{session});
         if(guard.matchedCount!==1)throw new Error('UNIQUE_COUPON_UNAVAILABLE');
@@ -1020,16 +1025,47 @@ export async function mongoCancelOrder(id:string,email:string|null,reason:string
  }));
  return result;
 }
-export async function mongoDeleteSafeOrder(id:string,actor:string){
+export async function mongoDeleteSafeOrder(id:string,actor:string,testOnly=false){
  const database=await getMongoDb();if(!database||!client)return null;
  let result=false;
  await client.withSession(session=>session.withTransaction(async()=>{
+  result=false;
   const orders=database.collection('orders'),order=await orders.findOne({id},{session});
-  if(!order||!canDeleteOrder(order))return;
-  // Preserve financial evidence in a separate private archive, not customer-facing order history.
-  await database.collection('deleted_orders_archive').insertOne({order,deletedAt:new Date().toISOString(),actor},{session});
+  if(!canPermanentlyDeleteOrder(order,testOnly)||!order)return;
+  const at=new Date().toISOString();
+  const account=order.customerId?await database.collection('customers').findOne({customerId:order.customerId},{session}):null;
+  if(account)await database.collection('customers').updateOne({_id:account._id},{$inc:{checkoutRevision:1,rewardRevision:1}},{session});
+  const seq=orderSequenceKey(order.orderNumber);
+  const counters=database.collection('order_counters');
+  if(seq)await counters.updateOne({_id:seq.key as any},{$inc:{deleteRevision:1}},{upsert:true,session});
+  // Preserve actual financial records privately; simulated orders leave only a minimal audit event.
+  if(!testOnly&&(order.payment?.paidAt||order.payment?.paymentStatus==='Refunded'))await database.collection('deleted_orders_archive').insertOne({order,deletedAt:at,actor},{session});
+  if(order.stockReserved===true&&order.orderType!=='Custom'&&!order.shippedAt&&!order.deliveredAt){
+   for(const item of order.items||[]){
+    const productId=item.bouquet?.id,quantity=item.quantity;
+    if(!productId||!Number.isSafeInteger(quantity)||quantity<1)continue;
+    const product=await database.collection('products').findOneAndUpdate({id:productId,stockLeft:{$type:'number'}},{$inc:{stockLeft:quantity}},{session,returnDocument:'after'});
+    if(product)await database.collection('bouquets').updateOne({id:productId},{$set:{stockLeft:product.stockLeft}},{session});
+   }
+  }
   await orders.deleteOne({_id:order._id},{session});
-  await database.collection('admin_audit').insertOne({action:'order_delete',targetId:id,actor,at:new Date().toISOString()},{session});
+  await database.collection('coupons').updateMany({redeemedOrderId:order.id},{$unset:{redeemedAt:'',redeemedOrderId:'',redeemedOrderNumber:'',redeemedCustomerId:'',redeemedCustomerEmail:''},$inc:{orderRevision:1}},{session});
+  await database.collection('refund_payouts').deleteMany({orderKey:String(order._id)},{session});
+  await database.collection('refund_evidence').deleteMany({orderId:order.id},{session});
+  if(seq){
+   const remaining=await orders.find({orderNumber:{$regex:seq.pattern}},{session,projection:{orderNumber:1}}).toArray();
+   await counters.updateOne({_id:seq.key as any},{$set:{count:highestOrderSequence(remaining)}},{session});
+  }
+  if(account&&account.rewardVersionId&&Array.isArray(account.earnedRewards)){
+   const program=await database.collection('reward_program').findOne({key:'active'},{session});
+   const version=program?.versions?.find((v:any)=>v.id===account.rewardVersionId);
+   if(version){
+    const remaining=await orders.find({customerId:account.customerId},{session}).toArray();
+    const earned=account.earnedRewards.filter((id:string)=>{const tier=version.tiers?.find((t:any)=>t.id===id);return tier&&(qualifyingOrders(remaining,tier.minimum).length>=tier.orders||remaining.some(o=>o.status!=='Cancelled'&&o.rewardGift?.tierId===id));});
+    await database.collection('customers').updateOne({_id:account._id},earned.length?{$set:{earnedRewards:earned}}:{$set:{earnedRewards:[]},$unset:{rewardVersionId:''}},{session});
+   }
+  }
+  await database.collection('admin_audit').insertOne({action:'order_delete',targetId:id,actor,at,testOnly},{session});
   result=true;
  }));
  return result;

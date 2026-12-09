@@ -2664,11 +2664,21 @@ async function startServer() {
   // Owner manually verifies external prepaid receipts (or COD collection after delivery).
   app.patch('/api/admin/orders/:id/payment',requireOwner,requireClientHeader,async(req,res)=>{
     try{
-      if(req.body?.confirmReceived!==true)return res.status(400).json({success:false,error:'Confirm that the full payment was received.'});
+      if(req.body?.confirmReceived!==true&&req.body?.correctUnpaid!==true)return res.status(400).json({success:false,error:'Confirm the payment or correction.'});
       const database=await getMongoDb();if(!database)return res.status(503).json({success:false,error:'Database unavailable.'});
       const orders=database.collection('orders'),order=await orders.findOne({id:req.params.id});
       if(!order)return res.status(404).json({success:false,error:'Order not found.'});
-      if(order.status==='Cancelled'||order.payment?.paymentStatus==='Refunded')return res.status(409).json({success:false,error:'Cancelled or refunded orders cannot be marked paid.'});
+      if(req.body?.correctUnpaid===true){
+        if(order.payment?.paymentStatus!=='Verified'||order.orderType==='Custom'||order.courierShipment||order.shippedAt||order.deliveredAt||order.refundPending||order.refundRequest||order.delayedCancellation||!PREPARATION_STATUSES.includes(order.status))return res.status(409).json({error:'Only an incorrect payment record on an unshipped order without an open claim can be corrected. This does not issue a refund.'});
+        const now=new Date().toISOString(),cod=order.payment.method==='COD';
+        const fields:any={'payment.paymentStatus':cod?'Pending on Delivery':order.payment.expiresAt?'Awaiting Payment':'Awaiting Confirmation','payment.paidAt':'',paymentProgress:null,status:'Order Placed',updatedAt:now};
+        if(order.payment.expiresAt&&Date.parse(order.payment.expiresAt)<=Date.now())fields['payment.expiresAt']=new Date(Date.now()+24*3600000).toISOString();
+        const updated=await orders.findOneAndUpdate({_id:order._id,updatedAt:order.updatedAt,'payment.paymentStatus':'Verified',courierShipment:{$exists:false}},{$set:fields,$unset:{'payment.submittedAt':'','payment.transactionRef':''}},{returnDocument:'after'});
+        if(!updated)return res.status(409).json({error:'Order changed. Refresh and retry.'});
+        await database.collection('admin_audit').insertOne({action:'payment_correct_unpaid',targetId:order.id,actor:ADMIN_EMAIL,at:now});
+        return res.json({success:true,order:updated});
+      }
+      if(order.status==='Cancelled'||order.payment?.paymentStatus==='Refunded')return res.status(409).json({success:false,error:'Cancelled or refunded orders cannot be marked paid. For a test order, use Delete test order.'});
       if(order.payment?.paymentStatus==='Verified')return res.json({success:true,order});
       if(order.orderType==='Custom'&&(!order.customDetails?.finalPrice||order.status!=='Confirmed'))return res.status(409).json({success:false,error:'Set the final quote and confirm the custom order before verifying prepayment.'});
       if(order.orderType==='Custom'&&!hasCustomQuoteConsent(order))return res.status(409).json({success:false,error:'Customer must accept the current quotation and conditions before payment can be verified.'});
@@ -2677,7 +2687,7 @@ async function startServer() {
       if(!cod&&order.courierShipment)return res.status(409).json({success:false,error:'Reconcile the existing shipment before editing payment.'});
       const now=new Date().toISOString();
       const filter={id:order.id,status:order.status,updatedAt:order.updatedAt,'payment.method':order.payment?.method,'payment.paymentStatus':order.payment?.paymentStatus,...(cod?{}:{courierShipment:{$exists:false}})};
-      const result=await orders.updateOne(filter,{$set:{'payment.paymentStatus':'Verified','payment.paidAt':now,paymentProgress:null,...(order.orderType==='Custom'?{status:'Order Placed'}:order.payment?.expiresAt?{status:'Confirmed'}:{}),updatedAt:now},...orderMailAdd(order.orderType==='Custom'||order.payment?.expiresAt?'confirmed':undefined)});
+      const result=await orders.updateOne(filter,{$set:{'payment.paymentStatus':'Verified','payment.paidAt':now,paymentProgress:null,...(order.orderType==='Custom'?{status:'Order Placed'}:PREPARATION_STATUSES.includes(order.status)&&order.status==='Order Placed'&&!cod?{status:'Confirmed'}:{}),updatedAt:now},...orderMailAdd(order.orderType==='Custom'||(!cod&&order.status==='Order Placed')?'confirmed':undefined)});
       if(!result.matchedCount)return res.status(409).json({success:false,error:'Order changed. Refresh and try again.'});
       const updated=await orders.findOne({id:order.id});
       return res.json({success:true,order:updated});
@@ -2875,7 +2885,15 @@ async function startServer() {
   });
   app.delete('/api/admin/orders/:id',requireOwner,requireClientHeader,async(req,res)=>{
     if(req.body?.confirmation!=='DELETE ORDER')return res.status(400).json({success:false,error:'Type DELETE ORDER exactly.'});
-    try{const ok=await mongoDeleteSafeOrder(req.params.id,ADMIN_EMAIL);if(!ok)return res.status(409).json({success:false,error:'Cancel the order and resolve payment/refund and courier shipment before deleting.'});return res.json({success:true});}catch{return res.status(503).json({success:false,error:'Deletion unavailable.'});}
+    try{
+      const ok=await mongoDeleteSafeOrder(req.params.id,ADMIN_EMAIL,req.body?.testOnly===true);
+      if(!ok)return res.status(409).json({success:false,error:'For a simulated order with no real payment or shipment, select Delete test order. Otherwise cancel and settle any real payment, refund and courier obligations before deletion.'});
+      const warnings:string[]=[];
+      if(process.env.GOOGLE_ORDERS_SHEET_ID||process.env.GOOGLE_USERS_SHEET_ID){
+        try{const orders=await mongoGetOrders();if(!orders)throw Error('Orders unavailable');if(process.env.GOOGLE_ORDERS_SHEET_ID)await syncGoogleSheets('orders',[],orders);if(process.env.GOOGLE_USERS_SHEET_ID){const customers=await mongoGetCustomers();if(!customers)throw Error('Customers unavailable');await syncGoogleSheets('users',customers,orders);}}catch{warnings.push('Order deleted. Google Sheets sync failed; resync in Admin.');}
+      }
+      return res.json({success:true,warning:warnings.join(' ')||undefined});
+    }catch{return res.status(503).json({success:false,error:'Deletion unavailable.'});}
   });
   app.patch('/api/orders/:id/status', requireOwner, requireClientHeader, async (req, res) => {
     try {

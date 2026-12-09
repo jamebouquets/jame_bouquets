@@ -6,7 +6,7 @@ import {FULFILMENT_STATUSES,orderStatusLabel,PREPARATION_STATUSES} from '../../s
 import AppDownloadsCard from './AppDownloadsCard';
 import {AccountDeletionManager,RewardCustomerList} from './RewardRestrictions';
 import RewardManager from './RewardManager';
-import {apiDeleteOrder} from '../services/api';
+import {apiDeleteOrder,apiMarkOrderPaid,apiMarkOrderUnpaid} from '../services/api';
 import SheetSyncButton from './SheetSyncButton';
 import {apiSetCouponActive} from '../services/api';
 import BlogEditor from './BlogEditor';
@@ -72,6 +72,7 @@ interface OwnerDashboardProps {
   storeSettings: StoreSettings;
   onUpdateOrderStatus: (orderId: string, status: OrderStatus) => void;
   onOrderDeleted:(id:string)=>void;
+  onPaymentUpdated:(order:Order)=>void;
   onOpenOrderDetails: (order: Order) => void;
   onOpenBouquetEditor: (bouquet?: RibbonBouquet) => void;
   onDeleteBouquet: (id: string) => void;
@@ -88,6 +89,7 @@ export default function OwnerDashboard({
   storeSettings,
   onUpdateOrderStatus,
   onOrderDeleted,
+  onPaymentUpdated,
   onOpenOrderDetails,
   onOpenBouquetEditor,
   onDeleteBouquet,
@@ -140,6 +142,7 @@ export default function OwnerDashboard({
   }, []);
 
   // Editable settings form
+  const [paymentBusy,setPaymentBusy]=useState('');
   const [settingsForm, setSettingsForm] = useState<StoreSettings>(storeSettings);
   const [newCategory, setNewCategory] = useState('');
   const [stockAmounts, setStockAmounts] = useState<Record<string, string>>({});
@@ -547,6 +550,8 @@ export default function OwnerDashboard({
                             }`}>
                               {order.orderType === 'Custom' ? order.customDetails?.finalPrice ? 'Custom · Quote set' : 'Custom · Needs quote' : `${order.payment.method==='COD'?'COD':'Prepaid'} · ${order.payment.paymentStatus==='Verified'?'Paid':order.payment.paymentStatus==='Refunded'?'Refunded':'Unpaid'}`}
                             </span>
+                            {order.orderType!=='Custom'&&<div className="mt-2 flex flex-col items-start gap-1">{order.payment.submittedAt&&order.payment.paymentStatus==='Awaiting Payment'&&<span className="text-xs font-semibold text-amber-700">Payment submitted</span>}
+                            {order.status!=='Cancelled'&&order.payment.paymentStatus!=='Refunded'&&(order.payment.paymentStatus==='Verified'?(!order.courierShipment&&!order.refundPending&&!order.refundRequest&&!order.delayedCancellation&&PREPARATION_STATUSES.includes(order.status)):(order.payment.method==='COD'?order.status==='Delivered':!order.courierShipment))&&<button type="button" disabled={!!paymentBusy} className="rounded border border-stone-300 bg-white px-2 py-1 text-xs font-semibold text-[#650c2c] disabled:opacity-50" onClick={async()=>{const paid=order.payment.paymentStatus==='Verified';if(!confirm(paid?'Correct an incorrectly marked payment? No refund will be sent. Only use if no money was received.':'Confirm receipt of ₹'+order.totalAmount+'?'))return;setPaymentBusy(order.id);try{const r=paid?await apiMarkOrderUnpaid(order.id):await apiMarkOrderPaid(order.id);onPaymentUpdated(r.order);}catch(e){alert(e instanceof Error?e.message:'Payment update failed.');}finally{setPaymentBusy('');}}}>{paymentBusy===order.id?'Updating…':order.payment.paymentStatus==='Verified'?'Mark Unpaid':'Mark Paid'}</button>}</div>}
                           </td>
 
                           {/* Order Status & Quick Change */}
@@ -574,7 +579,7 @@ export default function OwnerDashboard({
                               <span>View Details</span>
                             </button>
                             {order.rewardGift&&<p className="mt-1 text-xs text-emerald-700">Free reward: {order.rewardGift.title}</p>}{order.refundPending&&<p className="mt-1 text-xs text-red-700">Refund review required</p>}{order.deliveryFailure&&!order.delayedCancellation&&<p className="mt-1 text-xs text-amber-700">Delivery reattempt: {order.deliveryFailure.state.replaceAll('_',' ')}</p>}{order.delayedCancellation&&<p className="mt-1 text-xs font-semibold text-amber-700">{order.delayedCancellation.status}</p>}{order.refundRequest&&<p className="mt-1 text-xs font-semibold text-rose-700">{order.refundRequest.status}</p>}{order.exchangeRequest&&<p className="mt-1 text-xs text-amber-700">{order.exchangeRequest.status}</p>}{order.paymentProgress&&<p className="mt-1 text-xs text-stone-600">{order.paymentProgress}</p>}{order.returnRequest&&<p className="mt-1 text-xs text-amber-700" title={order.returnRequest.details}>Previous issue: {order.returnRequest.reason}</p>}
-                            <button type="button" className="ml-2 text-xs text-red-700 underline" onClick={async()=>{const confirmation=prompt('Type DELETE ORDER to permanently remove this order from the active list.');if(confirmation!=='DELETE ORDER')return;try{await apiDeleteOrder(order.id,confirmation);onOrderDeleted(order.id);}catch(e){alert(e instanceof Error?e.message:'Could not delete order.');}}}>Delete</button>
+                            <button type="button" className="ml-2 text-xs text-red-700 underline" onClick={async()=>{const testOnly=confirm('Is this a test order with NO real payment, shipment or outstanding customer obligation? OK = delete test order; Cancel = normal deletion (settled cancelled orders only).');const confirmation=prompt('Type DELETE ORDER to permanently erase this order from customer history, counters and coupon usage. This cannot be undone.');if(confirmation!=='DELETE ORDER')return;try{const r=await apiDeleteOrder(order.id,confirmation,testOnly);onOrderDeleted(order.id);if(r.warning)alert(r.warning);}catch(e){alert(e instanceof Error?e.message:'Could not delete order.');}}}>Delete</button>
                           </td>
 
                         </tr>
