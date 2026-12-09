@@ -312,9 +312,10 @@ export default function OrderTrackingModal({
               {/* Contact-first ordering: no payment is taken on the website. */}
               <div className="p-4 border border-stone-200 bg-[#FAF8F5] text-sm text-stone-700">
                 <p className="font-medium text-stone-900">{selectedOrder.orderType === 'Custom' ? 'Final price confirmed by our team' : `Products subtotal · ₹${selectedOrder.subtotal.toLocaleString('en-IN')}`}</p>
-                <p className="mt-1 text-xs text-stone-500">{selectedOrder.orderType==='Custom'?'Our team will contact you to confirm the quote.':selectedOrder.payment.paymentStatus==='Verified'?'Payment received.':selectedOrder.payment.paymentStatus==='Refunded'?'Payment refunded.':selectedOrder.payment.method==='COD'?'Pay the order amount on delivery.':'Our team will contact you to arrange prepaid payment before dispatch.'}</p>
+                <p className="mt-1 text-xs text-stone-500">{selectedOrder.orderType==='Custom'?'Our team will contact you to confirm the quote.':selectedOrder.payment.paymentStatus==='Verified'?'Payment received.':selectedOrder.payment.paymentStatus==='Refunded'?'Payment refunded.':selectedOrder.payment.method==='COD'?'Pay the order amount on delivery.':selectedOrder.payment.expiresAt?'Complete the payment before the deadline. We will verify it manually.':'Our team will contact you to arrange prepaid payment before dispatch.'}</p>
               </div>
 
+              {selectedOrder.payment.expiresAt&&<a className="block rounded-lg bg-[#650c2c] px-4 py-3 text-center text-white text-sm" href={'/payment?order='+encodeURIComponent(selectedOrder.id)}>View payment details</a>}
               {/* Delivery Details Card */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                 <div className="p-3.5 rounded-xl border border-stone-200 bg-white">

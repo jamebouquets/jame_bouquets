@@ -792,6 +792,15 @@ export default function OwnerDashboard({
               </div>
 
               <form onSubmit={handleSaveSettings} className="space-y-4 text-xs">
+                <section className="space-y-3 rounded-lg border p-4"><h3 className="font-serif text-lg">Prepaid payment settings</h3>
+                  <label className="block">Payment deadline (hours)<input type="number" required min={1} max={720} value={settingsForm.prepaidPaymentHours??72} onChange={e=>setSettingsForm(v=>({...v,prepaidPaymentHours:Number(e.target.value)}))} className="mt-1 w-full rounded border p-2"/></label>
+                  <label className="block">Merchant UPI ID<input value={settingsForm.upiId||''} onChange={e=>setSettingsForm(v=>({...v,upiId:e.target.value}))} placeholder="merchant@upi" className="mt-1 w-full rounded border p-2"/></label>
+                  <label className="block">Merchant name<input value={settingsForm.upiName||''} onChange={e=>setSettingsForm(v=>({...v,upiName:e.target.value}))} className="mt-1 w-full rounded border p-2"/></label>
+                  {settingsForm.prepaidQrUrl&&<img src={settingsForm.prepaidQrUrl} alt="Payment QR preview" className="h-36 w-36 object-contain"/>}
+                  <label className="block">Upload payment QR<input type="file" accept="image/png,image/jpeg,image/webp" disabled={logoUploading} onChange={async e=>{const f=e.target.files?.[0];if(!f)return;setLogoUploading(true);setLogoUploadError('');try{const r=await uploadImageToCloudinary(f,'jame_bouquets_payments');setSettingsForm(v=>({...v,prepaidQrUrl:r.url}));}catch(err){setLogoUploadError(err instanceof Error?err.message:'QR upload failed');}finally{setLogoUploading(false);}}} className="mt-2 block w-full"/></label>
+                  {settingsForm.prepaidQrUrl&&<button type="button" onClick={()=>setSettingsForm(v=>({...v,prepaidQrUrl:''}))}>Remove QR</button>}
+                  <p>Changes to the deadline apply to new orders. Verify payment manually before confirming.</p>
+                </section>
                 
                 <div className="border border-stone-200 bg-[#FCFAF7] p-5 sm:p-6 space-y-4">
                   <div>

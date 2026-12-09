@@ -357,7 +357,9 @@ export async function apiGetOrders(): Promise<{ connected: boolean; orders: Orde
 export async function apiCreateOrder(order: Order): Promise<{ success: boolean; order?: Order; error?: string }> {
   try {
     const res = await fetch(`${API_URL}/api/orders`, { method: 'POST', headers: jsonHeaders, credentials: 'include', body: JSON.stringify(order) });
-    return await parseResponse<any>(res);
+    const result=await parseResponse<any>(res);
+    if(result.order?.id&&result.paymentToken){try{localStorage.setItem('jb-payment-'+result.order.id,result.paymentToken);}catch{try{sessionStorage.setItem('jb-payment-'+result.order.id,result.paymentToken);}catch{}}}
+    return result;
   } catch (err: any) { return { success: false, error: err.message }; }
 }
 
@@ -377,7 +379,7 @@ export async function apiUpdateOrderStatus(id: string, status: OrderStatus): Pro
 
 export async function apiGetSettings(): Promise<{ connected: boolean; settings: StoreSettings | null }> {
   try {
-    const res = await fetch(`${API_URL}/api/settings`, { cache: 'no-store' });
+    const res = await fetch(`${API_URL}/api/settings`, { cache: 'no-store', credentials:'include' });
     const data = await parseResponse<any>(res);
     if (!data.connected || !data.settings || typeof data.settings !== 'object') {
       return { connected: false, settings: null };
@@ -392,6 +394,8 @@ export async function apiGetSettings(): Promise<{ connected: boolean; settings: 
       ownerEmail: safeString(s.ownerEmail, ''),
       upiId: safeString(s.upiId, ''),
       upiName: safeString(s.upiName, ''),
+      prepaidPaymentHours: Number.isInteger(s.prepaidPaymentHours)?s.prepaidPaymentHours:72,
+      prepaidQrUrl: typeof s.prepaidQrUrl==='string'?s.prepaidQrUrl:undefined,
       phone: safeString(s.phone, 'Contact on Order Confirmation'),
       whatsapp: safeString(s.whatsapp, 'Available on Order Confirmation'),
       city: safeString(s.city, 'Berhampore, Murshidabad'),
@@ -609,3 +613,9 @@ export async function apiReadRefundPayout(id:string){return parseResponse<{succe
 export async function apiAcceptCustomQuote(id:string,body:{agree:boolean;version:string;quoteRevision:string;amount:number}){return parseResponse<{success:boolean;order:Order}>(await fetch(API_URL+'/api/customers/orders/'+encodeURIComponent(id)+'/custom-consent',{method:'POST',headers:jsonHeaders,credentials:'include',body:JSON.stringify(body)}));}
 
 export async function apiRetryOrderEmail(id:string,event:import('../../shared/orderMail').OrderMailEvent){return parseResponse<{success:boolean;order:Order}>(await fetch(API_URL+'/api/admin/orders/'+encodeURIComponent(id)+'/retry-email',{method:'POST',headers:jsonHeaders,credentials:'include',body:JSON.stringify({event})}));}
+
+export type PaymentView={serverNow:number;canPay:boolean;upiId:string;upiName:string;qrUrl:string;order:{id:string;orderNumber:string;status:string;totalAmount:number;subtotal:number;deliveryFee:number;discountAmount?:number;items:{title:string;quantity:number;price:number}[];payment:{paymentStatus:string;expiresAt:string;submittedAt?:string;transactionRef?:string};cancellationReason?:string}};
+function paymentToken(id:string){try{return localStorage.getItem('jb-payment-'+id)||sessionStorage.getItem('jb-payment-'+id)||'';}catch{return '';}}
+export async function apiPaymentView(id:string){return parseResponse<PaymentView>(await fetch(API_URL+'/api/customers/orders/'+encodeURIComponent(id)+'/payment-view',{method:'POST',credentials:'include',headers:jsonHeaders,body:JSON.stringify({token:paymentToken(id)})}));}
+export async function apiSubmitPayment(id:string,transactionRef:string){return parseResponse<{success:boolean}>(await fetch(API_URL+'/api/customers/orders/'+encodeURIComponent(id)+'/payment-submission',{method:'POST',credentials:'include',headers:jsonHeaders,body:JSON.stringify({token:paymentToken(id),transactionRef})}));}
+export async function apiPaymentWindow(id:string,action:'extend'|'reject',hours?:number){return parseResponse<{success:boolean;order:Order}>(await fetch(API_URL+'/api/admin/orders/'+encodeURIComponent(id)+'/payment-window',{method:'PATCH',credentials:'include',headers:jsonHeaders,body:JSON.stringify({action,hours})}));}

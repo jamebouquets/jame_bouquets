@@ -989,17 +989,19 @@ export async function mongoManageCustomer(id:string,action:'delete'|'ban'|'unban
  }));
  return result;
 }
-export async function mongoCancelOrder(id:string,email:string|null,reason:string,actor:string,payout?:RefundPayout){
+export async function mongoCancelOrder(id:string,email:string|null,reason:string,actor:string,payout?:RefundPayout,expiredOnly=false){
  const database=await getMongoDb();if(!database||!client)return null;
  let result:any=false;
  await client.withSession(session=>session.withTransaction(async()=>{
   const orders=database.collection('orders');
   const order=await orders.findOne({id,...(email?await accountOrderFilter(database,email,session):{})},{session});
   if(!order||!canCancelOrder(order))return;
+  if(expiredOnly&&(order.orderType==='Custom'||order.payment?.method!=='PREPAID'||order.payment?.paymentStatus!=='Awaiting Payment'||order.payment?.submittedAt||!order.payment?.expiresAt||Date.parse(order.payment.expiresAt)>Date.now()))return;
+  if(email&&order.payment?.submittedAt&&order.payment?.paymentStatus==='Awaiting Payment')return;
   const at=new Date().toISOString();
   const paid=order.payment?.paymentStatus==='Verified',amount=refundTotal(order);
   if(paid&&(!Number.isFinite(amount)||amount<=0))throw Error('Verified payment amount requires reconciliation');
-  const patch={status:'Cancelled',cancelledBy:email?'customer':'admin',cancelledAt:at,cancellationReason:reason,refundPending:paid,updatedAt:at,...(paid?{refundRequest:{kind:'pre_dispatch',reason:'Pre-dispatch cancellation',details:reason,status:'Refund Approved',requestedAt:at,updatedAt:at,reviewDueAt:refundDeadline(at),approvedAt:at,refundDueAt:refundDeadline(at),amount}}:{})};
+  const patch={status:'Cancelled',cancelledBy:expiredOnly?'system':email?'customer':'admin',cancelledAt:at,cancellationReason:reason,refundPending:paid,updatedAt:at,...(paid?{refundRequest:{kind:'pre_dispatch',reason:'Pre-dispatch cancellation',details:reason,status:'Refund Approved',requestedAt:at,updatedAt:at,reviewDueAt:refundDeadline(at),approvedAt:at,refundDueAt:refundDeadline(at),amount}}:{})};
   const payoutSummary=paid&&payout?await savePrivatePayout(database,order,payout,session):undefined;
   const updated=await orders.findOneAndUpdate({_id:order._id,status:order.status,courierShipment:{$exists:false},refundRequest:{$exists:false},delayedCancellation:{$exists:false},updatedAt:order.updatedAt},{$set:{...patch,...(payoutSummary?{refundPayout:payoutSummary}:{})},...orderMailAdd('cancelled')},{session,returnDocument:'after'});
   if(!updated)throw Error('Cancellation changed concurrently');

@@ -606,6 +606,7 @@ async function startServer() {
       if (!/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(image)) return res.status(400).json({ success: false, error: 'Only JPEG, PNG and WebP images are allowed.' });
 
       const managedFolder = folder === 'jame_bouquets_branding' ? 'jame_bouquets_branding'
+        : folder === 'jame_bouquets_payments' ? 'jame_bouquets_payments'
         : folder === 'jame_bouquets_collections' ? 'jame_bouquets_collections'
         : folder === 'jame_bouquets_themes' ? 'jame_bouquets_themes'
         : folder === 'jame_bouquets_blog' ? 'jame_bouquets_blog'
@@ -2492,16 +2493,22 @@ async function startServer() {
         deliveryDate: String(c.deliveryDate).trim(), deliveryTimeSlot: String(c.deliveryTimeSlot || '').slice(0, 100), specialInstructions: String(c.specialInstructions || '').slice(0, 500), giftNote: String(c.giftNote || '').slice(0, 500),
       };
       if(paymentMethod==='COD'&&(!isLocal&&!useShadowfax()||totalAmount<=0))return res.status(409).json({success:false,error:'Cash on delivery is unavailable for this order. Select prepaid.'});
+      const timedPrepaid=paymentMethod==='PREPAID'&&totalAmount>0;
+      if(timedPrepaid&&!shippingSettings.upiId&&!shippingSettings.prepaidQrUrl)return res.status(409).json({success:false,error:'Prepaid payment is not configured. Please select COD or contact support.'});
+      const paymentHours=Number.isInteger(shippingSettings.prepaidPaymentHours)&&shippingSettings.prepaidPaymentHours>=1&&shippingSettings.prepaidPaymentHours<=720?shippingSettings.prepaidPaymentHours:72;
+      const paymentToken=timedPrepaid?crypto.randomBytes(32).toString('hex'):undefined;
       // Never trust client-supplied payment status or timestamps.
       const order = {
         id, orderNumber, createdAt: now, updatedAt: now, status: 'Order Placed', items: normalizedItems, subtotal, deliveryFee, codHandlingCharge, totalAmount, shippingEstimate, deliveryMode,
         couponCode: couponCode || undefined, discountAmount,
         customer: safeCustomer,orderConsent,
+        ...(paymentToken?{paymentAccessHash:crypto.createHash('sha256').update(paymentToken).digest('hex')}:{}),
         authenticatedCustomer: customerAuth?.role === 'customer',
         customerEmail: customerAuth?.role === 'customer' ? customerAuth.email : safeCustomer.email,
         payment: {
           method: paymentMethod,
-          paymentStatus: paymentMethod==='COD'?'Pending on Delivery':'Awaiting Confirmation',
+          paymentStatus: paymentMethod==='COD'?'Pending on Delivery':timedPrepaid?'Awaiting Payment':'Awaiting Confirmation',
+          ...(timedPrepaid?{expiresAt:new Date(Date.parse(now)+paymentHours*3600000).toISOString()}:{}),
           paidAt: '',
         },
       };
@@ -2509,10 +2516,68 @@ async function startServer() {
       if (saved === false) return res.status(409).json({ success: false, error: 'Product stock or pricing changed. Refresh your bag and try again.' });
       if (!saved) return res.status(503).json({ success: false, error: 'Order could not be saved. Please try again.' });
       order.orderNumber = saved.orderNumber;
-      return res.status(201).json({ success: true, connected: true, order: saved });
+      return res.status(201).json({ success: true, connected: true, order: saved, ...(paymentToken?{paymentToken}:{}) });
     } catch (err: any) { if(err?.message==='ACCOUNT_DELETION_PENDING')return res.status(409).json({success:false,error:'Withdraw your pending account deletion request before placing an order.'});if(err?.message==='UNIQUE_COUPON_UNAVAILABLE')return res.status(409).json({success:false,error:'This coupon was redeemed, deactivated or changed. Remove it and try again.'}); console.error('Order creation error:', err); return res.status(500).json({ success: false, error: 'Could not place your order. Please try again.' }); }
   });
 
+
+  const expirePrepaid=async()=>{
+    const db=await getMongoDb();if(!db)return;
+    const rows=await db.collection('orders').find({orderType:{$ne:'Custom'},status:{$in:PREPARATION_STATUSES},'payment.method':'PREPAID','payment.paymentStatus':'Awaiting Payment','payment.submittedAt':{$exists:false},'payment.expiresAt':{$lte:new Date().toISOString()}}).project({id:1}).limit(100).toArray();
+    for(const row of rows)await mongoCancelOrder(row.id,null,'Payment deadline expired','payment-expiry',undefined,true).catch(()=>{});
+  };
+  const paymentAccess=async(req:express.Request,db:any)=>{
+    const id=String(req.params.id||'');if(!/^ord-[a-f0-9-]{36}$/i.test(id))return null;
+    const auth=await getCustomerAuth(req),token=req.body?.token;
+    if(auth?.role==='customer'&&auth.email){const order=await db.collection('orders').findOne({id,...await accountOrderFilter(db,auth.email)});if(order)return order;}
+    if(typeof token!=='string'||! /^[a-f0-9]{64}$/.test(token))return null;
+    return db.collection('orders').findOne({id,paymentAccessHash:crypto.createHash('sha256').update(token).digest('hex')});
+  };
+  app.post('/api/customers/orders/:id/payment-view',requireClientHeader,async(req,res)=>{
+    res.set('Cache-Control','no-store');
+    try{
+      if(!allowLoginAttempt('payment-view:'+String(req.ip||'unknown'),120))return res.sendStatus(429);
+      const db=await getMongoDb();if(!db)return res.sendStatus(503);
+      let order=await paymentAccess(req,db);
+      if(!order||order.orderType==='Custom'||order.payment?.method!=='PREPAID'||!order.payment?.expiresAt)return res.status(404).json({error:'Payment page not found. Sign in or open the original checkout on this device.'});
+      if(order.status!=='Cancelled'&&order.payment.paymentStatus==='Awaiting Payment'&&!order.payment.submittedAt&&Date.parse(order.payment.expiresAt)<=Date.now()){
+        await mongoCancelOrder(order.id,null,'Payment deadline expired','payment-expiry',undefined,true);
+        order=await paymentAccess(req,db);if(!order)return res.sendStatus(404);
+      }
+      const now=Date.now(),canPay=order.status!=='Cancelled'&&order.payment.paymentStatus==='Awaiting Payment'&&!order.payment.submittedAt&&Date.parse(order.payment.expiresAt)>now;
+      const settings=canPay?await mongoGetSettings():null;
+      return res.json({serverNow:now,order:{id:order.id,orderNumber:order.orderNumber,status:order.status,totalAmount:order.totalAmount,subtotal:order.subtotal,deliveryFee:order.deliveryFee,discountAmount:order.discountAmount,items:(order.items||[]).map((i:any)=>({title:i.bouquet?.title,quantity:i.quantity,price:i.bouquet?.price})),payment:{paymentStatus:order.payment.paymentStatus,expiresAt:order.payment.expiresAt,submittedAt:order.payment.submittedAt,transactionRef:order.payment.transactionRef},cancellationReason:order.cancellationReason},canPay,upiId:settings?.upiId||'',upiName:settings?.upiName||'',qrUrl:settings?.prepaidQrUrl||''});
+    }catch{return res.status(503).json({error:'Payment details are temporarily unavailable. Try again.'});}
+  });
+  app.post('/api/customers/orders/:id/payment-submission',requireClientHeader,async(req,res)=>{
+    res.set('Cache-Control','no-store');
+    try{
+      if(!allowLoginAttempt('payment-submit:'+String(req.ip||'unknown'),15))return res.sendStatus(429);
+      const db=await getMongoDb();if(!db)return res.sendStatus(503);const order=await paymentAccess(req,db);
+      if(!order||order.orderType==='Custom'||order.payment?.method!=='PREPAID'||!order.payment?.expiresAt)return res.sendStatus(404);
+      const ref=typeof req.body?.transactionRef==='string'?req.body.transactionRef.trim():'';
+      if(ref.length>100||/[<>\x00-\x1f]/.test(ref))return res.status(400).json({error:'Enter a valid transaction reference.'});
+      const now=new Date().toISOString();
+      const update=await db.collection('orders').updateOne({_id:order._id,status:{$in:PREPARATION_STATUSES},'payment.paymentStatus':'Awaiting Payment','payment.expiresAt':{$gt:now},'payment.submittedAt':{$exists:false}},{$set:{'payment.submittedAt':now,'payment.transactionRef':ref,updatedAt:now}});
+      if(!update.matchedCount)return res.status(409).json({error:'Payment window closed or payment already submitted. Refresh this page.'});
+      return res.json({success:true});
+    }catch{return res.status(503).json({error:'Could not submit payment. Please retry.'});}
+  });
+  app.patch('/api/admin/orders/:id/payment-window',requireOwner,requireClientHeader,async(req,res)=>{
+    try{
+      const db=await getMongoDb();if(!db)return res.sendStatus(503);const orders=db.collection('orders'),order=await orders.findOne({id:req.params.id,orderType:{$ne:'Custom'},'payment.method':'PREPAID','payment.paymentStatus':'Awaiting Payment',status:{$in:PREPARATION_STATUSES}});
+      if(!order||!order.payment?.expiresAt)return res.status(409).json({error:'No active prepaid payment window.'});
+      const action=req.body?.action,hours=Number(req.body?.hours),now=new Date().toISOString();
+      if(action!=='reject'&&action!=='extend')return res.sendStatus(400);
+      if(action==='extend'&&(!Number.isInteger(hours)||hours<1||hours>720))return res.status(400).json({error:'Enter 1–720 hours.'});
+      if(action==='reject'&&!order.payment.submittedAt)return res.status(409).json({error:'No submitted payment to reject.'});
+      const update=await orders.updateOne({_id:order._id,status:order.status,updatedAt:order.updatedAt,'payment.paymentStatus':'Awaiting Payment'},action==='extend'?{$set:{'payment.expiresAt':new Date(Math.max(Date.now(),Date.parse(order.payment.expiresAt))+hours*3600000).toISOString(),updatedAt:now}}:{$unset:{'payment.submittedAt':'','payment.transactionRef':''},$set:{updatedAt:now}});
+      if(!update.matchedCount)return res.status(409).json({error:'Order changed. Refresh and retry.'});
+      if(action==='reject')await mongoCancelOrder(order.id,null,'Payment deadline expired','payment-expiry',undefined,true);
+      return res.json({success:true,order:await orders.findOne({_id:order._id})});
+    }catch{return res.status(503).json({error:'Payment window update failed.'});}
+  });
+  void expirePrepaid().catch(()=>{});setInterval(()=>void expirePrepaid().catch(()=>{}),30000).unref();
 
   // Owner-only dispatch. No carrier mutation until the owner explicitly confirms a packed, paid order.
   app.post('/api/admin/orders/:id/parcel-quote',requireOwner,requireClientHeader,async(req,res)=>{
@@ -2612,7 +2677,7 @@ async function startServer() {
       if(!cod&&order.courierShipment)return res.status(409).json({success:false,error:'Reconcile the existing shipment before editing payment.'});
       const now=new Date().toISOString();
       const filter={id:order.id,status:order.status,updatedAt:order.updatedAt,'payment.method':order.payment?.method,'payment.paymentStatus':order.payment?.paymentStatus,...(cod?{}:{courierShipment:{$exists:false}})};
-      const result=await orders.updateOne(filter,{$set:{'payment.paymentStatus':'Verified','payment.paidAt':now,paymentProgress:null,...(order.orderType==='Custom'?{status:'Order Placed'}:{}),updatedAt:now},...orderMailAdd(order.orderType==='Custom'?'confirmed':undefined)});
+      const result=await orders.updateOne(filter,{$set:{'payment.paymentStatus':'Verified','payment.paidAt':now,paymentProgress:null,...(order.orderType==='Custom'?{status:'Order Placed'}:order.payment?.expiresAt?{status:'Confirmed'}:{}),updatedAt:now},...orderMailAdd(order.orderType==='Custom'||order.payment?.expiresAt?'confirmed':undefined)});
       if(!result.matchedCount)return res.status(409).json({success:false,error:'Order changed. Refresh and try again.'});
       const updated=await orders.findOne({id:order.id});
       return res.json({success:true,order:updated});
@@ -2825,6 +2890,7 @@ async function startServer() {
       if(status==='Cancelled'&&order.status!=='Cancelled'){const cancelled=await mongoCancelOrder(order.id,null,'Cancelled by administrator',ADMIN_EMAIL);if(!cancelled)return res.status(409).json({success:false,error:'Reconcile shipment before cancelling.'});return res.json({success:true,connected:true,order:cancelled});}
       if(status==='Order Placed'&&order.orderType==='Custom'&&order.payment?.paymentStatus!=='Verified')return res.status(409).json({success:false,error:'Custom orders must be prepaid and marked Paid before they are placed.'});
 
+      if(order.orderType!=='Custom'&&order.payment?.expiresAt&&order.payment.paymentStatus!=='Verified'&&['Confirmed','Pending','In Preparation','Ready for Ship','Shipped','In Transit','Out for Delivery','Delivered'].includes(status))return res.status(409).json({error:'Verify prepaid payment first.'});
       if(status==='Confirmed'&&order.orderType==='Custom'&&!order.customDetails?.finalPrice)return res.status(409).json({success:false,error:'Set the final custom price before confirming the order.'});
       if(status==='Ready for Ship'){
         if(order.status==='Ready for Ship')return res.json({success:true,connected:true,order});
@@ -2886,7 +2952,8 @@ async function startServer() {
         ? { ...settings, ownerEmail:'mail@jamebouquets.in',address:'Berhampore, Murshidabad, West Bengal', codHandlingCharge:Number.isInteger(Number(settings.codHandlingCharge))&&Number(settings.codHandlingCharge)>=0?Number(settings.codHandlingCharge):0, preparationDays:preparationDaysFor(settings),standardDeliveryEnabled:settings.standardDeliveryEnabled!==false,expressDeliveryEnabled:settings.expressDeliveryEnabled!==false,customPricing:sanitizeCustomPricing(settings.customPricing||DEFAULT_CUSTOM_PRICING),customSizeFlowers: customSizeMap(settings.customSizeFlowers), storeName: legacyName.test(String(settings.storeName || '').trim())
             ? 'Jame Bouquets' : (settings.storeName || 'Jame Bouquets') }
         : null;
-      return res.json({ success: true, connected: settings !== null, settings: displaySettings });
+      if(displaySettings&&!await getOwnerAuth(req)){delete displaySettings.prepaidQrUrl;}
+      res.set('Cache-Control','no-store');return res.json({ success: true, connected: settings !== null, settings: displaySettings });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: 'Request failed. Please try again.' });
     }
@@ -2916,11 +2983,13 @@ async function startServer() {
       const standardDeliveryEnabled=settings.standardDeliveryEnabled??(existing?.standardDeliveryEnabled!==false);
       const expressDeliveryEnabled=settings.expressDeliveryEnabled??(existing?.expressDeliveryEnabled!==false);
       if(!Number.isInteger(preparationDays)||preparationDays<0||preparationDays>30||typeof standardDeliveryEnabled!=='boolean'||typeof expressDeliveryEnabled!=='boolean'||(!standardDeliveryEnabled&&!expressDeliveryEnabled))return res.status(400).json({success:false,error:'Set preparation time to 0–30 whole days and enable at least one courier mode.'});
+      const prepaidPaymentHours=Number(settings.prepaidPaymentHours??existing?.prepaidPaymentHours??72),prepaidQrUrl=String(settings.prepaidQrUrl??existing?.prepaidQrUrl??'').trim(),upiId=String(settings.upiId??existing?.upiId??'').trim(),upiName=String(settings.upiName??existing?.upiName??'').trim().slice(0,100);
+      if(!Number.isInteger(prepaidPaymentHours)||prepaidPaymentHours<1||prepaidPaymentHours>720||prepaidQrUrl.length>1000||(prepaidQrUrl&&!/^https:\/\/res\.cloudinary\.com\//i.test(prepaidQrUrl))||(upiId&&!/^[A-Za-z0-9._-]{2,100}@[A-Za-z0-9.-]{2,64}$/.test(upiId)))return res.status(400).json({error:'Set a valid UPI ID, QR image and payment window (1–720 hours).'});
       const saved = await mongoUpdateSettings({
         ...(existing || {
           tagline: 'Everlasting, by hand.', ownerEmail: 'mail@jamebouquets.in', upiId: '', upiName: '',
           city: 'Berhampore', deliveryFee: 0, freeDeliveryThreshold: 0,
-        }), storeName, logoUrl, freeDeliveryThreshold: threshold,codHandlingCharge,preparationDays,standardDeliveryEnabled,expressDeliveryEnabled,
+        }), storeName, logoUrl, prepaidPaymentHours,prepaidQrUrl,upiId,upiName, freeDeliveryThreshold: threshold,codHandlingCharge,preparationDays,standardDeliveryEnabled,expressDeliveryEnabled,
         customPricing: sanitizeCustomPricing(settings.customPricing||existing?.customPricing||DEFAULT_CUSTOM_PRICING),
         customSizeFlowers: customSizeMap(settings.customSizeFlowers),
         productCategories: (() => {
@@ -2954,7 +3023,7 @@ async function startServer() {
     app.use(express.static(distPath));
     app.get('/all-products', (_req, res) => res.sendFile(path.join(distPath, 'catalogue.html')));
     app.get('/returnpolicy', (_req, res) => res.sendFile(path.join(distPath, 'return-policy.html')));
-    app.get(['/admin/editor', '/owner-login', '/vipmembersfaq', '/custom-orders', '/track-order'], (_req, res) => res.sendFile(path.join(distPath, 'app-shell.html')));
+    app.get(['/admin/editor', '/owner-login', '/vipmembersfaq', '/custom-orders', '/track-order', '/payment'], (_req, res) => res.sendFile(path.join(distPath, 'app-shell.html')));
     app.get('/pages/:slug',async(req,res)=>{
       try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const doc=await promoteScheduledSite(db);const p=sanitizeSiteContent(doc?.published||DEFAULT_SITE_CONTENT).studioPro?.pages.find(p=>p.enabled&&p.slug===req.params.slug);
         if(!p)return res.status(404).sendFile(path.join(distPath,'404.html'));

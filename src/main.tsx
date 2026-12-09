@@ -5,6 +5,8 @@ import {isAndroidStorefront} from './services/appAppearance';
 import './index.css';
 
 const App=lazy(()=>import('./App.tsx'));
+const Payment=lazy(()=>import('./components/PrepaidPaymentPage'));
+const paymentRoute=/^\/payment\/?$/.test(location.pathname);
 const Auth=lazy(()=>import('./components/AuthModal'));
 const appAccountRoute=isAndroidStorefront()&&/^\/(login|signup)\/?$/.test(location.pathname);
 
@@ -25,6 +27,6 @@ function AndroidAccountPage(){
 if(appAccountRoute)document.getElementById('jb-boot-splash')?.remove();
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <StorefrontErrorBoundary><Suspense fallback={<div role="status" aria-label={appAccountRoute?'Loading account':'Loading Jame Bouquets'} className="min-h-screen"/>}>{appAccountRoute?<AndroidAccountPage/>:<App/>}</Suspense></StorefrontErrorBoundary>
+    <StorefrontErrorBoundary><Suspense fallback={<div role="status" aria-label={appAccountRoute?'Loading account':'Loading Jame Bouquets'} className="min-h-screen"/>}>{paymentRoute?<Payment/>:appAccountRoute?<AndroidAccountPage/>:<App/>}</Suspense></StorefrontErrorBoundary>
   </StrictMode>,
 );

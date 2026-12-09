@@ -114,6 +114,8 @@ export interface Order {
     method: 'PREPAID' | 'CONTACT_LATER' | 'ONLINE' | 'COD' | 'UPI_QR' | 'UPI_ID';
     upiIdUsed?: string;
     transactionRef?: string;
+    expiresAt?: string;
+    submittedAt?: string;
     paymentStatus: 'Awaiting Payment' | 'Awaiting Confirmation' | 'Verified' | 'Refunded' | 'Pending on Delivery' | 'Not Required';
     paidAt: string;
   };
@@ -166,6 +168,8 @@ export interface StoreSettings {
   ownerEmail: string;
   upiId: string;
   upiName: string;
+  prepaidPaymentHours?: number;
+  prepaidQrUrl?: string;
   phone: string;
   whatsapp: string;
   city: string;

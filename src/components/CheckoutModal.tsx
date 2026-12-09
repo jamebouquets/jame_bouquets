@@ -325,10 +325,11 @@ export default function CheckoutModal({
     }
   };
 
-  const confirmSlide=()=>{if(slideLock.current||busy||placed||!adult||!agree||deliveryFee===null||shippingBusy||couponBusy||(paymentMethod==='COD'&&!validShipping?.codAvailable))return;slideLock.current=true;setSlide(100);setError('');if(paymentMethod==='PREPAID'){setPrepaidConfirmOpen(true);slideLock.current=false;}else void submitOrder().finally(()=>{slideLock.current=false;});};
+  const confirmSlide=()=>{if(slideLock.current||busy||placed||!adult||!agree||deliveryFee===null||shippingBusy||couponBusy||(paymentMethod==='COD'&&!validShipping?.codAvailable))return;slideLock.current=true;setSlide(100);setError('');void submitOrder().finally(()=>{slideLock.current=false;});};
   const editAddress=()=>{setStep('details');setError('');};
   const goToOrders = () => {
     if (!submittedOrder) return;
+    if(submittedOrder.payment.expiresAt){window.location.assign('/payment?order='+encodeURIComponent(submittedOrder.id));return;}
     onClose();
     if (activeUser) {
       window.location.assign('/profile?tab=orders');
@@ -492,7 +493,7 @@ export default function CheckoutModal({
                 <div className="space-y-3">
                   <div className={'border p-4 transition ' + (paymentMethod === 'PREPAID' ? 'border-[#650c2c] bg-rose-50/40' : 'border-stone-200 bg-white')}>
                     <label className="flex cursor-pointer items-center gap-3"><input type="radio" name="payment-method" checked={paymentMethod === 'PREPAID'} onChange={() => setPaymentMethod('PREPAID')} className="accent-[#650c2c]"/><span className="text-sm font-semibold">Prepaid</span></label>
-                    {paymentMethod === 'PREPAID' && <div className="jb-prepaid-timeline mt-4" aria-label="Prepaid order process: Order placed, We call to confirm, QR is shown, Complete the payment, Order confirmed">{["Order placed","We call to confirm","QR is shown","Complete the payment","Order confirmed"].map((label,i)=><div key={label} className="jb-prepaid-stage"><span className="jb-prepaid-dot" aria-hidden="true">{i+1}</span><span>{label}</span></div>)}</div>}
+                    {paymentMethod === 'PREPAID' && <div className="jb-prepaid-timeline mt-4" aria-label="Prepaid order process: Order placed, QR is shown, Complete payment, Payment verified, Order confirmed">{["Order placed","QR is shown","Complete payment","Payment verified","Order confirmed"].map((label,i)=><div key={label} className="jb-prepaid-stage"><span className="jb-prepaid-dot" aria-hidden="true">{i+1}</span><span>{label}</span></div>)}</div>}
                   </div>
                   <div className={'border p-4 transition ' + (paymentMethod === 'COD' ? 'border-[#650c2c] bg-rose-50/40' : 'border-stone-200 bg-white')}>
                     <label className="flex cursor-pointer items-center gap-3"><input type="radio" name="payment-method" checked={paymentMethod === 'COD'} disabled={!validShipping?.codAvailable} onChange={() => setPaymentMethod('COD')} className="accent-[#650c2c] disabled:opacity-50"/><span className="text-sm font-semibold">Cash on Delivery</span>{!validShipping?.codAvailable && <span className="text-[11px] text-stone-500">Unavailable for this PIN</span>}</label>
@@ -527,11 +528,11 @@ export default function CheckoutModal({
           <img src="/order-confirmation.svg" alt="" className="h-56 w-64 max-w-full object-contain sm:h-64 sm:w-80"/>
           <h1 className="mt-3 font-serif text-2xl sm:text-4xl">Order Placed Successfully</h1>
           <p role="img" aria-label="Celebration" className="mt-2 text-2xl">🎉 🎉</p>
-          <p className="mt-3 max-w-xl text-sm leading-6 text-stone-600">{submittedOrder.payment.method === 'COD' ? 'Your order is confirmed. Pay ' + money(submittedOrder.totalAmount) + ' when it is delivered.' : 'Our team will call you at ' + submittedOrder.customer.phone + ' to confirm your order and arrange payment manually. Do not share any OTPs.'}</p>
+          <p className="mt-3 max-w-xl text-sm leading-6 text-stone-600">{submittedOrder.payment.method === 'COD' ? 'Your order is confirmed. Pay ' + money(submittedOrder.totalAmount) + ' when it is delivered.' : submittedOrder.payment.expiresAt?'Complete your payment using the QR or UPI ID. We will verify it and confirm the order. We may contact you only if needed.':'Our team will contact you if payment arrangements are needed.'}</p>
           <div className="mt-6 border-y border-stone-200 py-4 text-sm"><p>Order reference <strong>{submittedOrder.orderNumber}</strong></p><p className="mt-1">Total {money(submittedOrder.totalAmount)}</p></div>
           {addressNotice && <p role="status" className="mt-3 text-xs text-stone-600">{addressNotice}</p>}
-          <p className="mt-4 text-xs text-stone-500">Taking you to your orders in a moment.</p>
-          <button type="button" onClick={goToOrders} className="mt-6 bg-stone-900 px-7 py-3 text-xs font-semibold uppercase tracking-wider text-white hover:bg-stone-700">View my orders</button>
+          <p className="mt-4 text-xs text-stone-500">{submittedOrder.payment.expiresAt?'Taking you to your payment page in a moment.':'Taking you to your orders in a moment.'}</p>
+          <button type="button" onClick={goToOrders} className="mt-6 bg-stone-900 px-7 py-3 text-xs font-semibold uppercase tracking-wider text-white hover:bg-stone-700">{submittedOrder.payment.expiresAt?'Complete payment':'View my orders'}</button>
           <button type="button" onClick={onClose} className="mt-3 px-4 py-2 text-xs text-stone-500 underline underline-offset-4">Continue shopping</button>
         </main>
       )}
@@ -540,7 +541,7 @@ export default function CheckoutModal({
         <div className="fixed inset-0 z-[120] grid place-items-center bg-black/50 px-4" role="alertdialog" aria-modal="true" aria-labelledby="prepaid-confirm-title">
           <section className="w-full max-w-md border border-stone-200 bg-[#FCFAF7] p-6 shadow-2xl">
             <h2 id="prepaid-confirm-title" className="font-serif text-2xl">Confirm prepaid order</h2>
-            <p className="mt-3 text-sm leading-6 text-stone-700">Our team will call you on {customer.phone} to confirm the order and arrange payment manually. No payment is taken online. Do not share any OTPs.</p>
+            <p className="mt-3 text-sm leading-6 text-stone-700">Complete payment after placing the order. We will verify it manually. Do not share OTPs.</p>
             <p className="mt-2 text-xs text-stone-500">Please confirm only if this number is correct and you’re ready to proceed.</p>
             {error && <p role="alert" className="mt-3 text-xs text-red-700">{error}</p>}
             <div className="mt-6 flex justify-end gap-3">
