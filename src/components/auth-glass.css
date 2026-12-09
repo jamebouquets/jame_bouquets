@@ -53,3 +53,5 @@
 .ag-standalone .ag-close{top:15px;right:12px;}
 html[data-jb-app-theme=dark] .ag-standalone{background:#1b1016;color:#f8eee9;}
 html[data-jb-app-theme=dark] .ag-standalone .ag-scene,html[data-jb-app-theme=dark] .ag-standalone .ag-panel{background:transparent!important;}
+
+.ag-google{display:flex;align-items:center;justify-content:center;gap:12px;touch-action:manipulation}.ag-google svg{flex-shrink:0}

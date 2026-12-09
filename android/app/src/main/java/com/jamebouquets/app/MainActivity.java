@@ -27,6 +27,9 @@ import androidx.credentials.CustomCredential;
 import androidx.credentials.GetCredentialRequest;
 import androidx.credentials.GetCredentialResponse;
 import androidx.credentials.exceptions.GetCredentialException;
+import androidx.credentials.exceptions.GetCredentialCancellationException;
+import androidx.credentials.exceptions.NoCredentialException;
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 import androidx.webkit.JavaScriptReplyProxy;
@@ -106,6 +109,9 @@ public class MainActivity extends Activity {
         WebSettings s = web.getSettings();
         s.setUserAgentString(s.getUserAgentString() + " JameBouquetsAndroid/"+appVersion());
         s.setJavaScriptEnabled(true);
+        s.setSupportZoom(false);
+        s.setBuiltInZoomControls(false);
+        s.setDisplayZoomControls(false);
         s.setDomStorageEnabled(true);
         s.setCacheMode(WebSettings.LOAD_NO_CACHE);
         s.setAllowFileAccess(false);
@@ -213,9 +219,14 @@ public class MainActivity extends Activity {
     private void requestGoogle(String clientId, JavaScriptReplyProxy reply) {
         if (googleBusy) { googleReply(reply,null,"Google sign-in is already open."); return; }
         googleBusy=true;googleCancellation=new CancellationSignal();
+        launchGoogle(clientId,reply,false);
+    }
+    private void launchGoogle(String clientId,JavaScriptReplyProxy reply,boolean fallback) {
         try {
-            GetSignInWithGoogleOption option=new GetSignInWithGoogleOption.Builder(clientId).build();
-            GetCredentialRequest request=new GetCredentialRequest.Builder().addCredentialOption(option).build();
+            GetCredentialRequest.Builder builder=new GetCredentialRequest.Builder();
+            if(fallback)builder.addCredentialOption(new GetGoogleIdOption.Builder().setServerClientId(clientId).setFilterByAuthorizedAccounts(false).setAutoSelectEnabled(false).build());
+            else builder.addCredentialOption(new GetSignInWithGoogleOption.Builder(clientId).build());
+            GetCredentialRequest request=builder.build();
             CredentialManager.create(this).getCredentialAsync(this,request,googleCancellation,command->runOnUiThread(command),
                 new CredentialManagerCallback<GetCredentialResponse,GetCredentialException>() {
                     @Override public void onResult(GetCredentialResponse result) {
@@ -228,7 +239,11 @@ public class MainActivity extends Activity {
                         }catch(Exception e){googleReply(reply,null,"Could not read your Google account. Try email sign-in.");}
                     }
                     @Override public void onError(GetCredentialException e) {
-                        googleBusy=false;googleReply(reply,null,"Google sign-in was cancelled or unavailable. You can try again or sign in with email.");
+                        if(!fallback&&e instanceof NoCredentialException){launchGoogle(clientId,reply,true);return;}
+                        googleBusy=false;
+                        if(e instanceof GetCredentialCancellationException){googleReply(reply,null,"Google sign-in was cancelled. You can try again.");return;}
+                        android.util.Log.w("JameGoogle","Credential request failed: "+e.getClass().getSimpleName());
+                        googleReply(reply,null,"Google sign-in could not complete ("+e.getClass().getSimpleName()+"). Try again or use email sign-in.");
                     }
                 });
         } catch(Exception e){googleBusy=false;googleReply(reply,null,"Could not open Google sign-in.");}
