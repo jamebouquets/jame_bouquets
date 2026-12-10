@@ -125,25 +125,10 @@ export default function App() {
   const setCinematicIndex=(index:number)=>setCinematicState(s=>s.index===index?s:{index,previous:s.index,revision:s.revision+1});
   const [bouquets, setBouquets] = useState<RibbonBouquet[]>([]);
   const [catalogStatus, setCatalogStatus] = useState<'loading' | 'ready' | 'offline'>('loading');
-  // Reveal after catalogue data renders, not after downloading large original photos.
-  useEffect(() => {
-    if (catalogStatus === 'loading') return;
-    let cancelled = false;
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      if (!cancelled) document.getElementById('jb-boot-splash')?.remove();
-    }));
-    return () => { cancelled = true; };
-  }, [catalogStatus]);
-  // A cold backend must not cover the storefront indefinitely.
-  useEffect(() => {
-    const timer = window.setTimeout(() => document.getElementById('jb-boot-splash')?.remove(), 4500);
-    return () => window.clearTimeout(timer);
-  }, []);
-
   const [siteContent, setSiteContent] = useState<SiteContent>(() => initialPublished ?? DEFAULT_SITE_CONTENT);
   const [publishedReady, setPublishedReady] = useState(Boolean(initialPublished));
   // The catalogue can continue loading below the hero. Do not hide the published page.
-  useEffect(()=>{if(!publishedReady)return;const frame=requestAnimationFrame(()=>document.getElementById('jb-boot-splash')?.remove());return()=>cancelAnimationFrame(frame);},[publishedReady]);
+  useEffect(()=>{if(!publishedReady)return;let second=0;const first=requestAnimationFrame(()=>{second=requestAnimationFrame(()=>{const splash=document.getElementById('jb-boot-splash');if(splash){splash.classList.add('jb-boot-leaving');window.setTimeout(()=>splash.remove(),250);}});});return()=>{cancelAnimationFrame(first);cancelAnimationFrame(second);};},[publishedReady]);
   const [ownerChecked, setOwnerChecked] = useState(false);
   const editorRoute = window.location.pathname.startsWith('/admin/editor');
   const androidApp = !editorRoute && /\bJameBouquetsAndroid\/\d{1,6}\.\d{1,6}(?:\.\d{1,6})?\b/.test(navigator.userAgent);
@@ -1007,7 +992,7 @@ export default function App() {
   const pro=siteContent.studioPro||sanitizeStudioPro(null);
   const landingSlug=studioPreview?previewLanding:!productId&&!allProducts&&!profileOpen&&window.location.pathname.startsWith('/pages/')?window.location.pathname.slice(7).replace(/\/$/,''):'';
   const landing=pro.pages.find(p=>p.slug===landingSlug&&(studioPreview||p.enabled));
-  if (!publishedReady && !studioPreview && !editorRoute) return <div className="min-h-screen bg-[#FAF8F5]" role="status" aria-label="Loading Jame Bouquets"/>;
+  if (!publishedReady && !studioPreview && !editorRoute) return <div className="min-h-screen grid place-items-center" role="status" aria-label="Loading Jame Bouquets"><p className="text-sm">Preparing your bouquets…</p></div>;
   if(studioPreview&&(!ownerChecked||!isOwner||!previewReady))return <div className="p-8 text-sm">{ownerChecked&&!isOwner?'Owner session required for preview.':'Preparing secure storefront preview…'}</div>;
   const overlayNavigation = siteContent.theme !== 'default' && !androidApp && !customOrdersOpen && !landingSlug && !profileOpen && !productId && !allProducts && window.location.pathname === '/' && siteContent.sections.visible.hero && siteContent.sections.order.includes('hero');
   const cinematicOverlay = cinematicPalette && !allProducts && !landingSlug && siteContent.sections.visible.hero && siteContent.sections.order.find(id=>siteContent.sections.visible[id]) === 'hero' && (window.location.pathname === '/' || studioPreview && !previewLanding);
