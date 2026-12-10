@@ -13,8 +13,9 @@ const appAccountRoute=isAndroidStorefront()&&/^\/(login|signup)\/?$/.test(locati
 function AndroidAccountPage(){
   const next=useRef('/');
   useEffect(()=>{
-    document.getElementById('jb-boot-splash')?.remove();
+    const frame=requestAnimationFrame(()=>document.getElementById('jb-boot-splash')?.remove());
     document.title='Account | Jame Bouquets';
+    return ()=>cancelAnimationFrame(frame);
   },[]);
   return <Auth standalone isOpen initialMode={location.pathname.replace(/\/$/,'')==='/signup'?'register':'login'}
     onClose={()=>window.location.replace(next.current)}
@@ -23,10 +24,9 @@ function AndroidAccountPage(){
     onRegisterSuccess={()=>{try{localStorage.setItem('jb-signup-prompt-shown-v1','1');}catch{}}}/>;
 }
 
-// The native welcome screen already supplies the introduction; do not show the shop splash.
-if(appAccountRoute)document.getElementById('jb-boot-splash')?.remove();
+// Keep the boot overlay until the lazy account form has actually mounted.
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <StorefrontErrorBoundary><Suspense fallback={<div role="status" aria-label={appAccountRoute?'Loading account':'Loading Jame Bouquets'} className="min-h-screen"/>}>{paymentRoute?<Payment/>:appAccountRoute?<AndroidAccountPage/>:<App/>}</Suspense></StorefrontErrorBoundary>
+    <StorefrontErrorBoundary><Suspense fallback={<div role="status" aria-label={appAccountRoute?'Loading account':'Loading Jame Bouquets'} className="min-h-screen grid place-items-center"><p className="text-sm">{appAccountRoute?'Loading your account…':'Preparing your bouquets…'}</p></div>}>{paymentRoute?<Payment/>:appAccountRoute?<AndroidAccountPage/>:<App/>}</Suspense></StorefrontErrorBoundary>
   </StrictMode>,
 );
