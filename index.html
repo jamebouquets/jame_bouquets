@@ -18,15 +18,17 @@
     <meta name="theme-color" content="#FAF7F2" />
     <script>if(/\bJameBouquetsAndroid\/\d+\.\d+(?:\.\d+)?\b/.test(navigator.userAgent)){try{document.documentElement.dataset.jbAppTheme=localStorage.getItem('jb.app.appearance.v1')==='dark'?'dark':'light'}catch{document.documentElement.dataset.jbAppTheme='light'}}</script>
     <link id="jb-app-appearance" rel="stylesheet" href="/app-appearance.css">
-    <!-- Self-expiring loader: no backend dependency, no externally loaded art. -->
+    <!-- Boot overlay: dismissed by the rendered route; bounded recovery if boot fails. -->
     <style>
       #jb-boot-splash {
         position: fixed; inset: 0; z-index: 2147483640;
         display: grid; place-items: center; padding: 24px;
         text-align: center; background: #FAF7F2; color: #542E3A;
-        animation: jb-boot-auto-dismiss .2s ease 5s forwards;
+        transition: opacity .22s ease, visibility .22s ease;
       }
-      @keyframes jb-boot-auto-dismiss { to { opacity: 0; visibility: hidden; pointer-events: none; } }
+      html, body { background: #FAF8F5; }
+      html[data-jb-app-theme='dark'], html[data-jb-app-theme='dark'] body, html[data-jb-app-theme='dark'] #jb-boot-splash, html[data-jb-app-theme='dark'] #jb-boot-fallback { background: #21181c; color: #FFF7EF; }
+      html[data-jb-app-theme='dark'] #jb-boot-splash .jb-boot-subcaption { color: #d5c4c9; }
       #jb-boot-splash.jb-boot-leaving {
         opacity: 0; visibility: hidden; pointer-events: none;
       }
@@ -87,6 +89,7 @@
       <p>Please check your internet connection or refresh the page.</p>
       <a href="/">Refresh the shop</a>
     </div>
+    <script>setTimeout(function(){var splash=document.getElementById("jb-boot-splash");if(splash){splash.classList.add("jb-boot-leaving");setTimeout(function(){splash.remove()},250)}},25000)</script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
