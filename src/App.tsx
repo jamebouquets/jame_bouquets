@@ -383,10 +383,15 @@ export default function App() {
 
     const loadCatalogue = async () => {
       try {
-        const [bRes, sRes] = await Promise.all([apiGetBouquets(), apiGetSettings()]);
-        if (bRes.connected) { setBouquets(bRes.bouquets); setCatalogStatus('ready'); }
-        else setCatalogStatus('offline');
-        if (sRes.connected && sRes.settings) { setSettings(sRes.settings); if(!studioPreview) updateStoreSettings(sRes.settings); }
+        await Promise.all([
+          apiGetBouquets().then(bRes => {
+            if (bRes.connected) { setBouquets(bRes.bouquets); setCatalogStatus('ready'); }
+            else setCatalogStatus('offline');
+          }),
+          apiGetSettings().then(sRes => {
+            if (sRes.connected && sRes.settings) { setSettings(sRes.settings); if(!studioPreview) updateStoreSettings(sRes.settings); }
+          }),
+        ]);
       } catch { setCatalogStatus('offline'); }
     };
     const initRemoteData = async () => {
