@@ -69,14 +69,14 @@ export function storefrontTransition(label: string, action: () => void) {
   const clear = () => { cover.remove(); if(activeNavigation===cover) activeNavigation=null; };
   const cancel = () => { window.clearTimeout(timer); clear(); };
   window.addEventListener('popstate',cancel,{once:true});
-  cover.animate([{opacity:0},{opacity:1}],{duration:230,fill:'both',easing:'ease-out'});
-  bar.animate([{transform:'scaleX(0)'},{transform:'scaleX(1)'}],{duration:520,fill:'both',easing:'cubic-bezier(.25,.7,.2,1)'});
+  cover.animate([{opacity:0},{opacity:1}],{duration:100,fill:'both',easing:'ease-out'});
+  bar.animate([{transform:'scaleX(0)'},{transform:'scaleX(1)'}],{duration:150,fill:'both',easing:'cubic-bezier(.25,.7,.2,1)'});
   const timer = window.setTimeout(() => {
     window.removeEventListener('popstate',cancel);
     if (window.location.href !== originalLocation) { clear(); return; }
     try { action(); } finally {
-      cover.animate([{opacity:1},{opacity:0}],{duration:380,fill:'forwards',easing:'ease-in'}).onfinish=clear;
-      window.setTimeout(clear,450);
+      cover.animate([{opacity:1},{opacity:0}],{duration:120,fill:'forwards',easing:'ease-in'}).onfinish=clear;
+      window.setTimeout(clear,160);
     }
-  },520);
+  },150);
 }
