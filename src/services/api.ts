@@ -42,10 +42,16 @@ export interface SiteEditorPayload {
   history: SiteEditorVersion[];
 }
 
-export async function apiGetPublishedSiteContent(): Promise<SiteContent> {
-  const res = await fetch(`${API_URL}/api/site-content`, { cache: 'no-store' });
-  const data = await parseResponse<{ success: boolean; content: SiteContent }>(res);
-  return sanitizeSiteContent(data.content || DEFAULT_SITE_CONTENT);
+// Coalesce simultaneous reads of the public layout, without persisting stale results.
+let publishedSiteRequest: Promise<SiteContent> | undefined;
+export function apiGetPublishedSiteContent(): Promise<SiteContent> {
+  if (publishedSiteRequest) return publishedSiteRequest;
+  publishedSiteRequest = (async () => {
+    const res = await fetch(`${API_URL}/api/site-content`, { cache: 'no-store' });
+    const data = await parseResponse<{ success: boolean; content: SiteContent }>(res);
+    return sanitizeSiteContent(data.content || DEFAULT_SITE_CONTENT);
+  })().finally(() => { publishedSiteRequest = undefined; });
+  return publishedSiteRequest;
 }
 export async function apiGetSiteEditor(): Promise<SiteEditorPayload> {
   const res = await fetch(`${API_URL}/api/admin/site-content`, { credentials: 'include', cache: 'no-store' });
