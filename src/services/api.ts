@@ -360,10 +360,14 @@ export async function apiGetOrders(): Promise<{ connected: boolean; orders: Orde
   } catch { return { connected: false, orders: [] }; }
 }
 
+import { checkoutAttempt } from './checkoutAttempt';
+
 export async function apiCreateOrder(order: Order): Promise<{ success: boolean; order?: Order; error?: string }> {
   try {
-    const res = await fetch(`${API_URL}/api/orders`, { method: 'POST', headers: jsonHeaders, credentials: 'include', body: JSON.stringify(order) });
+    const attempt=await checkoutAttempt(order);
+    const res = await fetch(`${API_URL}/api/orders`, { method: 'POST', headers: jsonHeaders, credentials: 'include', body: JSON.stringify({...order,checkoutKey:attempt.key}) });
     const result=await parseResponse<any>(res);
+    if(result.success && result.order?.id) attempt.complete();
     if(result.order?.id&&result.paymentToken){try{localStorage.setItem('jb-payment-'+result.order.id,result.paymentToken);}catch{try{sessionStorage.setItem('jb-payment-'+result.order.id,result.paymentToken);}catch{}}}
     return result;
   } catch (err: any) { return { success: false, error: err.message }; }

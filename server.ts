@@ -1,3 +1,4 @@
+import { retryIdentity, recoverCheckout } from './server/checkoutRetry';
 import { shadowfaxEstimates } from './shared/shadowfaxEstimates';
 import {validSignupPassword} from './shared/signupPassword';
 import {registerChatbot} from './server/chatbot.js';
@@ -1844,6 +1845,8 @@ async function startServer() {
         const quote=result.value,mode=quote.deliveryMode as DeliveryMode;
         return [{...quote,codAvailable:quote.localDelivery===true||useShadowfax(),customerDeliveryFee:customerShippingFee(quote.shippingCharge ?? 0,subtotal,threshold,mode),freeDeliveryEligible:qualifiesForFreeDelivery(subtotal,threshold,mode)}];
       });
+      if(!options.length && settled.some(result=>result.status==='rejected' && result.reason?.message==='COURIER_PIN_UNSERVICEABLE'))
+        return res.status(422).json({success:false,error:'Delivery is unavailable for this PIN. Try another PIN code.'});
       if(!options.length)return res.status(503).json({success:false,error:'No enabled delivery method returned a courier quote for this address.'});
       return res.json({success:true,...options[0],options,parcel,subtotal});
     }catch{return res.status(503).json({success:false,error:'Courier quote unavailable. Please try again.'});}
@@ -2387,6 +2390,9 @@ async function startServer() {
       // Requested date is optional.
       const database = await getMongoDb();
       if (!database) return res.status(503).json({ success: false, error: 'Orders are temporarily unavailable. Please try again in a moment.' });
+      const retry = body.checkoutKey===undefined ? null : retryIdentity(body.checkoutKey,body,customerAuth?.email||'');
+      const previous = await recoverCheckout(database,retry);
+      if(previous) return res.json(previous);
       const normalizedItems: any[] = [];
       const quantityByVariant = new Map<string, number>();
       const stockReservations = new Map<string, { quantity: number; updatedAt: string | undefined }>();
@@ -2476,7 +2482,7 @@ async function startServer() {
       const totalAmount = Math.round((Math.max(0, subtotal - discountAmount) + deliveryFee + codHandlingCharge) * 100) / 100;
       if(Math.abs(Number(body.totalAmount)-totalAmount)>0.009 || Math.abs(Number(body.deliveryFee)-deliveryFee)>0.009 || !Number.isFinite(Number(body.totalAmount)) || !Number.isFinite(Number(body.deliveryFee))) return res.status(409).json({success:false,error:'Order price or shipping changed. Refresh checkout to review the updated amount.'});
       const now = new Date().toISOString();
-      const id = `ord-${crypto.randomUUID()}`;
+      const id = retry?.id ?? `ord-${crypto.randomUUID()}`;
       const orderNumber = '';
       const safeCustomer = {
         fullName: String(c.fullName).trim().slice(0, 120), email: customerEmail.slice(0, 254), phone: String(c.phone).trim().slice(0, 30), alternativePhone: String(c.alternativePhone||'').trim().slice(0, 30),
@@ -2487,12 +2493,13 @@ async function startServer() {
       const timedPrepaid=paymentMethod==='PREPAID'&&totalAmount>0;
       if(timedPrepaid&&!shippingSettings.upiId&&!shippingSettings.prepaidQrUrl)return res.status(409).json({success:false,error:'Prepaid payment is not configured. Please select COD or contact support.'});
       const paymentHours=Number.isInteger(shippingSettings.prepaidPaymentHours)&&shippingSettings.prepaidPaymentHours>=1&&shippingSettings.prepaidPaymentHours<=720?shippingSettings.prepaidPaymentHours:72;
-      const paymentToken=timedPrepaid?crypto.randomBytes(32).toString('hex'):undefined;
+      const paymentToken=timedPrepaid?(retry?.token ?? crypto.randomBytes(32).toString('hex')):undefined;
       // Never trust client-supplied payment status or timestamps.
       const order = {
         id, orderNumber, createdAt: now, updatedAt: now, status: 'Order Placed', items: normalizedItems, subtotal, deliveryFee, codHandlingCharge, totalAmount, shippingEstimate, deliveryMode,
         couponCode: couponCode || undefined, discountAmount,
         customer: safeCustomer,orderConsent,
+        ...(retry?{checkoutFingerprint:retry.fingerprint}:{}),
         ...(paymentToken?{paymentAccessHash:crypto.createHash('sha256').update(paymentToken).digest('hex')}:{}),
         authenticatedCustomer: customerAuth?.role === 'customer',
         customerEmail: customerAuth?.role === 'customer' ? customerAuth.email : safeCustomer.email,
@@ -2503,12 +2510,28 @@ async function startServer() {
           paidAt: '',
         },
       };
-      const saved = await mongoCreateOrder(order, stockReservations,couponDoc||undefined);
+      let saved;
+      try {
+        saved = await mongoCreateOrder(order, stockReservations,couponDoc||undefined);
+      } catch (err) {
+        const existing = await recoverCheckout(database,retry);
+        if(existing) return res.json(existing);
+        throw err;
+      }
+      if(!saved && retry){
+        const existing = await recoverCheckout(database,retry);
+        if(existing) return res.json(existing);
+      }
       if (saved === false) return res.status(409).json({ success: false, error: 'Product stock or pricing changed. Refresh your bag and try again.' });
       if (!saved) return res.status(503).json({ success: false, error: 'Order could not be saved. Please try again.' });
       order.orderNumber = saved.orderNumber;
+      delete saved.checkoutFingerprint;
+      delete saved.paymentAccessHash;
       return res.status(201).json({ success: true, connected: true, order: saved, ...(paymentToken?{paymentToken}:{}) });
-    } catch (err: any) { if(err?.message==='ACCOUNT_DELETION_PENDING')return res.status(409).json({success:false,error:'Withdraw your pending account deletion request before placing an order.'});if(err?.message==='UNIQUE_COUPON_UNAVAILABLE')return res.status(409).json({success:false,error:'This coupon was redeemed, deactivated or changed. Remove it and try again.'}); console.error('Order creation error:', err); return res.status(500).json({ success: false, error: 'Could not place your order. Please try again.' }); }
+    } catch (err: any) {
+      if(err?.message==='INVALID_CHECKOUT_KEY')return res.status(400).json({success:false,error:'Invalid checkout reference.'});
+      if(err?.message==='CHECKOUT_CONFLICT')return res.status(409).json({success:false,error:'This checkout was already submitted. Check your orders before trying again.'});
+      if(err?.message==='ACCOUNT_DELETION_PENDING')return res.status(409).json({success:false,error:'Withdraw your pending account deletion request before placing an order.'});if(err?.message==='UNIQUE_COUPON_UNAVAILABLE')return res.status(409).json({success:false,error:'This coupon was redeemed, deactivated or changed. Remove it and try again.'}); console.error('Order creation error:', err); return res.status(500).json({ success: false, error: 'Could not place your order. Please try again.' }); }
   });
 
 

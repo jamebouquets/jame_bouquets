@@ -1,3 +1,4 @@
+import { canOrderForPin } from '../../shared/checkoutFields';
 import { deliveryPinFor, rememberDeliveryPin } from '../deliveryPin';
 import { isProductAvailable, stockStatus } from '../../shared/stockRules';
 import WishlistButton from './WishlistButton';
@@ -70,27 +71,34 @@ export default function ProductPage({
     },300);
     return()=>{cancelled=true;window.clearTimeout(timer);};
   },[deliveryPin]);
+  const [quoteRevision,retryQuote]=useState(0);
+  const [checkedQuote,setCheckedQuote]=useState('');
+  const quoteKey=JSON.stringify([deliveryPin,product.id,selectedSize,quantity,parcel.parcelWeightGrams,parcel.parcelLengthCm,parcel.parcelWidthCm,parcel.parcelHeightCm,quoteRevision]);
   const [courierMessage, setCourierMessage] = useState('');
   const [courierBusy, setCourierBusy] = useState(false);
   const [deliveryOptions,setDeliveryOptions]=useState<CartCourierQuote[]>([]);
   const [deliveryMode,setDeliveryMode]=useState<DeliveryMode>('standard');
   useEffect(() => {
     let cancelled = false;
+    setCheckedQuote('');
     setCourierMessage('');
     setDeliveryOptions([]);
     setCourierBusy(false);
-    if (!/^[1-9][0-9]{5}$/.test(deliveryPin)) return;
+    if (!/^[1-9][0-9]{5}$/.test(deliveryPin)) {
+      if(deliveryPin) setCourierMessage('Enter a valid six-digit PIN code.');
+      return;
+    }
     setCourierBusy(true);
     const timer=window.setTimeout(async () => {
       try {
         const quote=await apiCartShippingQuote(deliveryPin,[{productId:product.id,quantity,selectedSize:isBouquet?selectedSize:undefined}]);
         if (!Array.isArray(quote.options)||!quote.options.length) throw new Error('Delivery methods are temporarily unavailable. Please try again.');
-        if(!cancelled){setDeliveryOptions(quote.options);setDeliveryMode(current=>quote.options.some(o=>o.deliveryMode===current)?current:quote.options[0].deliveryMode);}
+        if(!cancelled){setCheckedQuote(quoteKey);setDeliveryOptions(quote.options);setDeliveryMode(current=>quote.options.some(o=>o.deliveryMode===current)?current:quote.options[0].deliveryMode);}
       } catch(error:any){if(!cancelled)setCourierMessage(error?.message||'Courier estimate unavailable.');}
       finally{if(!cancelled)setCourierBusy(false);}
     },300);
     return ()=>{cancelled=true;window.clearTimeout(timer);};
-  },[deliveryPin,product.id,parcel.parcelWeightGrams,parcel.parcelLengthCm,parcel.parcelWidthCm,parcel.parcelHeightCm,quantity,isBouquet,selectedSize]);
+  },[deliveryPin,product.id,parcel.parcelWeightGrams,parcel.parcelLengthCm,parcel.parcelWidthCm,parcel.parcelHeightCm,quantity,isBouquet,selectedSize,quoteKey]);
 
 
   useEffect(() => {
@@ -127,8 +135,9 @@ export default function ProductPage({
       .slice(0, 4);
   }, [product, products, recentlyViewed]);
 
+  const canOrder = canBuy && canOrderForPin(deliveryPin,checkedQuote,quoteKey);
   const add = (immediate: boolean, source?:HTMLElement) => {
-    if (!canBuy) return;
+    if (!canBuy || (immediate && !canOrder)) return;
     const size = isBouquet ? selectedSize : undefined;
     const requestedQuantity = Math.min(quantity, maxQuantity);
     if (immediate) onBuyNow(product, requestedQuantity, size, deliveryOptions.some(o=>o.deliveryMode===deliveryMode)?deliveryMode:undefined);
@@ -255,7 +264,7 @@ export default function ProductPage({
                         <span className="whitespace-nowrap text-xs font-normal text-stone-800">{o.customerDeliveryFee===0?'Free':`₹${o.customerDeliveryFee}`}</span>
                       </label>)}
                     </fieldset>
-                  </> : <p role="status" className="pt-1 text-[11px] text-stone-600">{courierMessage||'Enter PIN to check delivery methods and charges.'}</p>}
+                  </> : <p role="status" className="pt-1 text-[11px] text-stone-600">{courierMessage||'Enter PIN to check delivery methods and charges.'} {courierMessage && /^[1-9]\d{5}$/.test(deliveryPin) && <button type="button" className="underline" onClick={()=>retryQuote(n=>n+1)}>Retry</button>}</p>}
                 </div>
               </div>
               {freeDeliveryThreshold > 0 && <p className="mt-1.5 text-[10px] text-stone-500">Free delivery on ₹{freeDeliveryThreshold.toLocaleString('en-IN')} or more</p>}
@@ -298,9 +307,9 @@ export default function ProductPage({
             </div>
 
             <div className="mt-6 grid gap-3 sm:grid-cols-2">
-              <button type="button" onClick={() => add(true)} disabled={!canBuy}
+              <button type="button" onClick={() => add(true)} disabled={!canOrder}
                 className="flex min-h-13 items-center justify-center gap-2 bg-stone-900 px-6 py-4 text-xs font-semibold uppercase tracking-[0.13em] text-white hover:bg-stone-700 disabled:cursor-not-allowed disabled:bg-stone-300">
-                {!canBuy ? 'Unavailable' : 'Order this piece'} <ArrowRight className="h-4 w-4"/>
+                {!canBuy ? 'Unavailable' : !canOrder ? (courierBusy?'Checking delivery…':'Check delivery PIN') : 'Order this piece'} <ArrowRight className="h-4 w-4"/>
               </button>
               <button type="button" onClick={e => add(false,e.currentTarget)} disabled={!canBuy}
                 className="flex min-h-13 items-center justify-center gap-2 border border-stone-900 px-6 py-4 text-xs font-semibold uppercase tracking-[0.13em] hover:bg-stone-100 disabled:opacity-40">

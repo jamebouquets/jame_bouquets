@@ -1,3 +1,4 @@
+import { completeAddress } from '../../shared/checkoutFields';
 import { deliveryPinFor, rememberDeliveryPin } from '../deliveryPin';
 import {calculateCodCharge} from '../../shared/codCharge';
 import {validIndianMobile,validEmail} from '../../shared/customerInputValidation';
@@ -49,7 +50,9 @@ export default function CheckoutModal({
   const initialAddress = savedAddresses[initialIndex];
   const fallbackAddress = savedAddresses.length ? '' : activeUser?.address || '';
   const legacyAddresses = [...new Set([activeUser?.address, ...(activeUser?.addresses || [])].filter((a): a is string => typeof a === 'string' && !!a.trim()))];
-  const [addressSelection, setAddressSelection] = useState(()=>initialAddress?'saved:'+initialIndex:'');
+  const [addressSelection, setAddressSelection] = useState(()=>initialAddress?'saved:'+initialIndex:fallbackAddress?'legacy:0':'');
+  const combinedAddress = !!addressSelection;
+  const cityProtected = useRef(Boolean(initialAddress?.city));
   const [addressParts, setAddressParts] = useState({
     houseNumber: '',
     streetLocality: initialAddress?.deliveryAddress || fallbackAddress,
@@ -81,7 +84,7 @@ export default function CheckoutModal({
   const redirectAction = useRef<() => void>(() => {});
   const shippingCartKey = cartItems.map(item => item.bouquet.id + ':' + item.quantity + ':' + (item.selectedSize || 'ONE')).join('|');
   const cartKey = cartItems.map(item => item.bouquet.id + ':' + (item.selectedSize || 'ONE') + ':' + item.quantity).join('|');
-  const addressLine = [addressParts.houseNumber, addressParts.streetLocality, addressParts.landmark].map(part => part.trim()).filter(Boolean).join(', ');
+  const addressLine = completeAddress(addressParts,combinedAddress);
   const effectiveEmail = (customer.email.trim() || activeUser?.email || '').trim().toLowerCase();
 
   useEffect(() => {
@@ -113,6 +116,7 @@ export default function CheckoutModal({
     let cancelled = false;
     const pin = customer.pincode;
     setLocationError('');
+    if (cityProtected.current) { setLocationBusy(false); return; }
     if (!isOpen || !/^[0-9]{6}$/.test(pin)) {
       setLocationBusy(false);
       setCustomer(current => current.city ? { ...current, city: '' } : current);
@@ -121,7 +125,7 @@ export default function CheckoutModal({
     setLocationBusy(true);
     const timer = window.setTimeout(() => {
       apiShippingLocation(pin).then(result => {
-        if (cancelled) return;
+        if (cancelled || cityProtected.current) return;
         if (result.location?.trim()) {
           setCustomer(current => ({ ...current, city: result.location!.trim() }));
           setLocationError('');
@@ -130,14 +134,14 @@ export default function CheckoutModal({
           setLocationError('We could not find a city for this PIN. Check it or enter the city manually.');
         }
       }).catch(() => {
-        if (!cancelled) {
+        if (!cancelled && !cityProtected.current) {
           setCustomer(current => ({ ...current, city: '' }));
           setLocationError('We could not fetch the city. Check the PIN or enter the city manually.');
         }
       }).finally(() => { if (!cancelled) setLocationBusy(false); });
     }, 250);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [isOpen, customer.pincode]);
+  }, [isOpen, customer.pincode,addressSelection]);
 
   const subtotal = shipping?.pin === customer.pincode && shipping.key === shippingCartKey
     ? shipping.subtotal
@@ -162,12 +166,18 @@ export default function CheckoutModal({
   useEffect(()=>{setAdult(false);setAgree(false);},[isOpen,finalTotal,paymentMethod]);
 
   const update = (key: keyof CustomerDetails, value: string) => {
+    if (key === 'city') {
+      cityProtected.current=true;
+      setLocationBusy(false);
+      setLocationError('');
+    }
     if (key === 'pincode') {
+      cityProtected.current=false;
       value = value.replace(/\D/g, '').slice(0, 6);
       rememberDeliveryPin(activeUser?.id,value);
     }
     if (['fullName', 'phone', 'email', 'city', 'deliveryAddress', 'pincode'].includes(key)) setAreaConfirmed(false);
-    setCustomer(previous => ({ ...previous, [key]: value, ...(key === 'pincode' ? { deliveryDate: '' } : {}) }));
+    setCustomer(previous => ({ ...previous, [key]: value, ...(key === 'pincode' ? { deliveryDate: '', city:'' } : {}) }));
     if (key === 'email') setCouponError('');
   };
   const updateAddressPart = (key: keyof typeof addressParts, value: string) => {
@@ -194,6 +204,7 @@ export default function CheckoutModal({
       deliveryAddress: legacy || '',
       pincode: '',
     };
+    cityProtected.current=Boolean(fields.city);
     setAddressParts({ houseNumber: '', streetLocality: fields.deliveryAddress, landmark: '' });
     setAlternativePhone('');
     setCustomer(previous => ({ ...previous, ...fields, alternativePhone: '', deliveryDate: '' }));
@@ -226,7 +237,7 @@ export default function CheckoutModal({
   const continueToPayment = (event: FormEvent) => {
     event.preventDefault();
     setError('');
-    if (!customer.fullName.trim() || !customer.phone.trim() || !addressParts.houseNumber.trim() || !addressParts.streetLocality.trim() || !customer.city.trim() || !/^[0-9]{6}$/.test(customer.pincode)) {
+    if (!customer.fullName.trim() || !customer.phone.trim() || !addressLine || addressLine.length>500 || !customer.city.trim() || !/^[0-9]{6}$/.test(customer.pincode)) {
       setError('Complete your name, phone, house or flat, street or locality, delivery city and valid PIN code.');
       return;
     }
@@ -410,15 +421,19 @@ export default function CheckoutModal({
               <div className="md:col-span-2 border-t border-stone-200 pt-3">
                 <h2 className="font-serif text-xl">Delivery address</h2>
               </div>
+              {combinedAddress ? <div className="md:col-span-2">
+                {field('Full delivery address', addressParts.streetLocality, value => updateAddressPart('streetLocality',value), {required:true,placeholder:'House or flat, street, locality and landmark',maxLength:500})}
+                <p className="mt-1 text-xs text-stone-500">Check that your house or flat number is included.</p>
+              </div> : <>
               {field('House number / Flat number', addressParts.houseNumber, value => updateAddressPart('houseNumber', value), { required: true, placeholder: 'House / flat number', maxLength: 120 })}
-              {field('Street / Locality', addressParts.streetLocality, value => updateAddressPart('streetLocality', value), { required: true, placeholder: 'Street, area or locality', maxLength: 250 })}
+              {field('Street / Locality', addressParts.streetLocality, value => updateAddressPart('streetLocality', value), { required: true, placeholder: 'Street, area or locality', maxLength: 250 })}</>}
               {field('PIN code', customer.pincode, value => update('pincode', value), { inputMode: 'numeric', required: true, placeholder: '6-digit PIN code', maxLength: 6 })}
               <div className="relative jb-city-field">
-                {field('City', customer.city, value => update('city', value), { required: true, placeholder: locationBusy ? 'Finding city…' : 'Auto-filled', readOnly: !locationError && !!customer.city, maxLength: 120 })}
+                {field('City', customer.city, value => update('city', value), { required: true, placeholder: locationBusy ? 'Finding city…' : 'Auto-filled', maxLength: 120 })}
                 {locationBusy && <span className="absolute right-3 top-9 text-[10px] text-stone-400">Looking up</span>}
                 {locationError && <p role="status" className="mt-1 text-[11px] text-amber-800">{locationError}</p>}
               </div>
-              {field('Landmark (optional)', addressParts.landmark, value => updateAddressPart('landmark', value), { placeholder: 'Nearby landmark', maxLength: 120 })}
+              {!combinedAddress && field('Landmark (optional)', addressParts.landmark, value => updateAddressPart('landmark', value), { placeholder: 'Nearby landmark', maxLength: 120 })}
               
             </section>
 
@@ -437,7 +452,7 @@ export default function CheckoutModal({
                 </fieldset>
               )}
               {shippingBusy && <p role="status" className="text-xs text-stone-500 md:col-span-2">Checking delivery…</p>}
-              {shippingError && <p role="alert" className="text-xs text-red-700 md:col-span-2">{shippingError}</p>}
+              {shippingError && <p role="alert" className="text-xs text-red-700 md:col-span-2">{shippingError} <button type="button" className="underline" onClick={()=>setQuoteRevision(v=>v+1)}>Retry</button></p>}
               {threshold>0&&deliveryMode!=='express'&&<div className="jb-free-card md:col-span-2"><div className="jb-free-icon"><PackageCheck size={26}/></div><div className="min-w-0 flex-1"><p className="text-xs font-semibold text-stone-900">{deliveryFee===0?'Free Delivery unlocked':'Free Delivery on '+money(threshold)}</p><div className="mt-2 flex items-center gap-2"><div className="jb-free-track" role="progressbar" aria-label="Free delivery progress" aria-valuemin={0} aria-valuemax={threshold} aria-valuenow={deliveryFee===0?threshold:Math.min(subtotal,threshold)}><span style={{width:(deliveryFee===0?100:Math.min(100,subtotal/threshold*100))+'%'}}/></div><span className="shrink-0 text-[11px] font-medium text-stone-700">{deliveryFee===0?'Unlocked':subtotal>=threshold?'Reached':money(threshold-subtotal)+' left'}</span></div></div></div>}
             </section>
 
