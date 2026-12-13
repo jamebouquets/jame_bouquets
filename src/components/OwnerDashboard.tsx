@@ -1,3 +1,4 @@
+import ChatbotAdmin from './ChatbotAdmin';
 import GrievancePanel from './GrievancePanel';
 import MarketingPanel from './MarketingPanel';
 import { canAdjustStock, stockStatus } from '../../shared/stockRules';
@@ -101,7 +102,7 @@ export default function OwnerDashboard({
 }: OwnerDashboardProps) {
   const [rewardCustomerFilter,setRewardCustomerFilter]=useState<'all'|'restricted'>('all');
   const [mobileNavOpen,setMobileNavOpen]=useState(false);
-  const [activeTab, setActiveTab] = useState<'orders' | 'catalog' | 'stock' | 'customers' | 'coupons' | 'rewards' | 'rewardCustomers' | 'accountDeletion' | 'reviews' | 'blog' | 'about' | 'seoCollections' | 'customPricing' | 'grievances' | 'marketing' | 'settings'>('orders');
+  const [activeTab, setActiveTab] = useState<'orders' | 'catalog' | 'stock' | 'customers' | 'coupons' | 'rewards' | 'rewardCustomers' | 'accountDeletion' | 'reviews' | 'blog' | 'about' | 'seoCollections' | 'customPricing' | 'grievances' | 'chatbot' | 'marketing' | 'settings'>('orders');
   const [statusFilter, setStatusFilter] = useState<'ALL' | OrderStatus>('ALL');
   const [catalogSearch,setCatalogSearch]=useState('');
   const [orderSearch, setOrderSearch] = useState('');
@@ -214,13 +215,13 @@ export default function OwnerDashboard({
     {label:'Cancelled',value:cancelledOrdersCount,color:'bg-rose-500'},
   ];
   const maxStatusCount=Math.max(1,...statusSeries.map(item=>item.value));
-  const tabTitles:Record<typeof activeTab,string>={orders:'Dashboard',catalog:'Products',stock:'Stock Manager',customers:'Customer insights',coupons:'Offers',rewards:'Rewards',rewardCustomers:'Reward customers',accountDeletion:'Account deletion',reviews:'Reviews',blog:'Blog',about:'About Us',seoCollections:'SEO pages',customPricing:'Custom Order Pricing',grievances:'Grievances',marketing:'Email campaigns',settings:'Settings'};
+  const tabTitles:Record<typeof activeTab,string>={orders:'Dashboard',catalog:'Products',stock:'Stock Manager',customers:'Customer insights',coupons:'Offers',rewards:'Rewards',rewardCustomers:'Reward customers',accountDeletion:'Account deletion',reviews:'Reviews',blog:'Blog',about:'About Us',seoCollections:'SEO pages',customPricing:'Custom Order Pricing',grievances:'Grievances',chatbot:'Chatbot',marketing:'Email campaigns',settings:'Settings'};
   const sidebarGroups=[
     {heading:'OVERVIEW',items:[{tab:'orders' as const,label:'Dashboard',icon:LayoutDashboard,count:null}]},
     {heading:'COMMERCE',items:[{tab:'customers' as const,label:'Customers',icon:Users,count:customers.length},{tab:'catalog' as const,label:'Products',icon:Layers,count:bouquets.length},{tab:'stock' as const,label:'Stock manager',icon:Package,count:null},{tab:'coupons' as const,label:'Offers',icon:Tag,count:null},{tab:'rewards' as const,label:'Rewards',icon:Sparkles,count:null}]},
     {heading:'MARKETING',items:[{tab:'marketing' as const,label:'Email campaigns',icon:Mail,count:null}]},
     {heading:'STUDIO',items:[{tab:'reviews' as const,label:'Reviews',icon:CheckCircle2,count:null},{tab:'blog' as const,label:'Blog',icon:Edit,count:null},{tab:'about' as const,label:'About us',icon:Mail,count:null},{tab:'seoCollections' as const,label:'SEO pages',icon:Search,count:null},{tab:'customPricing' as const,label:'Custom order pricing',icon:DollarSign,count:null}]},
-    {heading:'ADMIN',items:[{tab:'grievances' as const,label:'Grievances',icon:Mail,count:null},{tab:'accountDeletion' as const,label:'Account deletion',icon:ShieldAlert,count:null},{tab:'settings' as const,label:'Settings',icon:Sliders,count:null}]},
+    {heading:'ADMIN',items:[{tab:'grievances' as const,label:'Grievances',icon:Mail,count:null},{tab:'chatbot' as const,label:'Chatbot',icon:Mail,count:null},{tab:'accountDeletion' as const,label:'Account deletion',icon:ShieldAlert,count:null},{tab:'settings' as const,label:'Settings',icon:Sliders,count:null}]},
   ];
 
   // Filtered Orders
@@ -725,6 +726,7 @@ export default function OwnerDashboard({
         {activeTab === 'rewards' && <RewardManager products={bouquets} onOpenCustomers={filter=>{setRewardCustomerFilter(filter);setActiveTab('rewardCustomers')}}/>}
         {activeTab==='rewardCustomers'&&<RewardCustomerList initialFilter={rewardCustomerFilter} onBack={()=>setActiveTab('rewards')}/>}
         {activeTab==='grievances'&&<GrievancePanel admin/>}
+        {activeTab==='chatbot'&&<ChatbotAdmin/>}
         {activeTab==='marketing'&&<MarketingPanel/>}
         {activeTab==='accountDeletion'&&<AccountDeletionManager/>}
         {activeTab === 'reviews' && <ReviewModerationPanel/>}

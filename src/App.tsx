@@ -1,3 +1,4 @@
+import JameChatbot from './components/JameChatbot';
 import LegacyAppUpdate from './components/LegacyAppUpdate';
 import {useAppAppearance} from './services/appAppearance';
 import { isProductAvailable } from '../shared/stockRules';
@@ -1366,6 +1367,7 @@ renderCatalogue(true)
       )}
 
       </Suspense>
+      {!adminWorkspace&&!editorRoute&&!studioPreview&&<JameChatbot android={androidApp} customerKey={activeUser?.id} onSignIn={()=>setAuthModalOpen(true)} hidden={cartDrawerOpen||checkoutModalOpen||authModalOpen||wishlistOpen||trackingModalOpen||Boolean(policyOpen)||ownerLoginModalOpen}/>}
       {!editorRoute&&!studioPreview&&androidApp&&<LegacyAppUpdate/>}
       </CustomerTextContext.Provider></CanvasOffsetContext.Provider>
     </div>
