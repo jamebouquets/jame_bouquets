@@ -1,3 +1,4 @@
+import {registerChatbot} from './server/chatbot.js';
 import {calculateCodCharge} from './shared/codCharge';
 import {validIndianMobile,validSignupEmail} from './shared/customerInputValidation';
 import {renderProductSeoPage,productSitemapEntry} from './server/productSearchPage';
@@ -547,6 +548,7 @@ async function startServer() {
 
   app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
+  registerChatbot(app, requireOwner, requireClientHeader, getCustomerAuth);
   registerBlogRoutes(app, requireOwner, requireClientHeader);
   registerAboutRoutes(app, requireOwner, requireClientHeader);
   registerSeoCollections(app, requireOwner, requireClientHeader);
