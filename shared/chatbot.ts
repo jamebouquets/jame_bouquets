@@ -1,9 +1,9 @@
 
-export type Topic={action?:ChatAction;id:string;label:string;answer:string;enabled:boolean;children:Topic[]};
-export type ChatConfig={actionVersion?:1;enabled:boolean;name:string;welcome:string;typingMs:number;topics:Topic[]};
+export type Topic={action?:ChatAction;extraActions?:ChatAction[];id:string;label:string;answer:string;enabled:boolean;children:Topic[]};
+export type ChatConfig={multiButtons?:true;actionVersion?:1;enabled:boolean;name:string;welcome:string;typingMs:number;topics:Topic[]};
 export const statuses=['Pending','In review','Resolved','Closed'] as const;
 const topic=(id:string,label:string,answer='',children:Topic[]=[]):Topic=>({id,label,answer,enabled:true,children});
-export const defaultChat:ChatConfig={actionVersion:1,enabled:true,name:'Jame',welcome:"Hi! I'm Jame, your little floral assistant. What would you like to talk about?",typingMs:950,topics:[
+export const defaultChat:ChatConfig={multiButtons:true,actionVersion:1,enabled:true,name:'Jame',welcome:"Hi! I'm Jame, your little floral assistant. What would you like to talk about?",typingMs:950,topics:[
 {...topic('order','How to order','Choose your bouquet and size, add it to your bag, then proceed to checkout.'),action:{label:'Shop Now',url:'/all-products'}},
 topic('issues','Order issues','What kind of issue are you facing?',[topic('delivery','Delivery issues','Select your delivery issue.',[topic('delay','Delivery delay','Check Track Order for the latest update. If you still need help, submit a complaint.'),topic('return','Delivery return','Tell us what happened so our support team can check.'),topic('damage','Damaged product','Report damaged or incorrect items within 48 hours of delivery. Keep your uninterrupted unboxing video for verification.')]),topic('cancel','Order cancellation','Cancellation eligibility depends on your order status. Check your order details for available actions.')]),
 topic('payment','Payment & refunds','Choose a topic.',[topic('methods','Payment methods','Available payment methods are shown at checkout.'),topic('refund','Refund status','Check your order details or submit a complaint for assistance.')]),
@@ -13,10 +13,15 @@ export function validateChat(input:any):ChatConfig{
  if(!input||typeof input.enabled!=='boolean'||!Number.isInteger(input.typingMs)||input.typingMs<300||input.typingMs>3000)throw Error('Invalid settings');
  const ids=new Set<string>();let count=0;
  function walk(nodes:any,depth:number):Topic[]{if(!Array.isArray(nodes)||depth>20||nodes.length>100)throw Error('Invalid topic tree');return nodes.map(n=>{if(!n||typeof n.enabled!=='boolean'||++count>500)throw Error('Invalid topic');const id=bounded(n.id,80,1);if(!/^[a-zA-Z0-9_-]+$/.test(id)||ids.has(id))throw Error('Duplicate or invalid topic ID');ids.add(id);
- const action=validAction(n.action);
- if(n.action!=null&&!action)throw Error('Enter button text and a valid shop path or HTTPS link for '+String(n.label).slice(0,100));
- return {id,...(action?{action}:{}),label:bounded(n.label,100,1),answer:bounded(n.answer,3000),enabled:n.enabled,children:walk(n.children,depth+1)};});}
- return {actionVersion:1,enabled:input.enabled,name:bounded(input.name,40,1),welcome:bounded(input.welcome,1000,1),typingMs:input.typingMs,topics:walk(input.topics,0)};
+ const extra=n.extraActions??[];
+ if(!Array.isArray(extra)||extra.length>=MAX_BUTTONS)throw Error('Invalid button count');
+ const actions=(n.action==null?extra:[n.action,...extra]).map((raw:unknown,index:number)=>{
+   const action=validAction(raw);
+   if(!action)throw Error('Enter button text and a valid shop path or HTTPS link for '+String(n.label).slice(0,100)+' (button '+(index+1)+')');
+   return action;
+ });
+ return {id,...(actions.length?{action:actions[0]}:{}),...(actions.length>1?{extraActions:actions.slice(1)}:{}),label:bounded(n.label,100,1),answer:bounded(n.answer,3000),enabled:n.enabled,children:walk(n.children,depth+1)};});}
+ return {multiButtons:true,actionVersion:1,enabled:input.enabled,name:bounded(input.name,40,1),welcome:bounded(input.welcome,1000,1),typingMs:input.typingMs,topics:walk(input.topics,0)};
 }
 export function publicChat(c:ChatConfig):ChatConfig{const filter=(nodes:Topic[]):Topic[]=>nodes.filter(n=>n.enabled).map(n=>({...n,children:filter(n.children)}));return {...c,topics:filter(c.topics)};}
 export function resolvePath(topics:Topic[],ids:string[]):Topic[]{const path:Topic[]=[];let nodes=topics;for(const id of ids){const n=nodes.find(x=>x.id===id&&x.enabled);if(!n)throw Error('Topic no longer available');path.push(n);nodes=n.children;}return path;}
@@ -59,4 +64,14 @@ export function savedChat(input:unknown):ChatConfig {
     c.topics.unshift(structuredClone(defaultChat.topics[0]));
   }
   return c;
+}
+
+// Keep the first action in its original field for existing storefronts.
+export const MAX_BUTTONS=10;
+export function replyActions(topic:Topic):ChatAction[]{
+  return [...(topic.action?[topic.action]:[]),...(topic.extraActions??[])];
+}
+export function withReplyActions(topic:Topic,actions:ChatAction[]):Topic{
+  const [action,...extra]=actions;
+  return {...topic,action,extraActions:extra.length?extra:undefined};
 }

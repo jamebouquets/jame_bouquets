@@ -1,22 +1,38 @@
 
 import {useEffect,useState} from 'react';
-import {type ChatConfig,type Topic,statuses,validAction,validateChat} from '../../shared/chatbot';
+import {type ChatConfig,type Topic,statuses,validAction,validateChat,replyActions,withReplyActions,MAX_BUTTONS,type ChatAction} from '../../shared/chatbot';
 import {chatRequest} from '../services/chatbot';
 const field='w-full rounded-lg border border-slate-200 bg-white p-2 text-sm';
 const btn='rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium';
 const newTopic=():Topic=>({id:crypto.randomUUID(),label:'New topic',answer:'',enabled:true,children:[]});
 function ReplyButton({topic,onChange}:{topic:Topic;onChange:(next:Topic)=>void}){
- const action=topic.action;
- if(!action)return <button type="button" className={btn} onClick={()=>onChange({...topic,action:{label:'',url:''}})}>+ Add link button</button>;
- const valid=validAction(action);
- return <fieldset className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
-   <legend className="text-xs font-semibold">Reply button</legend>
-   <label className="block text-xs">Button text<input className={field} value={action.label} placeholder="Shop Now" maxLength={40} onChange={e=>onChange({...topic,action:{...action,label:e.target.value}})}/></label>
-   <label className="block text-xs">Redirect URL<input className={field} value={action.url} placeholder="/all-products" maxLength={1000} autoCapitalize="none" spellCheck={false} onChange={e=>onChange({...topic,action:{...action,url:e.target.value}})}/></label>
-   <div className="flex flex-wrap gap-1">{['/all-products','/track-order','/custom-orders','/profile'].map(url=><button type="button" key={url} className={btn} onClick={()=>onChange({...topic,action:{...action,url}})}>{url}</button>)}</div>
-   {valid?<span className="inline-block max-w-full break-words rounded-xl bg-[#650c2c] px-4 py-2 text-xs font-semibold text-white">{valid.label}</span>:<p className="text-xs text-slate-700">Enter button text and a path starting with / or a full HTTPS link.</p>}
-   <button type="button" className="block text-xs underline" onClick={()=>onChange({...topic,action:undefined})}>Remove button</button>
- </fieldset>;
+ const actions=replyActions(topic);
+ const save=(next:ChatAction[])=>onChange(withReplyActions(topic,next));
+ function move(index:number,delta:number){
+   const next=actions.slice();
+   const [item]=next.splice(index,1);
+   next.splice(index+delta,0,item);
+   save(next);
+ }
+ return <div className="space-y-2">
+   {actions.map((action,index)=>{
+     const edit=(patch:Partial<ChatAction>)=>save(actions.map((item,i)=>i===index?{...item,...patch}:item));
+     return <fieldset key={index} className="min-w-0 space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
+       <legend className="text-xs font-semibold">Reply button {index+1}</legend>
+       <label className="block text-xs">Button text<input className={field} value={action.label} placeholder="Shop Now" maxLength={40} onChange={e=>edit({label:e.target.value})}/></label>
+       <label className="block text-xs">Redirect URL<input className={field} value={action.url} placeholder="/all-products" maxLength={1000} autoCapitalize="none" spellCheck={false} onChange={e=>edit({url:e.target.value})}/></label>
+       <div className="flex flex-wrap gap-1">{['/all-products','/signup','/track-order','/custom-orders','/profile'].map(url=><button type="button" key={url} className={btn} onClick={()=>edit({url})}>{url}</button>)}</div>
+       {!validAction(action)&&<p className="text-xs text-slate-700">Enter button text and a path starting with / or a full HTTPS link.</p>}
+       <div className="flex flex-wrap gap-3 text-xs">
+         {index>0&&<button type="button" onClick={()=>move(index,-1)}>Move up</button>}
+         {index<actions.length-1&&<button type="button" onClick={()=>move(index,1)}>Move down</button>}
+         <button type="button" className="underline" onClick={()=>save(actions.filter((_,i)=>i!==index))}>Remove button</button>
+       </div>
+     </fieldset>;
+   })}
+   {actions.length<MAX_BUTTONS?<button type="button" className={btn} onClick={()=>save([...actions,{label:'',url:''}])}>+ Add link button</button>:<p className="text-xs">Maximum {MAX_BUTTONS} buttons per reply.</p>}
+   <div aria-label="Button preview" className="flex flex-wrap gap-2">{actions.map((action,i)=>validAction(action)&&<span key={i} className="max-w-full break-words rounded-xl bg-[#650c2c] px-4 py-2 text-xs font-semibold text-white">{action.label}</span>)}</div>
+ </div>;
 }
 function Tree({nodes,onChange}:{nodes:Topic[];onChange:(nodes:Topic[])=>void}){
  const update=(i:number,t:Topic)=>onChange(nodes.map((n,j)=>i===j?t:n));
@@ -43,7 +59,7 @@ export default function ChatbotAdmin({onComplaintChange,initialInbox=false}:{onC
  useEffect(()=>{chatRequest<ChatConfig>('/admin/chatbot').then(setConfig).catch(e=>setError(e.message))},[]);
  useEffect(()=>{let live=true;const load=()=>chatRequest<{count:number}>('/admin/chatbot/complaints/count').then(r=>{if(live)setPending(r.count)}).catch(()=>{});void load();const id=window.setInterval(load,30000);return()=>{live=false;window.clearInterval(id)}},[revision,tab]);
  function complaintSaved(message:string){setNotice(message);refresh();}
- async function save(){if(!config||busy)return;setBusy(true);setError('');setNotice('');try{setConfig(await chatRequest<ChatConfig>('/admin/chatbot','PUT',validateChat(config)));setNotice('Chatbot published.')}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
+ async function save(){if(!config||busy)return;if(!config.multiButtons){setError("Refresh the page after the chatbot update finishes before publishing.");return;}setBusy(true);setError('');setNotice('');try{setConfig(await chatRequest<ChatConfig>('/admin/chatbot','PUT',validateChat(config)));setNotice('Chatbot published.')}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
  return <section className="max-w-5xl space-y-4"><nav className="flex flex-wrap gap-2">{[['builder','Conversation builder'],['complaints','Complaints ('+pending+')'],['settings','Settings']].map(([k,l])=><button key={k} className={btn+(tab===k?' bg-[#400719] text-white':' bg-white')} onClick={()=>{setTab(k);setError('');setNotice('')}}>{l}</button>)}</nav>{error&&<p role="alert" className="text-red-700">{error}</p>}{notice&&<p role="status">{notice}</p>}
  {tab==='complaints'?<><div className="flex justify-between items-center"><h2 className="text-lg font-semibold">Complaint inbox</h2><button className={btn} onClick={refresh}>Refresh</button></div><ComplaintGroup group="new" title="New complaints" revision={revision} onSaved={complaintSaved}/><ComplaintGroup group="review" title="In review" revision={revision} onSaved={complaintSaved}/><button className={btn} aria-expanded={archive} onClick={()=>setArchive(v=>!v)}>{archive?'Hide':'Show'} resolved & closed complaints</button>{archive&&<ComplaintGroup group="archive" title="Resolved & closed" revision={revision} onSaved={complaintSaved}/>}</>:config?<><div className="space-y-3">{tab==='builder'?<Tree nodes={config.topics} onChange={topics=>setConfig({...config,topics})}/>:<><label className="block"><input type="checkbox" checked={config.enabled} onChange={e=>setConfig({...config,enabled:e.target.checked})}/> Enable chatbot</label><label className="block">Name<input className={field} maxLength={40} value={config.name} onChange={e=>setConfig({...config,name:e.target.value})}/></label><label className="block">Welcome message<textarea className={field} maxLength={1000} value={config.welcome} onChange={e=>setConfig({...config,welcome:e.target.value})}/></label><label className="block">Typing delay (ms)<input className={field} type="number" min={300} max={3000} value={config.typingMs} onChange={e=>setConfig({...config,typingMs:Number(e.target.value)})}/></label></>}</div><button className="rounded-xl bg-[#400719] text-white px-5 py-3 text-sm" disabled={busy} onClick={save}>{busy?'Saving…':'Publish chatbot'}</button></>:<p>Loading chatbot…</p>}</section>
 }

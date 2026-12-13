@@ -44,3 +44,30 @@ test('rejects unsafe links, empty and partial buttons',()=>{
  c.topics[0].action={label:'Shop',url:''};
  assert.throws(()=>validateChat(c),/Enter button/);
 });
+
+import {MAX_BUTTONS,replyActions,withReplyActions} from '../shared/chatbot';
+test('multiple reply buttons preserve order, promote the next button and allow removing all',()=>{
+ const config=structuredClone(defaultChat);
+ const shop=config.topics[0].action!;
+ const signup={label:'Sign Up',url:'/signup'},track={label:'Track Order',url:'/track-order'};
+ const cycle=(actions:typeof shop[])=>{
+   config.topics[0]=withReplyActions(config.topics[0],actions);
+   return publicChat(savedChat(JSON.parse(JSON.stringify(validateChat(config))))).topics[0];
+ };
+ assert.deepEqual(replyActions(cycle([shop,signup,track])),[shop,signup,track]);
+ assert.deepEqual(cycle([track,shop]).action,track);
+ assert.deepEqual(replyActions(cycle([shop])),[shop]);
+ assert.deepEqual(replyActions(cycle([])),[]);
+});
+test('nested button validation includes later buttons and enforces count',()=>{
+ const config=structuredClone(defaultChat);
+ const topic=config.topics[1].children[0];
+ const action={label:'Shop',url:'/all-products'};
+ topic.action=action;
+ topic.extraActions=[action,{label:'Invalid',url:'javascript:alert(1)'}];
+ assert.throws(()=>validateChat(config),/button 3/);
+ topic.extraActions=Array(MAX_BUTTONS-1).fill(action);
+ assert.equal(replyActions(validateChat(config).topics[1].children[0]).length,MAX_BUTTONS);
+ topic.extraActions.push(action);
+ assert.throws(()=>validateChat(config),/button count/);
+});
