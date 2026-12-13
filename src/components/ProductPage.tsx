@@ -233,7 +233,7 @@ export default function ProductPage({
                   {chosenPrice ? `₹${chosenPrice.toLocaleString('en-IN')}` : 'Select a size'}
                 </span>
               </div>
-              {originalPrice && originalPrice > (chosenPrice ?? 0) && chosenPrice && (
+              {discount > 0 && originalPrice && chosenPrice && (
                 <p className="mt-1 text-xs text-stone-500">M.R.P.: <span className="line-through">₹{originalPrice.toLocaleString('en-IN')}</span></p>
               )}
               <p className="mt-1 text-sm text-stone-700">Inclusive of all taxes</p>

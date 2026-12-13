@@ -125,7 +125,7 @@ export default function BouquetCard({
         <div data-flow-box="product.card.price-actions" className="pt-1.5 border-t border-stone-100 flex flex-col gap-2">
           <div>
             <div className="flex items-baseline gap-1.5">
-              {originalPrice && originalPrice > startingPrice && (
+              {discount > 0 && originalPrice && (
                 <span className="text-[11px] sm:text-sm text-stone-500 line-through">
                   ₹{originalPrice.toLocaleString('en-IN')}
                 </span>

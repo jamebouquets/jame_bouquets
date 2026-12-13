@@ -1,3 +1,4 @@
+import {extensionHoursLeft, paymentHoursFor, validPaymentHours} from './shared/paymentWindow';
 import {milestoneTarget} from './shared/rewards';
 import {pollRevision,catalogueFields,orderFields,unchanged} from './server/pollRevision';
 import { retryIdentity, recoverCheckout } from './server/checkoutRetry';
@@ -2515,7 +2516,7 @@ async function startServer() {
       if(paymentMethod==='COD'&&(!isLocal&&!useShadowfax()||totalAmount<=0))return res.status(409).json({success:false,error:'Cash on delivery is unavailable for this order. Select prepaid.'});
       const timedPrepaid=paymentMethod==='PREPAID'&&totalAmount>0;
       if(timedPrepaid&&!shippingSettings.upiId&&!shippingSettings.prepaidQrUrl)return res.status(409).json({success:false,error:'Prepaid payment is not configured. Please select COD or contact support.'});
-      const paymentHours=Number.isInteger(shippingSettings.prepaidPaymentHours)&&shippingSettings.prepaidPaymentHours>=1&&shippingSettings.prepaidPaymentHours<=720?shippingSettings.prepaidPaymentHours:72;
+      const paymentHours=paymentHoursFor(shippingSettings.prepaidPaymentHours);
       const paymentToken=timedPrepaid?(retry?.token ?? crypto.randomBytes(32).toString('hex')):undefined;
       // Never trust client-supplied payment status or timestamps.
       const order = {
@@ -2606,10 +2607,10 @@ async function startServer() {
       if(!order||!order.payment?.expiresAt)return res.status(409).json({error:'No active prepaid payment window.'});
       const action=req.body?.action,hours=Number(req.body?.hours),now=new Date().toISOString();
       if(action!=='reject'&&action!=='extend')return res.sendStatus(400);
-      if(action==='extend'&&(!Number.isInteger(hours)||hours<1||hours>720))return res.status(400).json({error:'Enter 1–720 hours.'});
+      if(action==='extend'&&(!Number.isInteger(hours)||hours<1||hours>extensionHoursLeft(order.createdAt,order.payment.expiresAt,Date.parse(now))))return res.status(400).json({error:'Only active payment windows can be extended, up to 72 hours from order placement.'});
       if(action==='reject'&&req.body?.receiptChecked!==true)return res.status(400).json({error:'Check the payment account before rejecting a submission.'});
       if(action==='reject'&&(!order.payment.submittedAt||order.payment.submittedAt!==req.body?.reviewedSubmission))return res.status(409).json({error:'The submission changed. Refresh and review it again.'});
-      const update=await orders.updateOne({_id:order._id,status:order.status,updatedAt:order.updatedAt,'payment.paymentStatus':'Awaiting Payment'},action==='extend'?{$set:{'payment.expiresAt':new Date(Math.max(Date.now(),Date.parse(order.payment.expiresAt))+hours*3600000).toISOString(),updatedAt:now}}:{$unset:{'payment.submittedAt':'','payment.transactionRef':''},$set:{updatedAt:now,'payment.lastRejectedAt':now,'payment.lastRejectedSubmission':order.payment.submittedAt}});
+      const update=await orders.updateOne({_id:order._id,status:order.status,updatedAt:order.updatedAt,'payment.paymentStatus':'Awaiting Payment'},action==='extend'?{$set:{'payment.expiresAt':new Date(Date.parse(order.payment.expiresAt)+hours*3600000).toISOString(),updatedAt:now}}:{$unset:{'payment.submittedAt':'','payment.transactionRef':''},$set:{updatedAt:now,'payment.lastRejectedAt':now,'payment.lastRejectedSubmission':order.payment.submittedAt}});
       if(!update.matchedCount)return res.status(409).json({error:'Order changed. Refresh and retry.'});
       if(action==='reject')await mongoCancelOrder(order.id,null,'Payment deadline expired','payment-expiry',undefined,true);
       return res.json({success:true,order:await orders.findOne({_id:order._id})});
@@ -3048,8 +3049,8 @@ async function startServer() {
       const standardDeliveryEnabled=settings.standardDeliveryEnabled??(existing?.standardDeliveryEnabled!==false);
       const expressDeliveryEnabled=settings.expressDeliveryEnabled??(existing?.expressDeliveryEnabled!==false);
       if(!Number.isInteger(preparationDays)||preparationDays<0||preparationDays>30||typeof standardDeliveryEnabled!=='boolean'||typeof expressDeliveryEnabled!=='boolean'||(!standardDeliveryEnabled&&!expressDeliveryEnabled))return res.status(400).json({success:false,error:'Set preparation time to 0–30 whole days and enable at least one courier mode.'});
-      const prepaidPaymentHours=Number(settings.prepaidPaymentHours??existing?.prepaidPaymentHours??72),prepaidQrUrl=String(settings.prepaidQrUrl??existing?.prepaidQrUrl??'').trim(),upiId=String(settings.upiId??existing?.upiId??'').trim(),upiName=String(settings.upiName??existing?.upiName??'').trim().slice(0,100);
-      if(!Number.isInteger(prepaidPaymentHours)||prepaidPaymentHours<1||prepaidPaymentHours>720||prepaidQrUrl.length>1000||(prepaidQrUrl&&!/^https:\/\/res\.cloudinary\.com\//i.test(prepaidQrUrl))||(upiId&&!/^[A-Za-z0-9._-]{2,100}@[A-Za-z0-9.-]{2,64}$/.test(upiId)))return res.status(400).json({error:'Set a valid UPI ID, QR image and payment window (1–720 hours).'});
+      const prepaidPaymentHours=Number(settings.prepaidPaymentHours??paymentHoursFor(existing?.prepaidPaymentHours)),prepaidQrUrl=String(settings.prepaidQrUrl??existing?.prepaidQrUrl??'').trim(),upiId=String(settings.upiId??existing?.upiId??'').trim(),upiName=String(settings.upiName??existing?.upiName??'').trim().slice(0,100);
+      if(!validPaymentHours(prepaidPaymentHours)||prepaidQrUrl.length>1000||(prepaidQrUrl&&!/^https:\/\/res\.cloudinary\.com\//i.test(prepaidQrUrl))||(upiId&&!/^[A-Za-z0-9._-]{2,100}@[A-Za-z0-9.-]{2,64}$/.test(upiId)))return res.status(400).json({error:'Set a valid UPI ID, QR image and payment window (48–72 hours).'});
       const saved = await mongoUpdateSettings({
         ...(existing || {
           tagline: 'Everlasting, by hand.', ownerEmail: 'mail@jamebouquets.in', upiId: '', upiName: '',

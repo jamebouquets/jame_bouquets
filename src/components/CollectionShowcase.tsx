@@ -1,3 +1,4 @@
+import {categoryLabel} from '../../shared/storefrontCategories';
 import OptimizedProductImage from './OptimizedProductImage';
 import { ArrowUpRight } from 'lucide-react';
 import type { RibbonBouquet } from '../types';
@@ -44,7 +45,7 @@ export default function CollectionShowcase({ content, categories, products, cata
           {cards.map((card) => {
             const count = products.filter(product => product.category.toLowerCase() === card.categoryKey.toLowerCase()).length;
             const imageUrl = card.imageUrl;
-            const title = categories === undefined ? card.title.replace(/pipecleaner/gi, "Pipe Cleaner") : card.categoryKey;
+            const title = categoryLabel(categories === undefined ? card.title : card.categoryKey);
             const countLabel = catalogStatus !== "ready" ? null : count === 0 ? "Coming soon" : `${count} ${count === 1 ? "piece" : "pieces"}`;
             return (
               <button key={card.categoryKey} type="button" data-flow-box="collections.card" data-studio-action="catalog" data-editor-category={editorPreview ? card.categoryKey : undefined} onClick={() => onCategoryClick(card.categoryKey)}
