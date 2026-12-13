@@ -14,7 +14,7 @@ function ReplyButton({topic,onChange}:{topic:Topic;onChange:(next:Topic)=>void})
    <label className="block text-xs">Button text<input className={field} value={action.label} placeholder="Shop Now" maxLength={40} onChange={e=>onChange({...topic,action:{...action,label:e.target.value}})}/></label>
    <label className="block text-xs">Redirect URL<input className={field} value={action.url} placeholder="/all-products" maxLength={1000} autoCapitalize="none" spellCheck={false} onChange={e=>onChange({...topic,action:{...action,url:e.target.value}})}/></label>
    <div className="flex flex-wrap gap-1">{['/all-products','/track-order','/custom-orders','/profile'].map(url=><button type="button" key={url} className={btn} onClick={()=>onChange({...topic,action:{...action,url}})}>{url}</button>)}</div>
-   {valid?<span className="inline-block max-w-full break-words rounded-xl bg-[#650c2c] px-4 py-2 text-xs font-semibold text-white">{valid.label} →</span>:<p className="text-xs text-slate-700">Enter button text and a path starting with / or a full HTTPS link.</p>}
+   {valid?<span className="inline-block max-w-full break-words rounded-xl bg-[#650c2c] px-4 py-2 text-xs font-semibold text-white">{valid.label}</span>:<p className="text-xs text-slate-700">Enter button text and a path starting with / or a full HTTPS link.</p>}
    <button type="button" className="block text-xs underline" onClick={()=>onChange({...topic,action:undefined})}>Remove button</button>
  </fieldset>;
 }

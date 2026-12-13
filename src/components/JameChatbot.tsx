@@ -50,7 +50,7 @@ export default function JameChatbot({android,customerKey,onSignIn,hidden=false}:
  <button type="button" className="jb-chat-header-action" aria-label="Close chat" onClick={()=>{setOpen(false);setPicker(false);setMenu(false)}}><X size={19}/></button></header>
  {menu&&<div className="jb-chat-menu"><button disabled={busy} onClick={reset}>Main menu</button>{customerKey&&<button disabled={busy||typing} onClick={showHistory}>Inbox {unread>0?'('+unread+')':''}</button>}</div>}
  <div className="jb-chat-scroll" ref={scroll} aria-live="polite"><div className="jb-chat-day">Today</div><div className="jb-chat-disclosure">You are chatting with an automated assistant.</div>
- {messages.map((m,i)=><div key={i} className={'jb-chat-'+m.who}><span>{m.text}</span>{m.who==='bot'&&m.action&&<a className="jb-chat-shop-link" href={m.action.url} {...(m.action.url.startsWith('https:')?{target:'_blank',rel:'noopener noreferrer'}:{})}>{m.action.label} <span aria-hidden="true">→</span></a>}<small className="jb-chat-time">{m.time}{m.who==='user'&&<Check size={12} aria-hidden="true"/>}</small></div>)}
+ {messages.map((m,i)=><div key={i} className={'jb-chat-'+m.who}><span>{m.text}</span>{m.who==='bot'&&m.action&&<a className="jb-chat-shop-link" href={m.action.url} {...(m.action.url.startsWith('https:')?{target:'_blank',rel:'noopener noreferrer'}:{})}>{m.action.label}</a>}<small className="jb-chat-time">{m.time}{m.who==='user'&&<Check size={12} aria-hidden="true"/>}</small></div>)}
  {(typing||busy)&&<div className="jb-chat-bot jb-chat-typing" aria-label="Jame is typing"><i/><i/><i/></div>}
  {form&&!customerKey&&<div className="jb-chat-bot">Please sign in to submit a complaint. <button className="jb-chat-signin" onClick={onSignIn}>Sign in</button></div>}
 
