@@ -193,6 +193,7 @@ export default function App() {
   const [reviewSummaries, setReviewSummaries] = useState<Record<string, ReviewSummary>>({});
   const [reviewHighlights, setReviewHighlights] = useState<ProductReview[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
+  const [orderFeed,setOrderFeed]=useState<'loading'|'ready'|'offline'>('loading');
   const [cart, setCartItems] = useState<CartItem[]>(() => studioPreview ? [] : getCart());
   const [activeUser, setUser] = useState<UserAccount | null>(null);
   const wishlist=useWishlist(activeUser?.email,studioPreview||editorRoute);
@@ -492,9 +493,12 @@ export default function App() {
   useEffect(()=>{
     if(!isOwner||!isOwnerView||studioPreview)return;
     let live=true,known:string|undefined;
+    setOrderFeed('loading');
     const stop=visiblePoll(async()=>{
       const result=await apiGetOrders(known);
-      if(!live||!result.connected||result.unchanged)return;
+      if(!live)return;
+      setOrderFeed(result.connected?'ready':'offline');
+      if(!result.connected||result.unchanged)return;
       known=result.revision;
       setOrders(result.orders);
     },30000);
@@ -1125,6 +1129,7 @@ export default function App() {
         )
       ) : isOwner && isOwnerView ? (
         <Suspense fallback={<div className="p-8 text-sm">Loading owner dashboard…</div>}><OwnerDashboard
+          orderFeed={orderFeed}
           orders={orders}
           bouquets={bouquets}
           storeSettings={storeSettings}

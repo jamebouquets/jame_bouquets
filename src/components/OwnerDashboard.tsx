@@ -1,3 +1,6 @@
+import BusinessDashboard from './BusinessDashboard';
+import {matches,inQueue,queues,type Queue,type Selection} from '../services/orderOverview';
+import {Filter,ClipboardList} from 'lucide-react';
 import {CreditCard,Palette,Tags} from 'lucide-react';
 import {visiblePoll} from '../services/visiblePoll';
 import {chatRequest as chatbotRequest} from '../services/chatbot';
@@ -8,7 +11,6 @@ import {canSetManualStatus,paymentReviewDue} from '../../shared/accountOrderRule
 import { canAdjustStock, stockStatus } from '../../shared/stockRules';
 import AdminTrustedDevices from './AdminTrustedDevices';
 import {FULFILMENT_STATUSES,orderStatusLabel,PREPARATION_STATUSES} from '../../shared/accountOrderRules';
-import AppDownloadsCard from './AppDownloadsCard';
 import {AccountDeletionManager,RewardCustomerList} from './RewardRestrictions';
 import RewardManager from './RewardManager';
 import {apiDeleteOrder,apiMarkOrderPaid,apiMarkOrderUnpaid} from '../services/api';
@@ -73,6 +75,7 @@ import {
 
 interface OwnerDashboardProps {
   orders: Order[];
+  orderFeed?: "loading"|"ready"|"offline";
   bouquets: RibbonBouquet[];
   storeSettings: StoreSettings;
   onUpdateOrderStatus: (orderId: string, status: OrderStatus) => void;
@@ -89,7 +92,7 @@ interface OwnerDashboardProps {
 }
 
 export default function OwnerDashboard({
-  orders,
+  orders, orderFeed="ready",
   bouquets,
   storeSettings,
   onUpdateOrderStatus,
@@ -106,15 +109,22 @@ export default function OwnerDashboard({
 }: OwnerDashboardProps) {
   const [rewardCustomerFilter,setRewardCustomerFilter]=useState<'all'|'restricted'>('all');
   const [mobileNavOpen,setMobileNavOpen]=useState(false);
-  const [activeTab, setActiveTab] = useState<'orders' | 'catalog' | 'stock' | 'customers' | 'coupons' | 'rewards' | 'rewardCustomers' | 'accountDeletion' | 'reviews' | 'blog' | 'about' | 'seoCollections' | 'customPricing' | 'grievances' | 'chatbot' | 'marketing' | 'payments' | 'brand' | 'categories' | 'settings'>('orders');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'orders' | 'catalog' | 'stock' | 'customers' | 'coupons' | 'rewards' | 'rewardCustomers' | 'accountDeletion' | 'reviews' | 'blog' | 'about' | 'seoCollections' | 'customPricing' | 'grievances' | 'chatbot' | 'marketing' | 'payments' | 'brand' | 'categories' | 'settings'>('dashboard');
   const [newComplaintCount,setNewComplaintCount]=useState(0);
   const [complaintRefresh,setComplaintRefresh]=useState(0);
   useEffect(()=>{let live=true;const refresh=()=>chatbotRequest<{count:number}>('/admin/chatbot/complaints/count').then(r=>{if(live)setNewComplaintCount(r.count)}).catch(()=>{});const stop=visiblePoll(refresh,30000);return()=>{live=false;stop();}},[complaintRefresh]);
-  const [statusFilter, setStatusFilter] = useState<'ALL' | OrderStatus>('ALL');
   const [catalogSearch,setCatalogSearch]=useState('');
   const [orderSearch, setOrderSearch] = useState('');
-  const [orderFrom, setOrderFrom] = useState('');
-  const [orderTo, setOrderTo] = useState('');
+  const [selection,setSelection]=useState<Selection>({});
+  const [filtersOpen,setFiltersOpen]=useState(false);
+  const [oldest,setOldest]=useState(false);
+  const [limit,setLimit]=useState(30);
+  const [customersAvailable,setCustomersAvailable]=useState(false);
+  function openOrders(filter:Selection,search=''){
+    setSelection(filter);setOrderSearch(search);setFiltersOpen(false);setOldest(filter.queue==='prepare'||filter.queue==='quotes'||filter.queue==='reviews');setLimit(30);
+    setActiveTab('orders');setMobileNavOpen(false);window.scrollTo(0,0);
+  }
+  useEffect(()=>{setLimit(30)},[selection,orderSearch,oldest]);
 
   // Customers & MongoDB states
   const [customers, setCustomers] = useState<UserAccount[]>([]);
@@ -139,6 +149,7 @@ export default function OwnerDashboard({
       // 2. Fetch customers from the authenticated owner API only
       try {
         const res = await apiGetCustomers();
+        setCustomersAvailable(res.connected);
         setCustomers(res.connected ? res.customers : []);
       } catch {
         setCustomers([]);
@@ -197,36 +208,10 @@ export default function OwnerDashboard({
 
   // Analytics Metrics
   const overdueReviews=orders.filter(order=>(paymentReviewDue(order)??Infinity)<=Date.now());
-  const totalOrdersCount = orders.length;
-  const pendingOrdersCount = orders.filter((o) => o.status === 'Pending').length;
-  const deliveredOrdersCount = orders.filter((o) => o.status === 'Delivered').length;
-  const cancelledOrdersCount = orders.filter((o) => o.status === 'Cancelled').length;
-  const orderPlacedCount = orders.filter((o) => o.status === 'Order Placed').length;
-
-  const totalRevenue = orders
-    .filter((o) => o.status !== 'Cancelled' && o.orderType !== 'Custom')
-    .reduce((sum, o) => sum + o.totalAmount, 0);
-  const customQuotesToReview=orders.filter(o=>o.orderType==='Custom'&&!o.customDetails?.finalPrice&&o.status!=='Cancelled').length;
-  const indiaMonthKey=(value:string|Date)=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit'}).format(new Date(value)).slice(0,7);
-  const monthSeries=Array.from({length:6},(_,index)=>{
-    const date=new Date(new Date().getFullYear(),new Date().getMonth()-5+index,1);
-    const key=indiaMonthKey(date);
-    const value=orders.filter(order=>order.orderType!=='Custom'&&order.status!=='Cancelled'&&indiaMonthKey(order.createdAt)===key).reduce((sum,order)=>sum+order.totalAmount,0);
-    return {label:new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',month:'short'}).format(date),value};
-  });
-  const maxMonthlyValue=Math.max(1,...monthSeries.map(month=>month.value));
-  const statusSeries=[
-    {label:'Pending',value:orders.filter(o=>o.status==='Pending'||o.status==='Confirmed').length,color:'bg-amber-400'},
-    {label:'Order placed',value:orderPlacedCount,color:'bg-sky-500'},
-    {label:'Ready to ship',value:orders.filter(o=>o.status==='Ready for Ship').length,color:'bg-violet-500'},
-    {label:'Delivered',value:deliveredOrdersCount,color:'bg-emerald-500'},
-    {label:'Cancelled',value:cancelledOrdersCount,color:'bg-rose-500'},
-  ];
-  const maxStatusCount=Math.max(1,...statusSeries.map(item=>item.value));
-  const tabTitles:Record<typeof activeTab,string>={orders:'Dashboard',catalog:'Products',stock:'Stock Manager',customers:'Customer insights',coupons:'Offers',rewards:'Rewards',rewardCustomers:'Reward customers',accountDeletion:'Account deletion',reviews:'Reviews',blog:'Blog',about:'About Us',seoCollections:'SEO pages',customPricing:'Custom Order Pricing',grievances:'Grievances',chatbot:'Chatbot',marketing:'Email campaigns',payments:'Payment Settings',brand:'Brand Identity',categories:'Product Categories',settings:'Settings'};
+  const tabTitles:Record<typeof activeTab,string>={dashboard:'Dashboard',orders:'Orders',catalog:'Products',stock:'Stock Manager',customers:'Customer insights',coupons:'Offers',rewards:'Rewards',rewardCustomers:'Reward customers',accountDeletion:'Account deletion',reviews:'Reviews',blog:'Blog',about:'About Us',seoCollections:'SEO pages',customPricing:'Custom Order Pricing',grievances:'Grievances',chatbot:'Chatbot',marketing:'Email campaigns',payments:'Payment Settings',brand:'Brand Identity',categories:'Product Categories',settings:'Settings'};
   const sidebarGroups=[
-    {heading:'OVERVIEW',items:[{tab:'orders' as const,label:'Dashboard',icon:LayoutDashboard,count:null}]},
-    {heading:'COMMERCE',items:[{tab:'customers' as const,label:'Customers',icon:Users,count:customers.length},{tab:'catalog' as const,label:'Products',icon:Layers,count:bouquets.length},{tab:'stock' as const,label:'Stock manager',icon:Package,count:null},{tab:'coupons' as const,label:'Offers',icon:Tag,count:null},{tab:'rewards' as const,label:'Rewards',icon:Sparkles,count:null}]},
+    {heading:'OVERVIEW',items:[{tab:'dashboard' as const,label:'Dashboard',icon:LayoutDashboard,count:null},{tab:'orders' as const,label:'Orders',icon:ClipboardList,count:null}]},
+    {heading:'COMMERCE',items:[{tab:'customers' as const,label:'Customers',icon:Users,count:customersAvailable?customers.length:null},{tab:'catalog' as const,label:'Products',icon:Layers,count:bouquets.length},{tab:'stock' as const,label:'Stock manager',icon:Package,count:null},{tab:'coupons' as const,label:'Offers',icon:Tag,count:null},{tab:'rewards' as const,label:'Rewards',icon:Sparkles,count:null}]},
     {heading:'MARKETING',items:[{tab:'marketing' as const,label:'Email campaigns',icon:Mail,count:null}]},
     {heading:'STUDIO',items:[{tab:'reviews' as const,label:'Reviews',icon:CheckCircle2,count:null},{tab:'blog' as const,label:'Blog',icon:Edit,count:null},{tab:'about' as const,label:'About us',icon:Mail,count:null},{tab:'seoCollections' as const,label:'SEO pages',icon:Search,count:null},{tab:'customPricing' as const,label:'Custom order pricing',icon:DollarSign,count:null}]},
     {heading:'STORE',items:[
@@ -237,21 +222,17 @@ export default function OwnerDashboard({
     {heading:'ADMIN',items:[{tab:'grievances' as const,label:'Grievances',icon:Mail,count:null},{tab:'chatbot' as const,label:'Chatbot',icon:Mail,count:newComplaintCount||null},{tab:'accountDeletion' as const,label:'Account deletion',icon:ShieldAlert,count:null},{tab:'settings' as const,label:'Settings',icon:Sliders,count:null}]},
   ];
 
-  // Filtered Orders
-  const filteredOrders = orders.filter((order) => {
-    const matchesStatus = statusFilter === 'ALL' || order.status === statusFilter;
-    const q = orderSearch.trim().toLowerCase();
-    const matchesSearch =
-      !q ||
-      (q === 'custom' && order.orderType === 'Custom') ||
-      order.orderNumber.toLowerCase().includes(q) ||
-      order.customer.fullName.toLowerCase().includes(q) ||
-      String(order.customer.email || '').toLowerCase().includes(q) ||
-      order.customer.phone.includes(q) ||
-      order.customer.deliveryAddress.toLowerCase().includes(q);
-    const day = new Date(order.createdAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-    return matchesStatus && matchesSearch && (!orderFrom || day >= orderFrom) && (!orderTo || day <= orderTo);
-  });
+  const query=orderSearch.trim().toLowerCase();
+  const filteredOrders=activeTab==='orders'?orders.filter(o=>matches(o,selection)&&(
+    !query||[o.orderNumber,o.customer.fullName,o.customer.phone,o.customer.email,o.customer.deliveryAddress,
+      o.customer.city,o.orderType,o.customDetails?.occasion,...(o.items??[]).map(i=>i.bouquet?.title)]
+      .some(v=>String(v??'').toLowerCase().includes(query))
+  )).sort((a,b)=>(oldest?1:-1)*(Date.parse(a.createdAt)-Date.parse(b.createdAt))):[];
+  const applied=[selection.queue&&selection.queue!=='all'?queues[selection.queue]:'',
+    selection.status&&orderStatusLabel(selection.status),selection.from&&'From '+selection.from,
+    selection.to&&'To '+selection.to,oldest&&'Oldest first'].filter(Boolean);
+  const updateFilter=(change:Selection)=>setSelection(previous=>({...previous,...change}));
+  const filterStyle='mt-1 block w-full min-w-0 max-w-full rounded-lg border border-slate-200 bg-white p-2';
 
   useEffect(()=>{setSettingsSavedMessage(false);setLogoUploadError('')},[activeTab]);
 
@@ -296,6 +277,7 @@ export default function OwnerDashboard({
         return 'bg-emerald-50 text-emerald-700 border-emerald-200';
       case 'Cancelled':
         return 'bg-red-50 text-red-700 border-red-200';
+      default:return 'bg-slate-50 text-slate-700 border-slate-200';
     }
   };
 
@@ -315,7 +297,7 @@ export default function OwnerDashboard({
             <p className="mb-2 px-3 text-[9px] font-bold tracking-[.18em] text-slate-400">{group.heading}</p>
             <div className="space-y-1">{group.items.map(item=>{
               const active=activeTab===item.tab;
-              return <button key={item.label} type="button" onClick={()=>{setActiveTab(item.tab);setMobileNavOpen(false);}} className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[12px] transition ${active?'bg-[#400719]/[.07] font-semibold text-[#650c2c]':'text-slate-600 hover:bg-slate-50 hover:text-slate-900'}`}>
+              return <button key={item.label} type="button" onClick={()=>{if(item.tab==='orders')openOrders({});else{setActiveTab(item.tab);setMobileNavOpen(false);window.scrollTo(0,0);}}} className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[12px] transition ${active?'bg-[#400719]/[.07] font-semibold text-[#650c2c]':'text-slate-600 hover:bg-slate-50 hover:text-slate-900'}`}>
                 <item.icon size={16} strokeWidth={1.8}/><span className="flex-1">{item.label}</span>{item.count!==null&&<span className={`min-w-5 rounded-full px-1.5 py-0.5 text-center text-[9px] ${item.tab==='chatbot'?'bg-red-600 text-white':active?'bg-white text-[#650c2c]':'bg-slate-100 text-slate-500'}`}>{item.count}</span>}
               </button>;
             })}</div>
@@ -335,7 +317,7 @@ export default function OwnerDashboard({
             <button type="button" aria-label="Open navigation" onClick={()=>setMobileNavOpen(true)} className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 lg:hidden"><Menu size={18}/></button>
             <div className="hidden min-w-0 sm:block"><p className="text-[10px] uppercase tracking-[.16em] text-slate-400">Jame Bouquets</p><p className="truncate text-sm font-semibold text-slate-800">{tabTitles[activeTab]}</p></div>
             <label className="ml-auto flex max-w-xl flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-slate-400 focus-within:border-slate-300 focus-within:bg-white">
-              <Search size={16}/><input value={orderSearch} onChange={event=>setOrderSearch(event.target.value)} placeholder="Search orders by name, phone or ID" className="w-full bg-transparent text-xs text-slate-700 outline-none placeholder:text-slate-400"/>
+              <Search size={16}/><input aria-label="Search orders" value={activeTab==='orders'?orderSearch:''} onChange={event=>{if(activeTab!=='orders')openOrders({},event.target.value);else setOrderSearch(event.target.value)}} onKeyDown={e=>{if(e.key==='Enter'&&activeTab!=='orders')openOrders({})}} placeholder="Search orders by name, phone or ID" className="w-full bg-transparent text-xs text-slate-700 outline-none placeholder:text-slate-400"/>
             </label>
             <button onClick={()=>setActiveTab('settings')} className="hidden rounded-xl border border-slate-200 px-3 py-2.5 text-xs font-medium text-slate-600 hover:bg-slate-50 sm:inline-flex">Settings</button>
           </div>
@@ -364,49 +346,12 @@ export default function OwnerDashboard({
 
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div><p className="text-[10px] font-semibold uppercase tracking-[.18em] text-slate-400">Dashboard / {tabTitles[activeTab]}</p><h1 className="mt-1 font-serif text-3xl font-medium text-slate-900">{tabTitles[activeTab]}</h1></div>
-          {activeTab==='orders'&&<p className="text-xs text-slate-500">Orders, customers and studio activity at a glance.</p>}
+          {activeTab==='orders'&&<button type="button" className="text-xs font-medium text-[#650c2c]" onClick={()=>setActiveTab('dashboard')}>Back to dashboard</button>}
         </div>
-
-        {activeTab==='orders'&&<>
-          <section className="grid gap-4 xl:grid-cols-[minmax(0,1.8fr)_minmax(250px,.8fr)]">
-            <div className="relative overflow-hidden rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-              <div aria-hidden="true" className="pointer-events-none absolute -right-12 -top-16 h-64 w-64 rounded-full bg-[#650c2c]/[.035]"/>
-              <div className="relative flex flex-col justify-between gap-7">
-                <div><p className="text-[10px] font-semibold uppercase tracking-[.18em] text-[#8a6670]">Jame Bouquets · Studio overview</p><h2 className="mt-3 max-w-xl font-serif text-3xl leading-tight text-slate-900 sm:text-4xl">Welcome back,<br/><span className="text-[#650c2c]">{storeSettings.storeName||'Jame Bouquets'}</span></h2><p className="mt-3 max-w-lg text-sm text-slate-500">Here’s a quick look at your orders and today’s store activity.</p></div>
-                <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-                  <div className="rounded-2xl bg-slate-50 p-4"><p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Total orders</p><p className="mt-2 text-2xl font-semibold text-slate-900">{totalOrdersCount}</p><p className="mt-1 text-[10px] text-slate-500">{orderPlacedCount} placed</p></div>
-                  <div className="rounded-2xl bg-amber-50/80 p-4"><p className="text-[10px] font-semibold uppercase tracking-wide text-amber-700">Pending</p><p className="mt-2 text-2xl font-semibold text-amber-800">{pendingOrdersCount}</p><p className="mt-1 text-[10px] text-amber-700/80">Needs attention</p></div>
-                  <div className="rounded-2xl bg-emerald-50/80 p-4"><p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700">Delivered</p><p className="mt-2 text-2xl font-semibold text-emerald-800">{deliveredOrdersCount}</p><p className="mt-1 text-[10px] text-emerald-700/80">Fulfilled orders</p></div>
-                  <div className="rounded-2xl bg-rose-50/80 p-4"><p className="text-[10px] font-semibold uppercase tracking-wide text-rose-700">Order value</p><p className="mt-2 text-2xl font-semibold text-rose-900">₹{totalRevenue.toLocaleString('en-IN')}</p><p className="mt-1 text-[10px] text-rose-700/80">Product orders only</p></div>
-                </div>
-              </div>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
-              <button type="button" onClick={()=>{setActiveTab('orders');setStatusFilter('ALL');setOrderSearch('Custom');}} className="group rounded-3xl border border-rose-100 bg-[#fff9fa] p-5 text-left shadow-sm transition hover:border-rose-200 hover:shadow-md">
-                <div className="flex items-start justify-between"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-rose-100 text-[#8b1736]"><AlertTriangle size={18}/></span><ArrowRight size={16} className="text-rose-400 transition group-hover:translate-x-1"/></div>
-                <p className="mt-5 text-xs text-slate-500">Custom quotes to review</p><p className="mt-1 text-3xl font-semibold text-slate-900">{customQuotesToReview}</p><p className="mt-1 text-[11px] text-slate-500">Call to confirm details and final price</p>
-              </button>
-              <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
-                <div className="flex items-center justify-between"><div><p className="text-[10px] font-semibold uppercase tracking-[.15em] text-slate-400">Customer base</p><p className="mt-2 text-3xl font-semibold text-slate-900">{customers.length.toLocaleString('en-IN')}</p></div><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-50 text-sky-700"><Users size={17}/></span></div>
-                <p className="mt-4 border-t border-slate-100 pt-3 text-[11px] text-slate-500">Registered customers in your store</p>
-              </div>
-            </div>
-          </section>
-
-          <section className="grid gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(300px,1fr)]">
-            <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-              <div className="flex items-start justify-between gap-4"><div><h3 className="text-sm font-semibold text-slate-900">Monthly order value</h3><p className="mt-1 text-[11px] text-slate-500">Product orders · custom enquiries excluded</p></div><span className="rounded-lg bg-slate-50 px-2.5 py-1.5 text-[10px] text-slate-500">Last 6 months</span></div>
-              <div className="mt-6 flex h-44 items-end gap-3 border-b border-slate-100 px-1 sm:gap-5">{monthSeries.map((month,index)=><div key={month.label+index} className="flex h-full flex-1 flex-col items-center justify-end gap-2"><div className="flex h-[82%] w-full items-end justify-center"><div title={'₹'+month.value.toLocaleString('en-IN')} className={'w-full max-w-10 rounded-t-lg transition-all '+(index===monthSeries.length-1?'bg-[#650c2c]':'bg-rose-200')} style={{height:Math.max(4,(month.value/maxMonthlyValue)*100)+'%'}}/></div><span className="pb-2 text-[10px] text-slate-400">{month.label}</span></div>)}</div>
-              <div className="mt-4 flex items-center gap-2 text-xs text-slate-500"><span className="h-2 w-2 rounded-full bg-[#650c2c]"/><span>Order value</span><span className="ml-auto font-semibold text-slate-700">₹{totalRevenue.toLocaleString('en-IN')} total</span></div>
-            </div>
-            <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-              <div><h3 className="text-sm font-semibold text-slate-900">Order status</h3><p className="mt-1 text-[11px] text-slate-500">Current orders by status</p></div>
-              <div className="mt-6 space-y-4">{statusSeries.map(item=><div key={item.label}><div className="mb-1.5 flex items-center justify-between text-[11px]"><span className="text-slate-600">{item.label}</span><span className="font-medium text-slate-800">{item.value}</span></div><div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className={'h-full rounded-full '+item.color} style={{width:Math.max(0,(item.value/maxStatusCount)*100)+'%'}}/></div></div>)}</div>
-              <p className="mt-5 border-t border-slate-100 pt-4 text-[10px] leading-relaxed text-slate-400">Custom estimates remain separate until a final price is set.</p>
-            </div>
-          </section>
-          <AppDownloadsCard/>
-        </>}
+        {(activeTab==='orders'||activeTab==='dashboard')&&orderFeed!=='ready'&&
+         <div role="status" className="rounded-xl bg-amber-50 p-4 text-sm">{orderFeed==='loading'?'Loading orders…':'Orders could not refresh. Figures may be incomplete. Retrying automatically.'}</div>}
+        {orderFeed!=='loading'&&<BusinessDashboard active={activeTab==='dashboard'} orders={orders} customers={customersAvailable?customers:null}
+          complaints={newComplaintCount} open={openOrders} go={tab=>{setActiveTab(tab);window.scrollTo(0,0)}}/>}
 
         <div key={activeTab} className="jb-admin-tab-motion">
         {activeTab === 'stock' && (
@@ -466,159 +411,91 @@ export default function OwnerDashboard({
         )}
 
         {/* TAB 1: ORDERS LIST & STATUS MANAGEMENT */}
-        {activeTab === 'orders' && (
-          <div className="space-y-4">
-            <SheetSyncButton kind="orders"/>
-            
-            {/* Filter & Search Bar */}
-            <div className="bg-white rounded-2xl p-4 border border-stone-200/90 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-              
-              {/* Status Pills */}
-              <div className="flex flex-wrap gap-1.5">
-                {(['ALL', ...FULFILMENT_STATUSES] as const).map((filter) => (
-                  <button
-                    key={filter}
-                    onClick={() => setStatusFilter(filter)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                      statusFilter === filter
-                        ? 'bg-rose-700 text-white shadow-xs'
-                        : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
-                    }`}
-                  >
-                    {filter === 'ALL' ? 'All Orders' : filter}
-                  </button>
-                ))}
-              </div>
-
-              {/* Search input */}
-              <div className="relative w-full md:w-72">
-                <Search className="w-4 h-4 text-stone-400 absolute left-3 top-2.5" />
-                <input
-                  type="text"
-                  placeholder="Search email, phone, order ID..."
-                  value={orderSearch}
-                  onChange={(e) => setOrderSearch(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-stone-200 bg-stone-50/50 focus:outline-none focus:ring-2 focus:ring-rose-500"
-                />
-              </div>
+        {activeTab==='orders'&&orderFeed!=='loading'&&(
+          <section className="space-y-3 text-xs">
+           <div className="rounded-2xl border border-slate-200 bg-white p-3">
+            <div className="flex flex-wrap items-center gap-2">
+             <strong className="mr-auto text-sm">{filteredOrders.length} of {orders.length} orders</strong>
+             {(applied.length>0||orderSearch)&&<button className="p-2 text-[#650c2c] underline" onClick={()=>openOrders({})}>Clear all</button>}
+             <button type="button" title="Toggle filters" aria-label="Toggle order filters" aria-controls="order-filters" aria-expanded={filtersOpen} onClick={()=>setFiltersOpen(v=>!v)} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 p-2.5 aria-expanded:bg-slate-100">
+              <Filter size={16}/>{applied.length>0&&<span>{applied.length}</span>}
+             </button>
             </div>
-
-            <div className="flex flex-wrap gap-3 mb-4 text-xs"><label>From <input type="date" value={orderFrom} onChange={e=>setOrderFrom(e.target.value)} /></label><label>To <input type="date" min={orderFrom || undefined} value={orderTo} onChange={e=>setOrderTo(e.target.value)} /></label><button onClick={()=>{setOrderFrom('');setOrderTo('');}}>Clear dates</button></div>
+            {!filtersOpen&&applied.length>0&&<p className="mt-2 text-slate-600">{applied.join(' · ')}</p>}
+            <div id="order-filters" hidden={!filtersOpen}>
+             <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-5 [&>label]:min-w-0">
+              <label>Order queue<select className={filterStyle} value={selection.queue||'all'} onChange={e=>updateFilter({queue:e.target.value as Queue})}>
+               {Object.entries(queues).map(([q,label])=><option key={q} value={q}>{label}</option>)}
+              </select></label>
+              <label>Status<select className={filterStyle} value={selection.status||''} onChange={e=>updateFilter({status:(e.target.value||undefined) as OrderStatus|undefined})}>
+               <option value="">All statuses</option>{FULFILMENT_STATUSES.map(status=><option key={status} value={status}>{orderStatusLabel(status)}</option>)}
+              </select></label>
+              <label>From (IST)<input className={filterStyle} type="date" max={selection.to} value={selection.from||''} onChange={e=>updateFilter({from:e.target.value})}/></label>
+              <label>To (IST)<input className={filterStyle} type="date" min={selection.from} value={selection.to||''} onChange={e=>updateFilter({to:e.target.value})}/></label>
+              <label>Sort by<select className={filterStyle} value={oldest?'old':'new'} onChange={e=>setOldest(e.target.value==='old')}><option value="new">Newest first</option><option value="old">Oldest first</option></select></label>
+             </div>
+             {selection.from&&selection.to&&selection.from>selection.to&&<p role="alert" className="pt-2 text-red-700">End date must be on or after the start date.</p>}
+             <div className="mt-3"><SheetSyncButton kind="orders"/></div>
             <details className="mb-4 rounded-xl border border-stone-200 bg-white p-3 text-xs text-stone-600"><summary className="cursor-pointer font-semibold">ID format guide</summary><p className="mt-2">Customer: C-DDMMYY#Serial — C-010126#73 means customer 73, registered 1 January 2026.</p><p className="mt-1">Order: O-DDMMYY#CustomerSerial-OrderSequence — O-010126#73-7 means customer 73's seventh order, placed 1 January 2026.</p><p className="mt-1">Guest: O-DDMMYY#G-DailySequence. Dates use Indian Standard Time. Older order IDs retain their original format.</p></details>
-            {/* Orders Table / Cards */}
-            <div className="bg-white rounded-3xl border border-stone-200 shadow-xs overflow-hidden">
-              {filteredOrders.length === 0 ? (
-                <div className="text-center py-16">
-                  <Package className="w-12 h-12 text-stone-300 mx-auto mb-2" />
-                  <p className="text-stone-600 font-bold text-sm">No orders matching this filter</p>
-                  <p className="text-xs text-stone-400">Try changing status or clearing search query.</p>
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-stone-50 border-b border-stone-200 text-stone-500 uppercase tracking-wider font-semibold">
-                      <tr>
-                        <th className="py-3.5 px-4">Order # & Date</th>
-                        <th className="py-3.5 px-4">Customer Info</th>
-                        <th className="py-3.5 px-4">Items Summary</th>
-                        <th className="py-3.5 px-4">Products & Confirmation</th>
-                        <th className="py-3.5 px-4">Status & Action</th>
-                        <th className="py-3.5 px-4 text-right">Customer Details</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-stone-100">
-                      {filteredOrders.map((order) => (
-                        <tr key={order.id} className="hover:bg-stone-50/70 transition-colors">
-                          
-                          {/* Order # */}
-                          <td className="py-3.5 px-4 whitespace-nowrap">
-                            <span className="font-mono font-bold text-stone-900 text-sm block">
-                              {order.orderNumber}
-                              {order.cancelledBy==='customer'&&<span title="Cancelled by customer" className="ml-2 inline-flex rounded-full bg-red-100 px-2 text-xs text-red-700 shadow-[0_0_12px_#ef4444]">ⓘ Customer cancelled</span>}
-                            </span>
-                            {order.orderType === 'Custom' && (
-                              <span className="mt-1 inline-block border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-widest text-rose-800">Custom</span>
-                            )}
-                            <span className="text-[11px] text-stone-500">
-                              {new Date(order.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                            </span>
-                          </td>
-
-                          {/* Customer */}
-                          <td className="py-3.5 px-4">
-                            <p className="font-bold text-stone-900">{order.customer.fullName}</p>
-                            <p className="text-stone-500 font-mono text-[11px]">{order.customer.phone}</p>
-                            <p className="text-[10px] text-stone-400 truncate max-w-[160px]">{order.customer.city}</p>
-                          </td>
-
-                          {/* Items Summary */}
-                          <td className="py-3.5 px-4">
-                            <p className="font-medium text-stone-800 flex items-center gap-2">
+            </div>
+           </div>
+           {!filteredOrders.length&&<div className="rounded-xl bg-white p-8 text-center">No orders match this view.</div>}
+           {filteredOrders.slice(0,limit).map(order=>
+            <article key={order.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+             <div className="grid min-w-0 items-center gap-3 grid-cols-2 sm:grid-cols-3 xl:grid-cols-[1.15fr_1.5fr_1fr_1.05fr_auto]">
+              <div className="min-w-0">
+               <button onClick={()=>onOpenOrderDetails(order)} className="break-all text-left font-semibold text-[#650c2c] hover:underline">{order.orderNumber}</button>
+               <p className="mt-1 text-slate-500">{new Date(order.createdAt).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})}</p>
+               {order.cancelledBy==='customer'&&<p className="text-red-700">Cancelled by customer</p>}
+               {order.orderType==='Custom'&&<p className="mt-1 font-medium text-rose-800">{inQueue(order,'quotes')?'Custom · Quote needed':order.customDetails?.finalPrice?'Custom · Quoted':'Custom enquiry'}</p>}
+              </div>
+              <div className="min-w-0 break-words">
+               <p className="font-semibold">{order.customer.fullName}</p>
+               <p className="mt-0.5 text-slate-500">{order.customer.phone} · {order.customer.city}</p>
+               <p className="mt-1 line-clamp-2 text-slate-700">
                               {order.orderType === 'Custom' && order.customDetails
                                 ? `${order.customDetails.occasion} · ${order.customDetails.flowerCount} flowers`
                                 : order.items.map(it => `${it.quantity}x ${it.bouquet.title}${it.selectedSize ? ' (' + (productSizeFor(it.bouquet, it.selectedSize)?.name || PRODUCT_SIZE_LABELS[it.selectedSize]) + ')' : ''}`).join(', ')}
-                              {order.orderType==='Custom'&&!order.customDetails?.finalPrice&&<AlertTriangle size={14} className="shrink-0 text-red-600" aria-label="Custom quote needed"/>}
-                            </p>
-                            <p className="text-[10px] text-stone-400">
-                              {order.items.reduce((sum, it) => sum + (it.bouquet.flowerCount * it.quantity), 0)} Items
-                            </p>
-                          </td>
-
-                          {/* Amount & Payment */}
-                          <td className="py-3.5 px-4 whitespace-nowrap">
+               </p>
+              </div>
+              <div className="min-w-0">
                             <span className="font-bold text-stone-900 text-sm block">
                               {order.orderType === 'Custom' && order.customDetails
-                                ? order.customDetails.finalPrice ? `₹${order.customDetails.finalPrice.toLocaleString('en-IN')}` : order.customDetails.pricingEstimateComplete===false ? 'Estimate needs pricing' : `₹${order.customDetails.estimatedMin.toLocaleString('en-IN')} – ₹${order.customDetails.estimatedMax.toLocaleString('en-IN')}`
+                                ? order.customDetails.finalPrice ? `₹${order.customDetails.finalPrice.toLocaleString('en-IN')}` : order.customDetails.pricingEstimateComplete===false||order.customDetails.estimatedMin==null||order.customDetails.estimatedMax==null ? 'Estimate needs pricing' : `₹${order.customDetails.estimatedMin.toLocaleString('en-IN')} – ₹${order.customDetails.estimatedMax.toLocaleString('en-IN')}`
                                 : `₹${order.totalAmount}`}
                             </span>
-                            <span className={`text-[10px] font-medium px-2 py-0.5 rounded ${
-                              order.payment.method === 'COD' 
-                                ? 'text-amber-800 bg-amber-100 font-bold' 
-                                : 'text-emerald-700 bg-emerald-50'
-                            }`}>
-                              {order.orderType === 'Custom' ? order.customDetails?.finalPrice ? 'Custom · Quote set' : 'Custom · Needs quote' : `${order.payment.method==='COD'?'COD':'Prepaid'} · ${order.payment.paymentStatus==='Verified'?'Paid':order.payment.paymentStatus==='Refunded'?'Refunded':'Unpaid'}`}
-                            </span>
+               <p className="mt-1 text-slate-600">{order.payment.method==='COD'?'COD':order.orderType==='Custom'?'Custom':'Prepaid'} · {order.payment.paymentStatus==='Verified'?'Paid':order.payment.paymentStatus}</p>
                             {order.orderType!=='Custom'&&<div className="mt-2 flex flex-col items-start gap-1">{order.payment.submittedAt&&order.payment.paymentStatus==='Awaiting Payment'&&<span className="text-xs font-semibold text-amber-700">{(paymentReviewDue(order)??Infinity)<=Date.now()?'Review overdue':'Payment submitted'}</span>}
                             {order.status!=='Cancelled'&&order.payment.paymentStatus!=='Refunded'&&(order.payment.paymentStatus==='Verified'?(!order.courierShipment&&!order.refundPending&&!order.refundRequest&&!order.delayedCancellation&&PREPARATION_STATUSES.includes(order.status)):(order.payment.method==='COD'?order.status==='Delivered':!order.courierShipment))&&<button type="button" disabled={!!paymentBusy} className="rounded border border-stone-300 bg-white px-2 py-1 text-xs font-semibold text-[#650c2c] disabled:opacity-50" onClick={async()=>{const paid=order.payment.paymentStatus==='Verified';if(!confirm(paid?'Correct an incorrectly marked payment? No refund will be sent. Only use if no money was received.':'Confirm receipt of ₹'+order.totalAmount+'?'))return;setPaymentBusy(order.id);try{const r=paid?await apiMarkOrderUnpaid(order.id):await apiMarkOrderPaid(order.id);onPaymentUpdated(r.order);}catch(e){alert(e instanceof Error?e.message:'Payment update failed.');}finally{setPaymentBusy('');}}}>{paymentBusy===order.id?'Updating…':order.payment.paymentStatus==='Verified'?'Mark Unpaid':'Mark Paid'}</button>}</div>}
-                          </td>
-
-                          {/* Order Status & Quick Change */}
-                          <td className="py-3.5 px-4 whitespace-nowrap">
-                            <div className="flex items-center gap-2">
-                              <select
+              </div>
+              <div className="min-w-0">
+                              <select aria-label={'Status for '+order.orderNumber}
                                 value={order.status}
                                 onChange={(e) => onUpdateOrderStatus(order.id, e.target.value as OrderStatus)}
-                                className={`text-xs font-bold py-1.5 px-2.5 rounded-xl border focus:outline-none focus:ring-2 focus:ring-rose-500 cursor-pointer ${getStatusBadge(order.status)}`}
+                                className={`w-full max-w-full text-xs font-semibold py-1.5 px-2.5 rounded-xl border focus:outline-none focus:ring-2 focus:ring-rose-500 cursor-pointer ${getStatusBadge(order.status)}`}
                               >
                                 {FULFILMENT_STATUSES.map(status=><option key={status} value={status} disabled={status!==order.status&&!canSetManualStatus(order,status)}>{orderStatusLabel(status)}</option>)}
                               </select>
-                            </div>
-                          </td>
-
-                          {/* Short button: View Full Customer Details */}
-                          <td className="py-3.5 px-4 text-right whitespace-nowrap">
+              </div>
+              <div className="col-span-2 flex items-center justify-between gap-3 sm:col-span-1">
                             <button
                               id={`view-order-details-${order.id}`}
                               onClick={() => onOpenOrderDetails(order)}
-                              className="px-3 py-1.5 rounded-xl bg-stone-900 hover:bg-rose-700 text-white font-semibold text-xs transition-colors inline-flex items-center gap-1.5 shadow-xs cursor-pointer"
+                              className="px-3 py-2.5 rounded-xl bg-stone-900 hover:bg-rose-700 text-white font-semibold text-xs transition-colors inline-flex items-center gap-1.5 shadow-xs cursor-pointer"
                               title="View order and contact information"
                             >
                               <Eye className="w-3.5 h-3.5" />
-                              <span>View Details</span>
+                              <span>{inQueue(order,'quotes')?'Set quote':'Details'}</span>
                             </button>
+                            <button type="button" title="Delete order" aria-label={'Delete order '+order.orderNumber} className="rounded-lg p-2.5 text-red-700 hover:bg-red-50 focus:ring-2"  onClick={async()=>{const testOnly=confirm('Is this a test order with NO real payment, shipment or outstanding customer obligation? OK = delete test order; Cancel = normal deletion (unpaid unshipped or settled cancelled orders).');const confirmation=prompt('Type DELETE ORDER to permanently erase this order from customer history, counters and coupon usage. This cannot be undone.');if(confirmation!=='DELETE ORDER')return;try{const r=await apiDeleteOrder(order.id,confirmation,testOnly);onOrderDeleted(order.id);if(r.warning)alert(r.warning);}catch(e){alert(e instanceof Error?e.message:'Could not delete order.');}}}><Trash2 size={16}/></button>
+              </div>
+             </div>
+             <div className="flex flex-wrap gap-x-4">
                             {order.rewardGift&&<p className="mt-1 text-xs text-emerald-700">Free reward: {order.rewardGift.title}</p>}{order.refundPending&&<p className="mt-1 text-xs text-red-700">Refund review required</p>}{order.deliveryFailure&&!order.delayedCancellation&&<p className="mt-1 text-xs text-amber-700">Delivery reattempt: {order.deliveryFailure.state.replaceAll('_',' ')}</p>}{order.delayedCancellation&&<p className="mt-1 text-xs font-semibold text-amber-700">{order.delayedCancellation.status}</p>}{order.refundRequest&&<p className="mt-1 text-xs font-semibold text-rose-700">{order.refundRequest.status}</p>}{order.exchangeRequest&&<p className="mt-1 text-xs text-amber-700">{order.exchangeRequest.status}</p>}{order.paymentProgress&&<p className="mt-1 text-xs text-stone-600">{order.paymentProgress}</p>}{order.returnRequest&&<p className="mt-1 text-xs text-amber-700" title={order.returnRequest.details}>Previous issue: {order.returnRequest.reason}</p>}
-                            <button type="button" className="ml-2 text-xs text-red-700 underline" onClick={async()=>{const testOnly=confirm('Is this a test order with NO real payment, shipment or outstanding customer obligation? OK = delete test order; Cancel = normal deletion (unpaid unshipped or settled cancelled orders).');const confirmation=prompt('Type DELETE ORDER to permanently erase this order from customer history, counters and coupon usage. This cannot be undone.');if(confirmation!=='DELETE ORDER')return;try{const r=await apiDeleteOrder(order.id,confirmation,testOnly);onOrderDeleted(order.id);if(r.warning)alert(r.warning);}catch(e){alert(e instanceof Error?e.message:'Could not delete order.');}}}>Delete</button>
-                          </td>
-
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-
-          </div>
+             </div>
+            </article>)}
+           {filteredOrders.length>limit&&<button className="w-full rounded-xl border bg-white p-3" onClick={()=>setLimit(n=>n+30)}>Show more orders ({filteredOrders.length-limit} remaining)</button>}
+          </section>
         )}
 
         {/* TAB 2: BOUQUET CATALOG MANAGEMENT */}
