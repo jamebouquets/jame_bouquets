@@ -817,7 +817,7 @@ export default function OwnerDashboard({
               <form onSubmit={handleSaveSettings} className="space-y-4 text-xs">
                 {activeTab==='payments' && <>
                 <section className="space-y-3 rounded-lg border p-4"><h3 className="font-serif text-lg">Prepaid payment settings</h3>
-                  <label className="block">Payment deadline (hours)<input type="number" required min={1} max={720} value={settingsForm.prepaidPaymentHours??72} onChange={e=>setSettingsForm(v=>({...v,prepaidPaymentHours:Number(e.target.value)}))} className="mt-1 w-full rounded border p-2"/></label>
+                  <label className="block">Payment deadline (48–72 hours after placement)<input type="number" required min={48} max={72} value={settingsForm.prepaidPaymentHours??72} onChange={e=>setSettingsForm(v=>({...v,prepaidPaymentHours:Number(e.target.value)}))} className="mt-1 w-full rounded border p-2"/></label>
                   <label className="block">Merchant UPI ID<input value={settingsForm.upiId||''} onChange={e=>setSettingsForm(v=>({...v,upiId:e.target.value}))} placeholder="merchant@upi" className="mt-1 w-full rounded border p-2"/></label>
                   <label className="block">Merchant name<input value={settingsForm.upiName||''} onChange={e=>setSettingsForm(v=>({...v,upiName:e.target.value}))} className="mt-1 w-full rounded border p-2"/></label>
                   {settingsForm.prepaidQrUrl&&<img src={settingsForm.prepaidQrUrl} alt="Payment QR preview" className="h-36 w-36 object-contain"/>}

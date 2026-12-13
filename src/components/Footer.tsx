@@ -196,7 +196,7 @@ export default function Footer({
               <p>All India Delivery · subject to PIN serviceability</p>
               <a className="block break-all hover:text-white" href="mailto:mail@jamebouquets.in">mail@jamebouquets.in</a>
               <a className="block hover:text-white" href="https://www.instagram.com/jamebouquets" target="_blank" rel="noopener noreferrer">Enquiries: Instagram @jamebouquets</a>
-              <p>Our team contacts customers for custom orders and prepaid payment arrangements. We never ask for OTPs.</p>
+              <p>Pay online by QR code or UPI ID after placing a standard prepaid order. Our team contacts you for custom orders. We never ask for OTPs.</p>
             </div>
           </div>
 

@@ -1,3 +1,5 @@
+import {paymentHoursFor} from '../../shared/paymentWindow';
+import {discountPercent} from '../../shared/productSizes';
 import { completeAddress } from '../../shared/checkoutFields';
 import { deliveryPinFor, rememberDeliveryPin } from '../deliveryPin';
 import {calculateCodCharge} from '../../shared/codCharge';
@@ -391,7 +393,7 @@ export default function CheckoutModal({
             <span className={step === 'details' ? 'font-semibold text-[#650c2c]' : ''}>01 Delivery details</span>
             <span aria-hidden="true">/</span>
             <span className={step === 'payment' ? 'font-semibold text-[#650c2c]' : ''}>02 Review & payment</span>
-            {step === 'confirmed' && <><span aria-hidden="true">/</span><span className="font-semibold text-[#650c2c]">03 Confirmed</span></>}
+            {step === 'confirmed' && <><span aria-hidden="true">/</span><span className="font-semibold text-[#650c2c]">03 Placed</span></>}
           </div>
         </div>
         <button type="button" onClick={onClose} aria-label="Close checkout" className="grid h-10 w-10 place-items-center rounded-full text-stone-600 hover:bg-stone-200"><X size={20}/></button>
@@ -485,8 +487,8 @@ export default function CheckoutModal({
                   const lineDiscount = Math.max(0, mrp - price) * quantity;
                   return <article key={item.bouquet.id + '-' + item.selectedSize + '-' + index} className="grid grid-cols-[72px_minmax(0,1fr)_auto] items-center gap-3 py-4 sm:grid-cols-[92px_minmax(0,1fr)_auto] sm:gap-5">
                     {item.bouquet.imageUrl ? <img src={item.bouquet.imageUrl} alt="" className="h-[72px] w-[72px] object-cover sm:h-[92px] sm:w-[92px]"/> : <div className="grid h-[72px] w-[72px] place-items-center bg-stone-100"><PackageCheck size={22}/></div>}
-                    <div className="min-w-0"><h3 className="truncate text-sm font-medium text-stone-900">{item.bouquet.title}</h3><p className="mt-1 text-xs text-stone-500">Quantity: {quantity}{item.selectedSize ? ' · ' + item.selectedSize : ''}</p><div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-stone-500"><span>MRP {money(mrp)} each</span>{lineDiscount > 0 && <span className="text-emerald-800">Discount −{money(lineDiscount)}</span>}</div></div>
-                    <div className="text-right"><p className="text-sm font-semibold">{money(price * quantity)}</p>{lineDiscount > 0 && <p className="mt-1 text-[10px] text-stone-400 line-through">{money(mrp * quantity)}</p>}</div>
+                    <div className="min-w-0"><h3 className="truncate text-sm font-medium text-stone-900">{item.bouquet.title}</h3><p className="mt-1 text-xs text-stone-500">Quantity: {quantity}{item.selectedSize ? ' · ' + item.selectedSize : ''}</p><div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-stone-500"><span>MRP {money(mrp)} each</span>{discountPercent(price,mrp) > 0 && <span className="text-emerald-800">Discount −{money(lineDiscount)}</span>}</div></div>
+                    <div className="text-right"><p className="text-sm font-semibold">{money(price * quantity)}</p>{discountPercent(price,mrp) > 0 && <p className="mt-1 text-[10px] text-stone-400 line-through">{money(mrp * quantity)}</p>}</div>
                   </article>;
                 })}
               </div>
@@ -507,7 +509,8 @@ export default function CheckoutModal({
                 <div className="space-y-3">
                   <div className={'border p-4 transition ' + (paymentMethod === 'PREPAID' ? 'border-[#650c2c] bg-rose-50/40' : 'border-stone-200 bg-white')}>
                     <label className="flex cursor-pointer items-center gap-3"><input type="radio" name="payment-method" checked={paymentMethod === 'PREPAID'} onChange={() => setPaymentMethod('PREPAID')} className="accent-[#650c2c]"/><span className="text-sm font-semibold">Prepaid</span></label>
-                    {paymentMethod === 'PREPAID' && <div className="jb-prepaid-timeline mt-4" aria-label="Prepaid order process: Order placed, QR is shown, Complete payment, Payment verified, Order confirmed">{["Order placed","QR is shown","Complete payment","Payment verified","Order confirmed"].map((label,i)=><div key={label} className="jb-prepaid-stage"><span className="jb-prepaid-dot" aria-hidden="true">{i+1}</span><span>{label}</span></div>)}</div>}
+                    {paymentMethod === 'PREPAID' && finalTotal>0 && <p className="mt-3 text-xs leading-5">Pay by QR code or UPI ID within {paymentHoursFor(storeSettings.prepaidPaymentHours)} hours of placing your order. We’ll confirm your order after verifying payment.</p>}
+                    {paymentMethod === 'PREPAID' && finalTotal>0 && <div className="jb-prepaid-timeline mt-4" aria-label="Prepaid order process: Order placed, QR or UPI ID, Complete payment, Payment verified, Order confirmed">{["Order placed","QR or UPI ID","Complete payment","Payment verified","Order confirmed"].map((label,i)=><div key={label} className="jb-prepaid-stage"><span className="jb-prepaid-dot" aria-hidden="true">{i+1}</span><span>{label}</span></div>)}</div>}
                   </div>
                   <div className={'border p-4 transition ' + (paymentMethod === 'COD' ? 'border-[#650c2c] bg-rose-50/40' : 'border-stone-200 bg-white')}>
                     <label className="flex cursor-pointer items-center gap-3"><input type="radio" name="payment-method" checked={paymentMethod === 'COD'} disabled={!validShipping?.codAvailable} onChange={() => setPaymentMethod('COD')} className="accent-[#650c2c] disabled:opacity-50"/><span className="text-sm font-semibold">Cash on Delivery</span>{!validShipping?.codAvailable && <span className="text-[11px] text-stone-500">Unavailable for this PIN</span>}</label>
@@ -520,7 +523,7 @@ export default function CheckoutModal({
             <aside className="self-start border-y border-stone-200 py-5 lg:sticky lg:top-28">
               <h2 className="font-serif text-xl">Bill details</h2>
               <div className="mt-5 space-y-3 text-sm">
-                <div className="flex justify-between gap-3"><span>Total MRP</span><span className="line-through text-stone-500">{money(totalMrp)}</span></div><div className="flex justify-between gap-3"><span>Total price</span><span>{money(subtotal)}</span></div>
+                {discountPercent(subtotal,totalMrp)>0 && <div className="flex justify-between gap-3"><span>Total MRP</span><span className="line-through text-stone-500">{money(totalMrp)}</span></div>}<div className="flex justify-between gap-3"><span>Total price</span><span>{money(subtotal)}</span></div>
                 {validCoupon && discount>0 && <div className="flex justify-between gap-3 text-emerald-800"><span>Discount coupon · {validCoupon.code}</span><span>−{money(discount)}</span></div>}
                 <div className="flex justify-between gap-3"><span>Delivery charge</span><span>{deliveryFee === null ? 'Checking…' : deliveryFee === 0 ? 'Free' : money(deliveryFee)}</span></div>
                 {paymentMethod === 'COD' && <div className="flex justify-between gap-3"><span>Cash On Delivery Charge<small className="block text-[10px] text-stone-500">Pay online to avoid this fee</small></span><span>{money(codFee)}</span></div>}
@@ -540,9 +543,9 @@ export default function CheckoutModal({
       {step === 'confirmed' && submittedOrder && (
         <main className="mx-auto flex min-h-[calc(100dvh-64px)] w-full max-w-3xl flex-col items-center justify-center px-5 py-10 text-center">
           <img src="/order-confirmation.svg" alt="" className="h-56 w-64 max-w-full object-contain sm:h-64 sm:w-80"/>
-          <h1 className="mt-3 font-serif text-2xl sm:text-4xl">Order Placed Successfully</h1>
+          <h1 className="mt-3 font-serif text-2xl sm:text-4xl">Your Order is Placed</h1>
           <p role="img" aria-label="Celebration" className="mt-2 text-2xl">🎉 🎉</p>
-          <p className="mt-3 max-w-xl text-sm leading-6 text-stone-600">{submittedOrder.payment.method === 'COD' ? 'Your order is confirmed. Pay ' + money(submittedOrder.totalAmount) + ' when it is delivered.' : submittedOrder.payment.expiresAt?'Complete your payment using the QR or UPI ID. We will verify it and confirm the order. We may contact you only if needed.':'Our team will contact you if payment arrangements are needed.'}</p>
+          <p className="mt-3 max-w-xl text-sm leading-6 text-stone-600">{submittedOrder.payment.method === 'COD' ? 'Pay ' + money(submittedOrder.totalAmount) + ' when it is delivered.' : submittedOrder.payment.expiresAt?'Complete your payment using the QR or UPI ID. We will verify it and confirm the order. We may contact you only if needed.':'Our team will contact you if payment arrangements are needed.'}</p>
           <div className="mt-6 border-y border-stone-200 py-4 text-sm"><p>Order reference <strong>{submittedOrder.orderNumber}</strong></p><p className="mt-1">Total {money(submittedOrder.totalAmount)}</p></div>
           {addressNotice && <p role="status" className="mt-3 text-xs text-stone-600">{addressNotice}</p>}
           <p className="mt-4 text-xs text-stone-500">{submittedOrder.payment.expiresAt?'Taking you to your payment page in a moment.':'Taking you to your orders in a moment.'}</p>

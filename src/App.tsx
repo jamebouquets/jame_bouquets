@@ -1,3 +1,4 @@
+import {categoryLabel, populatedCategories} from '../shared/storefrontCategories';
 import {visiblePoll} from './services/visiblePoll';
 import JameChatbot from './components/JameChatbot';
 import LegacyAppUpdate from './components/LegacyAppUpdate';
@@ -724,8 +725,9 @@ export default function App() {
 
   const productCategories: string[] = Array.from(new Set<string>(storeSettings.productCategories ?? ['Ribbon Bouquets', 'Pipecleaner Bouquets', 'Bouquet Keychains', 'Pipecleaner Keychains', 'Gift Combos', 'Decor Items']));
 
-  const appCategories = productCategories.map(c => ({
-    id: c, label: c,
+  const shopCategories = studioPreview ? productCategories : populatedCategories(productCategories, bouquets);
+  const appCategories = shopCategories.map(c => ({
+    id: c, label: categoryLabel(c),
     Icon: /key\s*chain/i.test(c) ? KeyRound : /pipe\s*cleaner|chenille/i.test(c) ? Sprout : /gift|combo|box/i.test(c) ? Gift : /ribbon|bouquet|flower/i.test(c) ? Flower2 : LayoutGrid,
     test: (s:string) => s.toLowerCase() === c.toLowerCase(),
   }));
@@ -952,7 +954,7 @@ export default function App() {
               {!featuredOnly&&<div className="catalog-controls flex flex-wrap items-center gap-2">
 
                 {!androidApp&&<div className="jb-shop-filter-strip flex flex-wrap items-center gap-1.5 bg-stone-100/80 p-1.5 rounded-2xl border border-stone-200">
-                  {['ALL', ...productCategories].map((cat) => (
+                  {['ALL', ...shopCategories].map((cat) => (
                     <button
                       key={cat}
                       onClick={() => setSelectedCategory(cat)}
@@ -962,7 +964,7 @@ export default function App() {
                           : 'text-stone-600 hover:text-stone-900 hover:bg-stone-200/60'
                       }`}
                     >
-                      {cat === 'ALL' ? 'All Products' : cat.replace(/pipecleaner/gi, 'Pipe Cleaner')}
+                      {cat === 'ALL' ? 'All Products' : categoryLabel(cat)}
                     </button>
                   ))}
                 </div>}
@@ -1218,7 +1220,7 @@ export default function App() {
               </div>
             );
             if (id === 'collections') return (
-              <CollectionShowcase key={id} editorPreview={studioPreview} content={siteContent.collections} categories={productCategories} products={bouquets} catalogStatus={catalogStatus} headingScale={siteContent.appearance.headingScale} textPresentations={siteContent.textPresentations[siteContent.theme]}
+              <CollectionShowcase key={id} editorPreview={studioPreview} content={siteContent.collections} categories={shopCategories} products={bouquets} catalogStatus={catalogStatus} headingScale={siteContent.appearance.headingScale} textPresentations={siteContent.textPresentations[siteContent.theme]}
                 onCategoryClick={cat=>navigateCatalogue(cat)}/>
             );
             if (id === 'shop') return (

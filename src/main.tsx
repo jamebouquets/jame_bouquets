@@ -1,3 +1,4 @@
+import {warmCatalogue} from './services/catalogueRequest';
 import {StrictMode, Suspense, lazy, useEffect, useRef} from 'react';
 import {createRoot} from 'react-dom/client';
 import StorefrontErrorBoundary from './components/StorefrontErrorBoundary.tsx';
@@ -23,6 +24,8 @@ function AndroidAccountPage(){
     onAdminLoginSuccess={()=>{next.current='/?owner=dashboard';}}
     onRegisterSuccess={()=>{try{localStorage.setItem('jb-signup-prompt-shown-v1','1');}catch{}}}/>;
 }
+
+if (!paymentRoute && !appAccountRoute) warmCatalogue();
 
 // Keep the boot overlay until the lazy account form has actually mounted.
 createRoot(document.getElementById('root')!).render(

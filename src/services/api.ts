@@ -1,3 +1,5 @@
+import {paymentHoursFor} from '../../shared/paymentWindow';
+import {initialCatalogue} from './catalogueRequest';
 import type { SeoCollection } from '../../shared/seoCollections';
 import type { AboutContent } from '../../shared/about';
 import { sanitizeProductSeo } from '../../shared/productSeo';
@@ -269,7 +271,7 @@ export function normalizeCatalogProducts(value: unknown): RibbonBouquet[] {
 
 export async function apiGetBouquets(known?:string): Promise<{ revision?:string; unchanged?:boolean; connected: boolean; bouquets: RibbonBouquet[] }> {
   try {
-    const res = await fetch(`${API_URL}/api/bouquets${knownQuery(known)}`);
+    const res = known ? await fetch(`${API_URL}/api/bouquets${knownQuery(known)}`) : await initialCatalogue();
     const data = await parseResponse<any>(res);
     return { revision:data.revision, unchanged:data.unchanged, connected: data.connected === true, bouquets: normalizeCatalogProducts(data.bouquets) };
   } catch { return { connected: false, bouquets: [] }; }
@@ -419,7 +421,7 @@ export async function apiGetSettings(): Promise<{ connected: boolean; settings: 
       ownerEmail: safeString(s.ownerEmail, ''),
       upiId: safeString(s.upiId, ''),
       upiName: safeString(s.upiName, ''),
-      prepaidPaymentHours: Number.isInteger(s.prepaidPaymentHours)?s.prepaidPaymentHours:72,
+      prepaidPaymentHours: paymentHoursFor(s.prepaidPaymentHours),
       prepaidQrUrl: typeof s.prepaidQrUrl==='string'?s.prepaidQrUrl:undefined,
       phone: safeString(s.phone, 'Contact on Order Confirmation'),
       whatsapp: safeString(s.whatsapp, 'Available on Order Confirmation'),
