@@ -3,7 +3,15 @@ import {Phone,Video,X,Send,ChevronUp,ChevronLeft,MoreVertical,Check,MessageCircl
 import type {ChatConfig,Topic} from '../../shared/chatbot';
 import {chatRequest} from '../services/chatbot';
 import './jame-chatbot.css';
-import JameMascot from './JameMascot';
+const mascotUrls = {
+ happy:'https://res.cloudinary.com/jamebouquets/image/upload/c_pad,w_256,h_256,b_transparent,f_webp,q_auto:best/v1797147044/ChatGPT_Image_Dec_13_2026_01_00_29_PM-1.png',
+ sad:'https://res.cloudinary.com/jamebouquets/image/upload/c_pad,w_256,h_256,b_transparent,f_webp,q_auto:best/v1797147044/ChatGPT_Image_Dec_13_2026_01_00_30_PM-3.png',
+ thinking:'https://res.cloudinary.com/jamebouquets/image/upload/c_pad,w_256,h_256,b_transparent,f_webp,q_auto:best/v1797147043/ChatGPT_Image_Dec_13_2026_01_00_29_PM-2.png',
+} as const;
+function MascotImage({expression='happy',profile=false}:{expression?:keyof typeof mascotUrls;profile?:boolean}){
+ return <img key={expression} className={profile?'jb-chat-face':'jb-chat-launch-face'} src={mascotUrls[expression]} alt={'Jame — '+expression} width={256} height={256} onError={e=>{if(!e.currentTarget.src.endsWith('/jame-chatbot.webp'))e.currentTarget.src='/jame-chatbot.webp'}}/>;
+}
+
 type Message={who:'bot'|'user';text:string;time:string};
 type Complaint={reference:string;message:string;status:string;reply?:string};
 const stamp=()=>new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
@@ -11,6 +19,7 @@ const msg=(who:Message['who'],text:string):Message=>({who,text,time:stamp()});
 export default function JameChatbot({android,customerKey,onSignIn,hidden=false}:{android:boolean;customerKey?:string;onSignIn:()=>void;hidden?:boolean}){
  const [config,setConfig]=useState<ChatConfig|null>(null),[open,setOpen]=useState(false),[path,setPath]=useState<Topic[]>([]),[messages,setMessages]=useState<Message[]>([]),[typing,setTyping]=useState(false),[form,setForm]=useState(false),[draft,setDraft]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[history,setHistory]=useState<Complaint[]|null>(null),[picker,setPicker]=useState(false),[menu,setMenu]=useState(false),[notice,setNotice]=useState('');
  const timer=useRef<ReturnType<typeof setTimeout>|null>(null),scroll=useRef<HTMLDivElement>(null),input=useRef<HTMLTextAreaElement>(null),generation=useRef(0),started=useRef(false);
+ useEffect(()=>{Object.values(mascotUrls).forEach(src=>{const image=new Image();image.src=src;})},[]);
  useEffect(()=>{let live=true;chatRequest<ChatConfig>('/chatbot').then(c=>{if(live)setConfig(c)}).catch(()=>{});return()=>{live=false;if(timer.current)clearTimeout(timer.current);generation.current++}},[]);
  useEffect(()=>{scroll.current?.scrollTo({top:scroll.current.scrollHeight,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})},[messages,typing,form,history,busy,open]);
  useEffect(()=>{generation.current++;started.current=false;setHistory(null);setDraft('');setError('');setForm(false);setPath([]);setMessages([]);setTyping(false);setBusy(false);setPicker(false);setMenu(false);setNotice('');if(timer.current)clearTimeout(timer.current)},[customerKey]);
@@ -28,7 +37,7 @@ export default function JameChatbot({android,customerKey,onSignIn,hidden=false}:
  function back(){setPicker(false);setHistory(null);setForm(false);setError('');setPath(p=>p.slice(0,-1));}
  return <div className="jb-chat-root" hidden={hidden} style={{bottom:android?'calc(88px + env(safe-area-inset-bottom, 0px))':'calc(22px + env(safe-area-inset-bottom, 0px))'}}>
  {open?<section className="jb-chat-window jb-chat-messenger" aria-label="Jame Bouquets chatbot"><header>
- {expression==='happy'?<img className="jb-chat-face" src="/jame-chatbot.webp" alt="Jame smiling"/>:<JameMascot expression={expression}/>}
+ <MascotImage expression={expression} profile/>
  <div className="jb-chat-profile"><strong>{config.name}</strong><small>{typing||busy?'typing…':<><i/> Online · Automated assistant</>}</small></div>
  <button type="button" className="jb-chat-header-action" aria-label="Voice call (unavailable)" title="Voice calls are not available" onClick={()=>setNotice('Voice calls are not available. You can chat with Jame here.')}><Phone size={18}/></button>
  <button type="button" className="jb-chat-header-action" aria-label="Video call (unavailable)" title="Video calls are not available" onClick={()=>setNotice('Video calls are not available. You can chat with Jame here.')}><Video size={20}/></button>
@@ -44,5 +53,5 @@ export default function JameChatbot({android,customerKey,onSignIn,hidden=false}:
  {picker&&!form&&!typing&&!busy&&<div className="jb-chat-picker"><div className="jb-chat-picker-title">{path.length>0&&<button aria-label="Previous topics" onClick={()=>setPath(p=>p.slice(0,-1))}><ChevronLeft size={18}/></button>}<strong>{path.at(-1)?.label||'Choose a topic'}</strong><button aria-label="Close topics" onClick={()=>setPicker(false)}><X size={17}/></button></div><div className="jb-chat-options">{options.map(t=><button key={t.id} onClick={()=>choose(t)}>{t.label}<span>›</span></button>)}<button onClick={other}>Other Issue<span>›</span></button>{path.length>0&&<button onClick={reset}>Main menu</button>}</div></div>}
  <footer className="jb-chat-composer">{(form||history||path.length>0)&&<button type="button" className="jb-chat-back" aria-label="Go back" disabled={typing||busy} onClick={back}><ChevronLeft size={20}/></button>}
  {form&&customerKey?<form onSubmit={e=>{e.preventDefault();void send()}}><textarea ref={input} rows={1} maxLength={2000} aria-label="Type your complaint" placeholder="Type your message..." value={draft} disabled={busy||typing} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send()}}}/><button className="jb-chat-send" type="submit" aria-label="Send complaint" disabled={busy||typing||draft.trim().length<5}><Send size={19}/></button></form>:<><button type="button" className="jb-chat-compose-placeholder" aria-label="Type your message, choose a topic" aria-expanded={picker} disabled={typing||busy} onClick={()=>{setHistory(null);setForm(false);setPicker(v=>!v)}}><MessageCircle size={17}/><span>Type your message...</span><ChevronUp size={17}/></button><button type="button" className="jb-chat-send" aria-label="Choose message" disabled={typing||busy} onClick={()=>{setHistory(null);setForm(false);setPicker(v=>!v)}}><Send size={19}/></button></>}</footer>
- </section>:<button className="jb-chat-launch" aria-label="Open Jame chatbot" onClick={()=>{setOpen(true);chatRequest<ChatConfig>('/chatbot').then(setConfig).catch(()=>{})}}><span className="jb-chat-thought" aria-hidden="true">Need a little help?</span><img src="/jame-chatbot.webp" alt="Jame"/></button>}</div>
+ </section>:<button className="jb-chat-launch" aria-label="Open Jame chatbot" onClick={()=>{setOpen(true);chatRequest<ChatConfig>('/chatbot').then(setConfig).catch(()=>{})}}><span className="jb-chat-thought" aria-hidden="true">Need a little help?</span><MascotImage/></button>}</div>
 }
