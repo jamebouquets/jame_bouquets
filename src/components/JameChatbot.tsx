@@ -1,7 +1,7 @@
 import {visiblePoll} from '../services/visiblePoll';
 import {useEffect,useRef,useState} from 'react';
 import {Phone,Video,X,Send,ChevronUp,ChevronLeft,MoreVertical,Check,MessageCircle,Inbox} from 'lucide-react';
-import type {ChatConfig,Topic} from '../../shared/chatbot';
+import {validAction,type ChatConfig,type Topic,type ChatAction} from '../../shared/chatbot';
 import {chatRequest} from '../services/chatbot';
 import './jame-chatbot.css';
 const mascotUrls = {
@@ -13,7 +13,7 @@ function MascotImage({expression='happy',profile=false}:{expression?:keyof typeo
  return <img key={expression} className={profile?'jb-chat-face':'jb-chat-launch-face'} src={mascotUrls[expression]} alt={'Jame — '+expression} width={256} height={256} onError={e=>{if(!e.currentTarget.src.endsWith('/jame-chatbot.webp'))e.currentTarget.src='/jame-chatbot.webp'}}/>;
 }
 
-type Message={who:'bot'|'user';text:string;time:string};
+type Message={action?:ChatAction;who:'bot'|'user';text:string;time:string};
 type Complaint={reference:string;message:string;status:string;reply?:string;customerUnread?:boolean;createdAt?:string;updatedAt?:string;path?:string[]};
 const stamp=()=>new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
 const msg=(who:Message['who'],text:string):Message=>({who,text,time:stamp()});
@@ -31,8 +31,8 @@ export default function JameChatbot({android,customerKey,onSignIn,hidden=false}:
  if(!config?.enabled)return null;
  const expression=typing||busy?'thinking':form?'sad':'happy';
  const options=path.length?path[path.length-1].children:config.topics;
- function reply(text:string,after?:()=>void){if(!config)return;setTyping(true);timer.current=setTimeout(()=>{setMessages(m=>[...m,msg('bot',text)]);setTyping(false);after?.()},config.typingMs);}
- function choose(t:Topic){if(typing||busy)return;setPicker(false);setForm(false);setHistory(null);setNotice('');setPath(p=>[...p,t]);setMessages(m=>[...m,msg('user',t.label)]);reply(t.answer||(t.children.length?'Please select a topic.':'Is there anything else I can help with?'));}
+ function reply(text:string,after?:()=>void,action?:ChatAction){if(!config)return;setTyping(true);timer.current=setTimeout(()=>{setMessages(m=>[...m,{...msg('bot',text),action}]);setTyping(false);after?.()},config.typingMs);}
+ function choose(t:Topic){if(typing||busy)return;setPicker(false);setForm(false);setHistory(null);setNotice('');setPath(p=>[...p,t]);setMessages(m=>[...m,msg('user',t.label)]);reply(t.answer||(t.children.length?'Please select a topic.':'Is there anything else I can help with?'),undefined,validAction(t.action)??undefined);}
  function other(){if(typing||busy)return;setPicker(false);setHistory(null);setError('');setNotice('');setMessages(m=>[...m,msg('user','Other Issue')]);reply('I’m sorry I couldn’t find your issue. Tell me what happened and our team will help.',()=>setForm(true));}
  function reset(){if(busy)return;if(timer.current)clearTimeout(timer.current);started.current=true;setTyping(false);setPath([]);setMessages([]);setForm(false);setHistory(null);setError('');setDraft('');setPicker(false);setMenu(false);setNotice('');if(config){setTyping(true);timer.current=setTimeout(()=>{setMessages([msg('bot',config.welcome)]);setTyping(false)},Math.max(1000,Math.min(1500,config.typingMs)));}}
  async function send(){if(busy||typing||!customerKey||draft.trim().length<5)return;const epoch=generation.current,text=draft.trim();setBusy(true);setError('');setDraft('');setMessages(m=>[...m,msg('user',text)]);try{const r=await chatRequest<{reference:string}>('/chatbot/complaints','POST',{message:text,path:path.map(t=>t.id)});if(epoch!==generation.current)return;setForm(false);reply('Your complaint has been submitted. Reference: '+r.reference+'. Our support team will review it.');}catch(e){if(epoch!==generation.current)return;setMessages(m=>m.slice(0,-1));setDraft(text);setError((e as Error).message)}finally{if(epoch===generation.current)setBusy(false)}}
@@ -50,7 +50,7 @@ export default function JameChatbot({android,customerKey,onSignIn,hidden=false}:
  <button type="button" className="jb-chat-header-action" aria-label="Close chat" onClick={()=>{setOpen(false);setPicker(false);setMenu(false)}}><X size={19}/></button></header>
  {menu&&<div className="jb-chat-menu"><button disabled={busy} onClick={reset}>Main menu</button>{customerKey&&<button disabled={busy||typing} onClick={showHistory}>Inbox {unread>0?'('+unread+')':''}</button>}</div>}
  <div className="jb-chat-scroll" ref={scroll} aria-live="polite"><div className="jb-chat-day">Today</div><div className="jb-chat-disclosure">You are chatting with an automated assistant.</div>
- {messages.map((m,i)=><div key={i} className={'jb-chat-'+m.who}><span>{m.text}</span><small className="jb-chat-time">{m.time}{m.who==='user'&&<Check size={12} aria-hidden="true"/>}</small></div>)}
+ {messages.map((m,i)=><div key={i} className={'jb-chat-'+m.who}><span>{m.text}</span>{m.who==='bot'&&m.action&&<a className="jb-chat-shop-link" href={m.action.url} {...(m.action.url.startsWith('https:')?{target:'_blank',rel:'noopener noreferrer'}:{})}>{m.action.label} <span aria-hidden="true">→</span></a>}<small className="jb-chat-time">{m.time}{m.who==='user'&&<Check size={12} aria-hidden="true"/>}</small></div>)}
  {(typing||busy)&&<div className="jb-chat-bot jb-chat-typing" aria-label="Jame is typing"><i/><i/><i/></div>}
  {form&&!customerKey&&<div className="jb-chat-bot">Please sign in to submit a complaint. <button className="jb-chat-signin" onClick={onSignIn}>Sign in</button></div>}
 

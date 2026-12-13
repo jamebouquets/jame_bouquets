@@ -2,14 +2,14 @@
 import type {Express,Request,Response,NextFunction} from 'express';
 import {randomUUID} from 'node:crypto';
 import {getMongoDb} from './mongodb.js';
-import {defaultChat,validateChat,publicChat,resolvePath,statuses} from '../shared/chatbot.js';
+import {defaultChat,savedChat,validateChat,publicChat,resolvePath,statuses} from '../shared/chatbot.js';
 type Middleware=(req:Request,res:Response,next:NextFunction)=>unknown;
 export function registerChatbot(app:Express,owner:Middleware,client:Middleware,customer:(req:Request)=>Promise<{email?:string}|null>){
  const run=(handler:(req:Request,res:Response)=>Promise<unknown>)=>async(req:Request,res:Response)=>{try{res.set('Cache-Control','no-store');await handler(req,res);}catch{res.status(503).json({error:'Chatbot temporarily unavailable. Please try again.'});}};
- async function config(db:NonNullable<Awaited<ReturnType<typeof getMongoDb>>>){const doc=await db.collection('chatbot_config').findOne({key:'active'});return doc?.config?validateChat(doc.config):defaultChat;}
+ async function config(db:NonNullable<Awaited<ReturnType<typeof getMongoDb>>>){const doc=await db.collection('chatbot_config').findOne({key:'active'});return doc?.config?savedChat(doc.config):defaultChat;}
  app.get('/api/chatbot',run(async(_req,res)=>{const db=await getMongoDb();if(!db)return res.sendStatus(503);return res.json(publicChat(await config(db)));}));
  app.get('/api/admin/chatbot',owner,run(async(_req,res)=>{const db=await getMongoDb();if(!db)return res.sendStatus(503);return res.json(await config(db));}));
- app.put('/api/admin/chatbot',owner,client,run(async(req,res)=>{let c;try{c=validateChat(req.body);}catch{return res.status(400).json({error:'Check topic labels, duplicate IDs, settings and limits.'});}const db=await getMongoDb();if(!db)return res.sendStatus(503);await db.collection('chatbot_config').updateOne({key:'active'},{$set:{config:c}},{upsert:true});return res.json(c);}));
+ app.put('/api/admin/chatbot',owner,client,run(async(req,res)=>{let c;try{c=validateChat(req.body);}catch(e){return res.status(400).json({error:e instanceof Error&&e.message.startsWith('Enter button')?e.message:'Check topic labels, duplicate IDs, settings and limits.'});}const db=await getMongoDb();if(!db)return res.sendStatus(503);await db.collection('chatbot_config').updateOne({key:'active'},{$set:{config:c}},{upsert:true});return res.json(c);}));
  app.post('/api/chatbot/complaints',client,run(async(req,res)=>{
  const auth=await customer(req);if(!auth?.email)return res.status(401).json({error:'Please sign in to submit a complaint.'});
  const message=req.body?.message,ids=req.body?.path;
