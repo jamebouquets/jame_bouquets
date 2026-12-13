@@ -1,3 +1,4 @@
+import {productWrite} from './productWrite';
 import {orderMailAdd} from '../shared/orderMail';
 import {savePrivatePayout} from './refundPayout';
 import {payoutEditable,type RefundPayout} from '../shared/refundPayout';
@@ -652,17 +653,21 @@ export async function mongoSaveBouquet(bouquet: any) {
   const database = await getMongoDb();
   if (!database) return null;
 
-  const now = new Date().toISOString();
-  const doc = { ...bouquet, updatedAt: now };
-  delete doc.deliveryCost;
-
-  // Save to both collections (bouquets and products)
-  await Promise.all([
-    database.collection('bouquets').updateOne({ id: bouquet.id }, { $set: doc, $unset: {deliveryCost:''} }, { upsert: true }),
-    database.collection('products').updateOne({ id: bouquet.id }, { $set: doc, $unset: {deliveryCost:''} }, { upsert: true }),
-  ]);
-
-  return await database.collection('bouquets').findOne({ id: bouquet.id });
+  if(!client)return null;
+  const write=productWrite(bouquet,new Date().toISOString());
+  return client.withSession(session=>session.withTransaction(async()=>{
+    // Quantity belongs to stock operations. A stale editor must never write it back.
+    const product=await database.collection('products').findOneAndUpdate(
+      {id:bouquet.id},
+      write,
+      {session,upsert:true,returnDocument:'after'}
+    );
+    if(!product)throw Error('Product not saved');
+    await database.collection('bouquets').updateOne({id:bouquet.id},
+      {$set:{...write.$set,stockLeft:product.stockLeft,inStock:product.inStock!==false},$unset:{deliveryCost:''}},
+      {session,upsert:true});
+    return product;
+  }));
 }
 
 // Keep the authoritative product and legacy mirror in the same transaction.

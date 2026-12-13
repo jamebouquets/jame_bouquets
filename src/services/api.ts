@@ -380,11 +380,11 @@ export async function apiLookupOrder(orderNumber: string): Promise<{ success: bo
   } catch (err: any) { return { success: false, error: err.message }; }
 }
 
-export async function apiUpdateOrderStatus(id: string, status: OrderStatus): Promise<boolean> {
+export async function apiUpdateOrderStatus(id: string, status: OrderStatus): Promise<Order|null> {
   try {
     const res = await fetch(`${API_URL}/api/orders/${encodeURIComponent(id)}/status`, { method: 'PATCH', headers: jsonHeaders, credentials: 'include', body: JSON.stringify({ status }) });
-    return res.ok;
-  } catch { return false; }
+    return res.ok ? (await res.json()).order ?? null : null;
+  } catch { return null; }
 }
 
 export async function apiGetSettings(): Promise<{ connected: boolean; settings: StoreSettings | null }> {
@@ -634,4 +634,4 @@ export type PaymentView={serverNow:number;canPay:boolean;upiId:string;upiName:st
 function paymentToken(id:string){try{return localStorage.getItem('jb-payment-'+id)||sessionStorage.getItem('jb-payment-'+id)||'';}catch{return '';}}
 export async function apiPaymentView(id:string){return parseResponse<PaymentView>(await fetch(API_URL+'/api/customers/orders/'+encodeURIComponent(id)+'/payment-view',{method:'POST',credentials:'include',headers:jsonHeaders,body:JSON.stringify({token:paymentToken(id)})}));}
 export async function apiSubmitPayment(id:string,transactionRef:string){return parseResponse<{success:boolean}>(await fetch(API_URL+'/api/customers/orders/'+encodeURIComponent(id)+'/payment-submission',{method:'POST',credentials:'include',headers:jsonHeaders,body:JSON.stringify({token:paymentToken(id),transactionRef})}));}
-export async function apiPaymentWindow(id:string,action:'extend'|'reject',hours?:number){return parseResponse<{success:boolean;order:Order}>(await fetch(API_URL+'/api/admin/orders/'+encodeURIComponent(id)+'/payment-window',{method:'PATCH',credentials:'include',headers:jsonHeaders,body:JSON.stringify({action,hours})}));}
+export async function apiPaymentWindow(id:string,action:'extend'|'reject',hours?:number,reviewedSubmission?:string){return parseResponse<{success:boolean;order:Order}>(await fetch(API_URL+'/api/admin/orders/'+encodeURIComponent(id)+'/payment-window',{method:'PATCH',credentials:'include',headers:jsonHeaders,body:JSON.stringify({action,hours,reviewedSubmission,receiptChecked:!!reviewedSubmission})}));}

@@ -2,6 +2,7 @@ import {chatRequest as chatbotRequest} from '../services/chatbot';
 import ChatbotAdmin from './ChatbotAdmin';
 import GrievancePanel from './GrievancePanel';
 import MarketingPanel from './MarketingPanel';
+import {canSetManualStatus,paymentReviewDue} from '../../shared/accountOrderRules';
 import { canAdjustStock, stockStatus } from '../../shared/stockRules';
 import AdminTrustedDevices from './AdminTrustedDevices';
 import {FULFILMENT_STATUSES,orderStatusLabel,PREPARATION_STATUSES} from '../../shared/accountOrderRules';
@@ -193,6 +194,7 @@ export default function OwnerDashboard({
   };
 
   // Analytics Metrics
+  const overdueReviews=orders.filter(order=>(paymentReviewDue(order)??Infinity)<=Date.now());
   const totalOrdersCount = orders.length;
   const pendingOrdersCount = orders.filter((o) => o.status === 'Pending').length;
   const deliveredOrdersCount = orders.filter((o) => o.status === 'Delivered').length;
@@ -323,6 +325,11 @@ export default function OwnerDashboard({
           </div>
         </header>
         <main className="mx-auto max-w-[1500px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8 space-y-6">
+        {overdueReviews.length>0&&<section role="alert" className="mb-3 rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-900">
+          <strong>Payment review overdue ({overdueReviews.length})</strong>
+          <p>Submitted over 24 hours ago. Check the receiving account before accepting or rejecting each payment.</p>
+          <div className="flex flex-wrap gap-3">{overdueReviews.map(o=><button type="button" key={o.id} className="underline" onClick={()=>onOpenOrderDetails(o)}>{o.orderNumber}</button>)}</div>
+        </section>}
         {/* Sync result banner */}
         {syncNotice && (
           <div className="p-4 bg-stone-900 text-stone-100 rounded-2xl shadow-xl border border-stone-700 flex items-center justify-between gap-3 text-xs animate-in fade-in">
@@ -555,7 +562,7 @@ export default function OwnerDashboard({
                             }`}>
                               {order.orderType === 'Custom' ? order.customDetails?.finalPrice ? 'Custom · Quote set' : 'Custom · Needs quote' : `${order.payment.method==='COD'?'COD':'Prepaid'} · ${order.payment.paymentStatus==='Verified'?'Paid':order.payment.paymentStatus==='Refunded'?'Refunded':'Unpaid'}`}
                             </span>
-                            {order.orderType!=='Custom'&&<div className="mt-2 flex flex-col items-start gap-1">{order.payment.submittedAt&&order.payment.paymentStatus==='Awaiting Payment'&&<span className="text-xs font-semibold text-amber-700">Payment submitted</span>}
+                            {order.orderType!=='Custom'&&<div className="mt-2 flex flex-col items-start gap-1">{order.payment.submittedAt&&order.payment.paymentStatus==='Awaiting Payment'&&<span className="text-xs font-semibold text-amber-700">{(paymentReviewDue(order)??Infinity)<=Date.now()?'Review overdue':'Payment submitted'}</span>}
                             {order.status!=='Cancelled'&&order.payment.paymentStatus!=='Refunded'&&(order.payment.paymentStatus==='Verified'?(!order.courierShipment&&!order.refundPending&&!order.refundRequest&&!order.delayedCancellation&&PREPARATION_STATUSES.includes(order.status)):(order.payment.method==='COD'?order.status==='Delivered':!order.courierShipment))&&<button type="button" disabled={!!paymentBusy} className="rounded border border-stone-300 bg-white px-2 py-1 text-xs font-semibold text-[#650c2c] disabled:opacity-50" onClick={async()=>{const paid=order.payment.paymentStatus==='Verified';if(!confirm(paid?'Correct an incorrectly marked payment? No refund will be sent. Only use if no money was received.':'Confirm receipt of ₹'+order.totalAmount+'?'))return;setPaymentBusy(order.id);try{const r=paid?await apiMarkOrderUnpaid(order.id):await apiMarkOrderPaid(order.id);onPaymentUpdated(r.order);}catch(e){alert(e instanceof Error?e.message:'Payment update failed.');}finally{setPaymentBusy('');}}}>{paymentBusy===order.id?'Updating…':order.payment.paymentStatus==='Verified'?'Mark Unpaid':'Mark Paid'}</button>}</div>}
                           </td>
 
@@ -567,7 +574,7 @@ export default function OwnerDashboard({
                                 onChange={(e) => onUpdateOrderStatus(order.id, e.target.value as OrderStatus)}
                                 className={`text-xs font-bold py-1.5 px-2.5 rounded-xl border focus:outline-none focus:ring-2 focus:ring-rose-500 cursor-pointer ${getStatusBadge(order.status)}`}
                               >
-                                {FULFILMENT_STATUSES.map(status=><option key={status} value={status} disabled={status==='Ready for Ship'&&(!PREPARATION_STATUSES.includes(order.status)&&order.status!=='Ready for Ship'||order.payment.method!=='COD'&&order.payment.paymentStatus!=='Verified')}>{orderStatusLabel(status)}</option>)}
+                                {FULFILMENT_STATUSES.map(status=><option key={status} value={status} disabled={status!==order.status&&!canSetManualStatus(order,status)}>{orderStatusLabel(status)}</option>)}
                               </select>
                             </div>
                           </td>

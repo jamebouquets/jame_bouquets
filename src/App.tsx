@@ -590,10 +590,10 @@ export default function App() {
         setReadyShipIntent(true);setSelectedOrderForDetails(order);return;
       }
     }
-    const ok = await apiUpdateOrderStatus(orderId, status);
-    if (!ok) { showToast('Could not update order status. Please try again.'); return; }
-    setOrders((current) => current.map((order) => order.id === orderId ? { ...order, status, updatedAt: new Date().toISOString() } : order));
-    if (selectedOrderForDetails && selectedOrderForDetails.id === orderId) setSelectedOrderForDetails({ ...selectedOrderForDetails, status });
+    const updated = await apiUpdateOrderStatus(orderId, status);
+    if (!updated) { showToast('Could not update order status. Please try again.'); return; }
+    setOrders((current) => current.map((order) => order.id === orderId ? updated : order));
+    if (selectedOrderForDetails && selectedOrderForDetails.id === orderId) setSelectedOrderForDetails(updated);
     showToast(`Order status updated to "${status}"`);
   };
 

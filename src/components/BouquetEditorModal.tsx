@@ -126,7 +126,7 @@ export default function BouquetEditorModal({
     if (isSaving || isUploading || cropQueue.length > 0) return;
     setSaveError('');
     if (!title.trim()) { setSaveError('Enter a product name.'); return; }
-    if (stockLeft === '' || !Number.isSafeInteger(Number(stockLeft)) || Number(stockLeft) < 0) {
+    if (!isEditing && (stockLeft === '' || !Number.isSafeInteger(Number(stockLeft)) || Number(stockLeft) < 0)) {
       setSaveError('Enter a valid stock quantity.');
       return;
     }
@@ -241,10 +241,10 @@ export default function BouquetEditorModal({
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <label>Stock Left
+            {isEditing ? <p className="text-xs text-stone-600">Use Stock Manager to adjust inventory.</p> : <label>Initial stock
               <input className={fieldClass} type="number" min="0" step="1" required={!isEditing}
                 placeholder="Quantity" value={stockLeft} onChange={event => setStockLeft(event.target.value)} />
-            </label>
+            </label>}
             <p className="self-center text-xs text-stone-500">Delivery charges are calculated automatically using the destination PIN and packed parcel measurements.</p>
           </div>
           <section className="space-y-3 rounded-xl border border-stone-200 bg-stone-50 p-4" aria-label="Product sizes">
@@ -402,7 +402,7 @@ export default function BouquetEditorModal({
               </datalist>
             </div>
 
-            <div className="flex items-center gap-2 pt-5">
+            {!isEditing && <div className="flex items-center gap-2 pt-5">
               <input
                 type="checkbox"
                 id="inStockCheck"
@@ -413,7 +413,7 @@ export default function BouquetEditorModal({
               <label htmlFor="inStockCheck" className="text-xs font-bold text-stone-700 cursor-pointer">
                 {inStock ? 'In Stock' : 'Out of Stock'}
               </label>
-            </div>
+            </div>}
 
             <div className="flex items-center gap-2 pt-5">
               <input
