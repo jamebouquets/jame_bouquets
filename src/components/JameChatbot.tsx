@@ -1,3 +1,4 @@
+import {visiblePoll} from '../services/visiblePoll';
 import {useEffect,useRef,useState} from 'react';
 import {Phone,Video,X,Send,ChevronUp,ChevronLeft,MoreVertical,Check,MessageCircle,Inbox} from 'lucide-react';
 import type {ChatConfig,Topic} from '../../shared/chatbot';
@@ -19,9 +20,9 @@ const msg=(who:Message['who'],text:string):Message=>({who,text,time:stamp()});
 export default function JameChatbot({android,customerKey,onSignIn,hidden=false}:{android:boolean;customerKey?:string;onSignIn:()=>void;hidden?:boolean}){
  const [config,setConfig]=useState<ChatConfig|null>(null),[open,setOpen]=useState(false),[path,setPath]=useState<Topic[]>([]),[messages,setMessages]=useState<Message[]>([]),[typing,setTyping]=useState(false),[form,setForm]=useState(false),[draft,setDraft]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[history,setHistory]=useState<Complaint[]|null>(null),[picker,setPicker]=useState(false),[menu,setMenu]=useState(false),[notice,setNotice]=useState('');
  const [unread,setUnread]=useState(0),[selectedComplaint,setSelectedComplaint]=useState<string|null>(null);
- useEffect(()=>{let live=true;setUnread(0);setSelectedComplaint(null);if(!customerKey)return;const load=()=>chatRequest<{count:number}>('/chatbot/complaints/unread').then(r=>{if(live)setUnread(r.count)}).catch(()=>{});void load();const id=window.setInterval(load,30000);window.addEventListener('focus',load);return()=>{live=false;window.clearInterval(id);window.removeEventListener('focus',load)}},[customerKey]);
+ useEffect(()=>{let live=true;setUnread(0);setSelectedComplaint(null);if(!customerKey)return;const load=()=>chatRequest<{count:number}>('/chatbot/complaints/unread').then(r=>{if(live)setUnread(r.count)}).catch(()=>{});const stop=visiblePoll(load,60000);return()=>{live=false;stop();}},[customerKey]);
  const timer=useRef<ReturnType<typeof setTimeout>|null>(null),scroll=useRef<HTMLDivElement>(null),input=useRef<HTMLTextAreaElement>(null),generation=useRef(0),started=useRef(false);
- useEffect(()=>{Object.values(mascotUrls).forEach(src=>{const image=new Image();image.src=src;})},[]);
+ 
  useEffect(()=>{let live=true;chatRequest<ChatConfig>('/chatbot').then(c=>{if(live)setConfig(c)}).catch(()=>{});return()=>{live=false;if(timer.current)clearTimeout(timer.current);generation.current++}},[]);
  useEffect(()=>{scroll.current?.scrollTo({top:scroll.current.scrollHeight,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})},[messages,typing,form,history,busy,open]);
  useEffect(()=>{generation.current++;started.current=false;setHistory(null);setDraft('');setError('');setForm(false);setPath([]);setMessages([]);setTyping(false);setBusy(false);setPicker(false);setMenu(false);setNotice('');if(timer.current)clearTimeout(timer.current)},[customerKey]);

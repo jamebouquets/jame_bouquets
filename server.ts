@@ -1,3 +1,4 @@
+import {pollRevision,catalogueFields,orderFields,unchanged} from './server/pollRevision';
 import { retryIdentity, recoverCheckout } from './server/checkoutRetry';
 import { shadowfaxEstimates } from './shared/shadowfaxEstimates';
 import {validSignupPassword} from './shared/signupPassword';
@@ -297,13 +298,16 @@ async function requireOwner(req:express.Request,res:express.Response,next:expres
   catch{return res.status(503).json({success:false,error:'Owner authentication unavailable.'});}
 }
 
-async function getCustomerAuth(req: express.Request) {
+async function verifiedCustomerSession(req: express.Request) {
   const auth=verifyToken(parseCookies(req)[CUSTOMER_COOKIE]);
   if(auth?.role!=='customer'||!auth.email)return null;
   const account=await mongoFindCustomerByEmail(auth.email);
   if(!account||String(account.sessionVersion||'')!==String(auth.sessionVersion||''))return null;
   if(account.bannedUntil==='permanent'||Date.parse(account.bannedUntil||'')>Date.now())return null;
-  return auth;
+  return {auth,account};
+}
+async function getCustomerAuth(req: express.Request) {
+  return (await verifiedCustomerSession(req))?.auth ?? null;
 }
 
 // Configure Cloudinary using environment variables only (no hardcoded credentials)
@@ -1070,7 +1074,7 @@ async function startServer() {
       const remember=req.body.rememberMe===true||created;
       const ttl=remember?2592000:86400;
       setAuthCookie(res,CUSTOMER_COOKIE,signToken({role:'customer',email,sessionVersion:user.sessionVersion||''},ttl),remember?ttl:undefined);
-      if(created&&marketingSubscribed(user.marketingPreference))void getMongoDb().then(db=>db&&syncMarketingIfConfigured(db)).catch(()=>{});
+      if(created&&marketingSubscribed(user.marketingPreference))void getMongoDb().then(db=>db&&syncMarketingIfConfigured(db,user.email)).catch(()=>{});
       return res.json({success:true,user,created});
     } catch {return res.status(401).json({error:'Google sign-in could not be verified.'});}
   });
@@ -1083,7 +1087,7 @@ async function startServer() {
     try {
       const user=await mongoCompleteBasicDetails(auth.email,name.trim(),phone.trim(),consent,recordMarketingPreference(req.body?.marketingConsent,'signup')||undefined);
       if(!user)return res.status(409).json({error:'Your profile could not be completed. Sign in and try again.'});
-      if(marketingSubscribed(user.marketingPreference))void getMongoDb().then(db=>db&&syncMarketingIfConfigured(db)).catch(()=>{});
+      if(marketingSubscribed(user.marketingPreference))void getMongoDb().then(db=>db&&syncMarketingIfConfigured(db,auth.email)).catch(()=>{});
       return res.json({success:true,user});
     }catch{return res.status(503).json({error:'Could not save details. Please retry.'});}
   });
@@ -1106,7 +1110,7 @@ async function startServer() {
       if (!saved) return res.status(503).json({ success: false, connected: false, error: 'Database is unavailable. Please try again.' });
       const token = signToken({ role: 'customer', email: normalizedEmail,sessionVersion:saved.sessionVersion||'' }, 60 * 60 * 24 * 30);
       setAuthCookie(res, CUSTOMER_COOKIE, token, 60 * 60 * 24 * 30);
-      if(!staged&&marketingSubscribed(saved.marketingPreference))void getMongoDb().then(db=>db&&syncMarketingIfConfigured(db)).catch(()=>{});
+      if(!staged&&marketingSubscribed(saved.marketingPreference))void getMongoDb().then(db=>db&&syncMarketingIfConfigured(db,normalizedEmail)).catch(()=>{});
       return res.json({ success: true, connected: true, user: saved });
     } catch (err: any) {
       if (err?.code === 11000) return existingSignup(res);
@@ -1171,15 +1175,13 @@ async function startServer() {
 
   app.post('/api/customers/logout', requireClientHeader, (req, res) => { clearAuthCookie(res, CUSTOMER_COOKIE); return res.json({ success: true }); });
   app.get('/api/customers/session', async (req, res) => {
-    const auth = await getCustomerAuth(req);
-    if (!auth || auth.role !== 'customer' || !auth.email) return res.json({ authenticated: false });
+    res.set('Cache-Control','private, no-store');
     try {
-      const customer = await mongoFindCustomerByEmail(auth.email);
-      if (!customer) {
-        clearAuthCookie(res, CUSTOMER_COOKIE);
-        return res.json({ authenticated: false });
-      }
-      return res.json({ authenticated: true, user: customer });
+      if(req.query.storefront==='1' && await getOwnerAuth(req))
+        return res.json({owner:true,authenticated:false});
+      const session=await verifiedCustomerSession(req);
+      const role=req.query.storefront==='1'?{owner:false}:{};
+      return res.json(session?{...role,authenticated:true,user:session.account}:{...role,authenticated:false});
     } catch (err: any) {
       return res.status(500).json({ authenticated: false, error: 'Request failed. Please try again.' });
     }
@@ -1211,7 +1213,7 @@ async function startServer() {
       }
       if(!await mongoSetMarketingPreference(auth.email,preference))return res.status(409).json({error:'Email preference could not be saved for this account.'});
       if(!preference.subscribed){try{await removeMarketingContact(auth.email,true);}catch{/* Pre-dispatch reconciliation retries removal. */}}
-      if(preference.subscribed)void getMongoDb().then(db=>db&&syncMarketingIfConfigured(db)).catch(()=>{});
+      if(preference.subscribed)void getMongoDb().then(db=>db&&syncMarketingIfConfigured(db,auth.email)).catch(()=>{});
       return res.json({subscribed:preference.subscribed,pending:false,campaignsEnabled:marketingEnabled()});
     }catch{return res.status(503).json({error:'Could not save email preferences.'});}
   });
@@ -1493,13 +1495,18 @@ async function startServer() {
     return collection.findOne({key:'homepage'});
   };
   // Public home content is always the last published version, never an owner's draft.
-  app.get('/api/site-content', async (_req, res) => {
+  app.get('/api/site-content', async (req, res) => {
     try {
       const database = await getMongoDb();
       if (!database) return res.status(503).json({ success: false, error: 'Homepage settings are temporarily unavailable.' });
-      const doc = await promoteScheduledSite(database);
       res.set('Cache-Control', 'no-store');
-      return res.json({ success: true, content: sanitizeSiteContent(doc?.published || DEFAULT_SITE_CONTENT) });
+      if(typeof req.query.known==='string'){
+        const head=await database.collection('site_content').findOne({key:'homepage'},{projection:{publishedRevision:1,'scheduled.at':1}});
+        if(String(head?.publishedRevision??0)===req.query.known && (!head?.scheduled?.at||head.scheduled.at>new Date().toISOString()))
+          return res.json({success:true,unchanged:true});
+      }
+      const doc = await promoteScheduledSite(database);
+      return res.json({ success: true, revision:String(doc?.publishedRevision??0), content: sanitizeSiteContent(doc?.published || DEFAULT_SITE_CONTENT) });
     } catch (error) {
       console.error('Site content fetch error:', error);
       return res.status(500).json({ success: false, error: 'Unable to load homepage settings.' });
@@ -1811,9 +1818,15 @@ async function startServer() {
 
   app.get('/api/bouquets', async (req, res) => {
     try {
+      res.set('Cache-Control','private, no-store');
+      if(req.query.known){
+        const database=await getMongoDb();
+        if(database&&await unchanged(database.collection('products'),req.query.known,catalogueFields))
+          return res.json({success:true,connected:true,unchanged:true});
+      }
       const bouquets = await mongoGetBouquets();
       if (bouquets === null) return res.status(503).json({ success: false, connected: false, bouquets: [] });
-      return res.json({ success: true, connected: true, bouquets });
+      return res.json({ success: true, connected: true, revision:pollRevision(bouquets,catalogueFields), bouquets });
     } catch (err: any) { return res.status(500).json({ success: false, error: 'Request failed. Please try again.' }); }
   });
 
@@ -2121,9 +2134,15 @@ async function startServer() {
   // Owner-only full order list.
   app.get('/api/orders', requireOwner, async (req, res) => {
     try {
+      res.set('Cache-Control','private, no-store');
+      if(req.query.known){
+        const database=await getMongoDb();
+        if(database&&await unchanged(database.collection('orders'),req.query.known,orderFields))
+          return res.json({success:true,connected:true,unchanged:true});
+      }
       const orders = await mongoGetOrders();
       if (orders === null) return res.status(503).json({ success: false, connected: false, orders: [] });
-      return res.json({ success: true, connected: true, orders });
+      return res.json({ success: true, connected: true, revision:pollRevision(orders,orderFields), orders });
     } catch (err: any) { return res.status(500).json({ success: false, error: 'Request failed. Please try again.' }); }
   });
 
@@ -2957,11 +2976,15 @@ async function startServer() {
   async function drainOrderMail(){
     if(orderMailBusy||!AGENTMAIL_API_KEY||!AGENTMAIL_ORDERS_INBOX_ID)return;
     orderMailBusy=true;
-    try{const db=await getMongoDb();if(!db)return;const orders=db.collection('orders'),branding=await mongoGetSettings();
-      for(const event of ORDER_MAIL_EVENTS){
-        const key='orderMailState.'+event;
-        const batch=await orders.find({orderMailEvents:event,[key]:{$exists:false}}).sort({updatedAt:1}).limit(10).toArray();
-        for(const order of batch){
+    try{const db=await getMongoDb();if(!db)return;const orders=db.collection('orders');
+      const pending=ORDER_MAIL_EVENTS.map(event=>({orderMailEvents:event,['orderMailState.'+event]:{$exists:false}}));
+      const batch=await orders.find({$or:pending}).sort({updatedAt:1}).limit(10).toArray();
+      if(!batch.length)return;
+      const branding=await mongoGetSettings();
+      for(const order of batch){
+        for(const event of ORDER_MAIL_EVENTS){
+          if(!order.orderMailEvents?.includes(event)||order.orderMailState?.[event])continue;
+          const key='orderMailState.'+event;
           const at=new Date().toISOString();
           const lock=await orders.updateOne({_id:order._id,orderMailEvents:event,[key]:{$exists:false}},{$set:{[key]:{state:'sending',attemptedAt:at}}});if(!lock.modifiedCount)continue;
           const recipient=String(order.authenticatedCustomer?order.customerEmail:order.customer?.email||order.customerEmail||'').trim();
@@ -3082,11 +3105,14 @@ async function startServer() {
     app.get('*', (_req, res) => res.status(404).sendFile(path.join(distPath, '404.html')));
   }
 
-  setInterval(()=>void getMongoDb().then(db=>db&&promoteScheduledSite(db)).catch(()=>{}),30000).unref();
+  setInterval(()=>void getMongoDb().then(async db=>{
+    if(db && await db.collection('site_content').findOne({key:'homepage','scheduled.at':{$lte:new Date().toISOString()}},{projection:{_id:1}}))
+      await promoteScheduledSite(db);
+  }).catch(()=>{}),30000).unref();
   startShadowfaxReconciliation(trackingOrders);
 
   void getMongoDb().then(db=>db&&syncMarketingIfConfigured(db)).catch(()=>{});
-  setInterval(()=>{void getMongoDb().then(db=>db&&syncMarketingIfConfigured(db)).catch(()=>{});},120000).unref();
+  setInterval(()=>{void getMongoDb().then(db=>db&&syncMarketingIfConfigured(db)).catch(()=>{});},3600000).unref();
   void drainOrderMail();setInterval(()=>void drainOrderMail(),30000).unref();
   void processDueAccountDeletions().catch(()=>{});
   setInterval(()=>void processDueAccountDeletions().catch(()=>{}),15*60*1000).unref();

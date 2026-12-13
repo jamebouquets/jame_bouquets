@@ -1,3 +1,4 @@
+import {visiblePoll} from './services/visiblePoll';
 import JameChatbot from './components/JameChatbot';
 import LegacyAppUpdate from './components/LegacyAppUpdate';
 import {useAppAppearance} from './services/appAppearance';
@@ -42,7 +43,7 @@ import {
   apiGetBouquets,
   apiGetOrders,
   apiGetMyOrders,
-  apiCustomerSession,
+  storefrontSession,
   apiLogoutCustomer,
   apiCreateOrder,
   apiUpdateOrderStatus,
@@ -57,7 +58,7 @@ import {
   apiGetReviewHighlights,
   type ProductReview,
   type ReviewSummary,
-  apiGetPublishedSiteContent,
+  publishedSnapshot,
 } from './services/api';
 
 // Components
@@ -136,6 +137,8 @@ export default function App() {
   const [bouquets, setBouquets] = useState<RibbonBouquet[]>([]);
   const [catalogStatus, setCatalogStatus] = useState<'loading' | 'ready' | 'offline'>('loading');
   const [siteContent, setSiteContent] = useState<SiteContent>(() => initialPublished ?? DEFAULT_SITE_CONTENT);
+  const publishedVersion=useRef<string|undefined>(undefined);
+  const catalogVersion=useRef<string|undefined>(undefined);
   const [publishedReady, setPublishedReady] = useState(Boolean(initialPublished));
   // The catalogue can continue loading below the hero. Do not hide the published page.
   useEffect(()=>{if(!publishedReady)return;let second=0;const first=requestAnimationFrame(()=>{second=requestAnimationFrame(()=>{const splash=document.getElementById('jb-boot-splash');if(splash){splash.classList.add('jb-boot-leaving');window.setTimeout(()=>splash.remove(),250);}});});return()=>{cancelAnimationFrame(first);cancelAnimationFrame(second);};},[publishedReady]);
@@ -151,8 +154,9 @@ export default function App() {
     if (embeddedPublished) { cachePublished(embeddedPublished); return; }
     let active = true;
     const timeout = window.setTimeout(() => { if (active) setPublishedReady(true); }, 1800);
-    apiGetPublishedSiteContent().then(content => {
-      if (!active) return;
+    publishedSnapshot().then(({content,revision}) => {
+      if (!active||!content) return;
+      publishedVersion.current=revision;
       cachePublished(content);
       setSiteContent(content);
     }).catch(() => {}).finally(() => {
@@ -386,7 +390,7 @@ export default function App() {
       try {
         await Promise.all([
           apiGetBouquets().then(bRes => {
-            if (bRes.connected) { setBouquets(bRes.bouquets); setCatalogStatus('ready'); }
+            if (bRes.connected) { catalogVersion.current=bRes.revision; setBouquets(bRes.bouquets); setCatalogStatus('ready'); }
             else setCatalogStatus('offline');
           }),
           apiGetSettings().then(sRes => {
@@ -397,19 +401,13 @@ export default function App() {
     };
     const initRemoteData = async () => {
       try {
-        const owner = await ownerSession();
-        if (owner.authenticated) {
+        const session = studioPreview
+          ? {owner:(await ownerSession()).authenticated,user:undefined}
+          : await storefrontSession();
+        if (session.owner) {
           setIsOwner(true);
           if (window.location.search.includes('owner=dashboard')) setIsOwnerView(true);
-          if(!studioPreview){const oRes = await apiGetOrders(); if (oRes.connected) setOrders(oRes.orders);}
-        } else if (!studioPreview) {
-          const customer = await apiCustomerSession();
-          if (customer.authenticated && customer.user) {
-            setUser(customer.user);
-            const oRes = await apiGetMyOrders();
-            if (oRes.connected) setOrders(oRes.orders);
-          }
-        }
+        } else if (session.user) setUser(session.user);
       } catch (e) {
         setIsOwner(false);
       } finally {
@@ -418,29 +416,47 @@ export default function App() {
     };
     void loadCatalogue();
     void initRemoteData();
-    const reviewTimer=window.setTimeout(refreshReviewDisplays,1200);
-
-    const refreshCatalog = async () => { const response = await apiGetBouquets(); if (response.connected) { setBouquets(response.bouquets); setCatalogStatus('ready'); } else setCatalogStatus('offline'); }
-    const onVisible = () => { if (document.visibilityState === 'visible') void refreshCatalog(); };
-    document.addEventListener('visibilitychange', onVisible);
-    const poll = window.setInterval(onVisible, 30000);
+    const stop=visiblePoll(async()=>{
+      const response=await apiGetBouquets(catalogVersion.current);
+      if(!response.connected)return;
+      if(!response.unchanged){
+        catalogVersion.current=response.revision;
+        setBouquets(response.bouquets);
+      }
+      setCatalogStatus('ready');
+    },90000,false);
     return () => {
       window.removeEventListener('jg_storage_update', handleStorageChange);
-      document.removeEventListener('visibilitychange', onVisible);
-      window.clearInterval(poll);
-      window.clearTimeout(reviewTimer);
+      stop();
     };
   }, []);
 
-  useEffect(() => {
-    const sync = () => {
-      if (studioPreview || document.visibilityState !== 'visible') return;
-      void apiGetPublishedSiteContent().then(content => { cachePublished(content); setSiteContent(current => JSON.stringify(current) === JSON.stringify(content) ? current : content); }).catch(() => {});
-    };
-    document.addEventListener('visibilitychange', sync);
-    const timer = window.setInterval(sync, 120000);
-    return () => { document.removeEventListener('visibilitychange', sync); window.clearInterval(timer); };
-  }, []);
+  const summaryLoaded=useRef(false),highlightsLoaded=useRef(false);
+  useEffect(()=>{
+    if(adminWorkspace||profileOpen||trackingPage||customOrdersOpen)return;
+    const timer=window.setTimeout(()=>{
+      if(!summaryLoaded.current){
+        summaryLoaded.current=true;
+        void apiGetReviewSummaries().then(setReviewSummaries).catch(()=>{summaryLoaded.current=false;});
+      }
+      if(!productId&&!allProducts&&!highlightsLoaded.current){
+        highlightsLoaded.current=true;
+        void apiGetReviewHighlights().then(setReviewHighlights).catch(()=>{highlightsLoaded.current=false;});
+      }
+    },1200);
+    return ()=>window.clearTimeout(timer);
+  },[adminWorkspace,profileOpen,trackingPage,customOrdersOpen,productId,allProducts]);
+
+  useEffect(()=>{
+    if(studioPreview||editorRoute)return;
+    return visiblePoll(async()=>{
+      const {content,revision}=await publishedSnapshot(publishedVersion.current);
+      if(!content)return;
+      publishedVersion.current=revision;
+      cachePublished(content);
+      setSiteContent(content);
+    },120000,false);
+  },[studioPreview,editorRoute]);
 
   useEffect(() => {
     if (studioPreview||window.location.pathname.startsWith('/pages/')) return;
@@ -456,24 +472,33 @@ export default function App() {
     });
   }, [siteContent.seo, editorRoute, productId, bouquets, allProducts, studioPreview, isOwnerView, catalogStatus, storeSettings.logoUrl, reviewSummaries, trackingPage, profileOpen]);
 
-  // Keep the order queue current while the admin is viewing the dashboard.
-  useEffect(() => {
-    if (!isOwner) return;
-    const refreshOrders = async () => {
-      if (document.visibilityState !== 'visible') return;
-      const res = await apiGetOrders();
-      if (res.connected) setOrders(res.orders);
-    };
-    const refreshOnFocus = () => { void refreshOrders(); };
-    document.addEventListener('visibilitychange', refreshOnFocus);
-    const interval = window.setInterval(refreshOrders, 30000);
-    void refreshOrders();
-    return () => {
-      document.removeEventListener('visibilitychange', refreshOnFocus);
-      window.clearInterval(interval);
-    };
-  }, [isOwner]);
+  // Fetch private order history only on surfaces that use it.
+  const historyUser=!studioPreview&&!isOwner&&(profileOpen||trackingPage||trackingModalOpen)?activeUser?.id:undefined;
+  const [loadedHistory,setLoadedHistory]=useState<string>();
+  const historyLoading=!!historyUser&&loadedHistory!==historyUser;
+  useEffect(()=>{
+    let live=true;
+    if(!historyUser){setLoadedHistory(undefined);return;}
+    void apiGetMyOrders().then(result=>{
+      if(!live)return;
+      if(result.connected)setOrders(result.orders);
+      else showToast('Order history unavailable. Please refresh to retry.');
+      setLoadedHistory(historyUser);
+    });
+    return ()=>{live=false;};
+  },[historyUser]);
 
+  useEffect(()=>{
+    if(!isOwner||!isOwnerView||studioPreview)return;
+    let live=true,known:string|undefined;
+    const stop=visiblePoll(async()=>{
+      const result=await apiGetOrders(known);
+      if(!live||!result.connected||result.unchanged)return;
+      known=result.revision;
+      setOrders(result.orders);
+    },30000);
+    return ()=>{live=false;stop();};
+  },[isOwner,isOwnerView,studioPreview]);
   const logoutProfileCustomer=async()=>{await apiLogoutCustomer();setActiveUser(null);setUser(null);setOrders([]);setPreselectedTrackingId(undefined);showToast('Logged out of customer account.');};
   // Sync cart to storage when modified
   const updateCart = (newItems: CartItem[]) => {
@@ -640,14 +665,14 @@ export default function App() {
     setIsOwner(true);
     setOwnerChecked(true);
     setIsOwnerView(!editorRoute);
-    const oRes = await apiGetOrders();
-    if (oRes.connected) setOrders(oRes.orders);
+
     showToast('Owner mode verified! Welcome to the owner dashboard.');
   };
 
   const handleLogoutOwner = async () => {
     await ownerLogout();
     setIsOwner(false);
+    setOrders([]);
     setIsOwnerView(false);
     showToast('Signed out of owner mode.');
   };
@@ -1134,12 +1159,12 @@ export default function App() {
           {/* Header & Navigation */}
           {overlayNavigation ? <div className="seasonal-hero-shell seasonal-fixed-nav">{storefrontNavigation}</div> : storefrontNavigation}
           {pro.pages.some(p=>p.enabled&&p.showInNav)&&<nav aria-label="Campaign pages" data-flow-box="navbar.campaigns" className="flex flex-wrap justify-center gap-4 border-b border-current/10 px-3 py-2 text-xs">{pro.pages.filter(p=>p.enabled&&p.showInNav).map(p=><a key={p.id} href={'/pages/'+p.slug} className="hover:underline">{p.title}</a>)}</nav>}
-          {trackingPage ? (!ownerChecked&&!studioPreview?<AccountLoading/>:<Suspense fallback={<AccountLoading/>}><OrderTrackingModal isOpen page onClose={()=>window.location.assign('/')} orders={orders} activeUser={activeUser} storeSettings={storeSettings} preselectedOrderId={preselectedTrackingId} onSignIn={()=>openAuth('login')}/></Suspense>) : customOrdersOpen ? (!ownerChecked&&!studioPreview?<AccountLoading/>:<CustomOrdersPage theme={siteContent.theme} pricing={storeSettings.customPricing} deliveryFee={storeSettings.customPricing?.deliveryFee ?? storeSettings.deliveryFee} user={activeUser} orders={orders} onBack={goHome} onSignIn={()=>setAuthModalOpen(true)} onTrack={id=>{setPreselectedTrackingId(id);setTrackingModalOpen(true);}} onSubmit={async payload=>{
+          {trackingPage ? ((!ownerChecked||historyLoading)&&!studioPreview?<AccountLoading/>:<Suspense fallback={<AccountLoading/>}><OrderTrackingModal isOpen page onClose={()=>window.location.assign('/')} orders={orders} activeUser={activeUser} storeSettings={storeSettings} preselectedOrderId={preselectedTrackingId} onSignIn={()=>openAuth('login')}/></Suspense>) : customOrdersOpen ? ((!ownerChecked||historyLoading)&&!studioPreview?<AccountLoading/>:<CustomOrdersPage theme={siteContent.theme} pricing={storeSettings.customPricing} deliveryFee={storeSettings.customPricing?.deliveryFee ?? storeSettings.deliveryFee} user={activeUser} orders={orders} onBack={goHome} onSignIn={()=>setAuthModalOpen(true)} onTrack={id=>{setPreselectedTrackingId(id);setTrackingModalOpen(true);}} onSubmit={async payload=>{
             if(studioPreview)throw new Error('Preview cannot submit enquiries.');
             const result=await apiSendCustomEnquiry(payload);
-            void apiGetMyOrders().then(response=>{if(response.connected)setOrders(response.orders);}).catch(()=>{});
+
             return {orderNumber:result.orderNumber};
-          }}/>) : landingSlug ? (landing?<StudioLanding key={landing.id} page={landing} pro={pro} products={bouquets} preview={studioPreview} onProduct={navigateToProduct}/>:<main className="mx-auto max-w-3xl p-12 text-center"><h1 className="text-2xl">Page unavailable</h1><a href="/all-products" className="mt-4 inline-block underline">Browse products</a></main>) : !studioPreview&&window.location.pathname.replace(/\/$/,'')==='/vipmembersfaq' ? <main className="mx-auto min-h-[55vh] max-w-3xl px-6 py-16 text-center"><h1 className="font-serif text-3xl">VIP Membership</h1><p className="mt-4 text-sm">Membership information is coming soon.</p><a className="mt-6 inline-block underline text-sm" href="/profile#rewards">View my rewards</a></main> : profileOpen&&studioPreview ? <ProfilePage preview user={{id:'studio-sample',name:'Sample Customer',email:'preview@example.invalid',createdAt:'2026-01-01'}} orders={[]} products={bouquets} wishlist={[]} onRemove={()=>{}} onTrack={()=>{}} onSignIn={()=>{}} onReview={()=>{}} onUser={()=>{}} onAdd={()=>{}} design={getProfileDesign(siteContent.profileDesign,siteContent.theme,siteContent.studioThemes.active)}/> : profileOpen&&!studioPreview ? (!ownerChecked?<AccountLoading/>:activeUser?<ProfilePage design={getProfileDesign(siteContent.profileDesign,siteContent.theme,siteContent.studioThemes.active)} key={activeUser.id} user={activeUser} orders={orders} products={bouquets} recentlyViewed={recentlyViewed} onLogout={()=>void logoutProfileCustomer()} wishlist={wishlist.ids} onRemove={id=>void wishlist.toggle(id)} onTrack={id=>window.location.assign('/track-order?track='+encodeURIComponent(id))} onSignIn={()=>setAuthModalOpen(true)} onReview={refreshReviewDisplays} onUser={setUser} onAdd={handleAddToCart}/>:<main className="mx-auto max-w-xl p-8 text-center"><h1 className="text-2xl">My account</h1><p className="my-4 text-sm">{ownerChecked?'Sign in to manage your account.':'Checking session…'}</p>{ownerChecked&&<button className="bg-[#650c2c] px-5 py-3 text-white" onClick={()=>setAuthModalOpen(true)}>Sign in</button>}</main>) : productId ? (
+          }}/>) : landingSlug ? (landing?<StudioLanding key={landing.id} page={landing} pro={pro} products={bouquets} preview={studioPreview} onProduct={navigateToProduct}/>:<main className="mx-auto max-w-3xl p-12 text-center"><h1 className="text-2xl">Page unavailable</h1><a href="/all-products" className="mt-4 inline-block underline">Browse products</a></main>) : !studioPreview&&window.location.pathname.replace(/\/$/,'')==='/vipmembersfaq' ? <main className="mx-auto min-h-[55vh] max-w-3xl px-6 py-16 text-center"><h1 className="font-serif text-3xl">VIP Membership</h1><p className="mt-4 text-sm">Membership information is coming soon.</p><a className="mt-6 inline-block underline text-sm" href="/profile#rewards">View my rewards</a></main> : profileOpen&&studioPreview ? <ProfilePage preview user={{id:'studio-sample',name:'Sample Customer',email:'preview@example.invalid',createdAt:'2026-01-01'}} orders={[]} products={bouquets} wishlist={[]} onRemove={()=>{}} onTrack={()=>{}} onSignIn={()=>{}} onReview={()=>{}} onUser={()=>{}} onAdd={()=>{}} design={getProfileDesign(siteContent.profileDesign,siteContent.theme,siteContent.studioThemes.active)}/> : profileOpen&&!studioPreview ? (!ownerChecked||historyLoading?<AccountLoading/>:activeUser?<ProfilePage design={getProfileDesign(siteContent.profileDesign,siteContent.theme,siteContent.studioThemes.active)} key={activeUser.id} user={activeUser} orders={orders} products={bouquets} recentlyViewed={recentlyViewed} onLogout={()=>void logoutProfileCustomer()} wishlist={wishlist.ids} onRemove={id=>void wishlist.toggle(id)} onTrack={id=>window.location.assign('/track-order?track='+encodeURIComponent(id))} onSignIn={()=>setAuthModalOpen(true)} onReview={refreshReviewDisplays} onUser={setUser} onAdd={handleAddToCart}/>:<main className="mx-auto max-w-xl p-8 text-center"><h1 className="text-2xl">My account</h1><p className="my-4 text-sm">{ownerChecked?'Sign in to manage your account.':'Checking session…'}</p>{ownerChecked&&<button className="bg-[#650c2c] px-5 py-3 text-white" onClick={()=>setAuthModalOpen(true)}>Sign in</button>}</main>) : productId ? (
             bouquets.find(item => item.id === productId) ? (
               <ProductPage key={productId}
                 accountId={activeUser?.id} savedPin={activeUser?.savedDeliveryAddresses?.[0]?.pincode}
@@ -1299,7 +1324,7 @@ renderCatalogue(true)
 
       {/* Order Tracking Modal (Order Placed | Pending | Delivered | Cancelled) */}
       {trackingModalOpen && !trackingPage && (
-        !ownerChecked&&!studioPreview?<AccountLoading modal/>:<OrderTrackingModal
+        (!ownerChecked||historyLoading)&&!studioPreview?<AccountLoading modal/>:<OrderTrackingModal
           isOpen={trackingModalOpen}
           onClose={() => setTrackingModalOpen(false)}
           orders={studioPreview?[]:orders}
@@ -1320,8 +1345,7 @@ renderCatalogue(true)
           onAdminLoginSuccess={handleOwnerLoginSuccess}
           onLoginSuccess={async (u) => {
             setUser(u);
-            const oRes = await apiGetMyOrders();
-            setOrders(oRes.connected ? oRes.orders : []);
+            setOrders([]);
             showToast(`Welcome back, ${u.name}!`);
           }}
           onRegisterSuccess={() => {

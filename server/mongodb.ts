@@ -22,7 +22,7 @@ let activeDbName = DEFAULT_DB_NAME;
 
 let client: MongoClient | null = null;
 let db: Db | null = null;
-let isConnecting = false;
+let connecting:Promise<Db|null>|undefined;
 let lastConnectionError: string | null = null;
 
 
@@ -133,6 +133,12 @@ export function getActiveMongoConfig() {
  * Connect to MongoDB Atlas
  */
 export async function getMongoDb(): Promise<Db | null> {
+  if(db && client)return db;
+  if(!connecting)connecting=connectOnce().finally(()=>{connecting=undefined;});
+  return connecting;
+}
+
+async function connectOnce():Promise<Db|null>{
   const uri = activeUri;
   if (!uri) {
     return null;
@@ -142,12 +148,6 @@ export async function getMongoDb(): Promise<Db | null> {
     return db;
   }
 
-  if (isConnecting) {
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    if (db) return db;
-  }
-
-  isConnecting = true;
   try {
     const mongoClient = new MongoClient(uri, {
       serverSelectionTimeoutMS: 5000,
@@ -196,8 +196,6 @@ export async function getMongoDb(): Promise<Db | null> {
     client = null;
     db = null;
     return null;
-  } finally {
-    isConnecting = false;
   }
 }
 

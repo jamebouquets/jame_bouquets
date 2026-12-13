@@ -1,3 +1,4 @@
+import {visiblePoll} from '../services/visiblePoll';
 import {chatRequest as chatbotRequest} from '../services/chatbot';
 import ChatbotAdmin from './ChatbotAdmin';
 import GrievancePanel from './GrievancePanel';
@@ -107,7 +108,7 @@ export default function OwnerDashboard({
   const [activeTab, setActiveTab] = useState<'orders' | 'catalog' | 'stock' | 'customers' | 'coupons' | 'rewards' | 'rewardCustomers' | 'accountDeletion' | 'reviews' | 'blog' | 'about' | 'seoCollections' | 'customPricing' | 'grievances' | 'chatbot' | 'marketing' | 'settings'>('orders');
   const [newComplaintCount,setNewComplaintCount]=useState(0);
   const [complaintRefresh,setComplaintRefresh]=useState(0);
-  useEffect(()=>{let live=true;const refresh=()=>chatbotRequest<{count:number}>('/admin/chatbot/complaints/count').then(r=>{if(live)setNewComplaintCount(r.count)}).catch(()=>{});void refresh();const id=window.setInterval(refresh,30000);window.addEventListener('focus',refresh);return()=>{live=false;window.clearInterval(id);window.removeEventListener('focus',refresh)}},[complaintRefresh]);
+  useEffect(()=>{let live=true;const refresh=()=>chatbotRequest<{count:number}>('/admin/chatbot/complaints/count').then(r=>{if(live)setNewComplaintCount(r.count)}).catch(()=>{});const stop=visiblePoll(refresh,30000);return()=>{live=false;stop();}},[complaintRefresh]);
   const [statusFilter, setStatusFilter] = useState<'ALL' | OrderStatus>('ALL');
   const [catalogSearch,setCatalogSearch]=useState('');
   const [orderSearch, setOrderSearch] = useState('');

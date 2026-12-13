@@ -42,6 +42,13 @@ export interface SiteEditorPayload {
   history: SiteEditorVersion[];
 }
 
+const knownQuery=(known?:string)=>known?'?known='+encodeURIComponent(known):'';
+export async function publishedSnapshot(known?:string){
+  const res=await fetch(API_URL+'/api/site-content'+knownQuery(known),{cache:'no-store'});
+  const data=await parseResponse<{content?:SiteContent;revision?:string;unchanged?:boolean}>(res);
+  return {revision:data.revision??known,content:data.unchanged?undefined:sanitizeSiteContent(data.content||DEFAULT_SITE_CONTENT)};
+}
+
 // Coalesce simultaneous reads of the public layout, without persisting stale results.
 let publishedSiteRequest: Promise<SiteContent> | undefined;
 export function apiGetPublishedSiteContent(): Promise<SiteContent> {
@@ -197,6 +204,14 @@ export async function apiLoginCustomer(email: string, password?: string, otp?: s
   } catch (err: any) { return { success: false, connected: false, error: err.message, fallbackToClient: false }; }
 }
 
+export async function storefrontSession():Promise<{owner:boolean;user?:UserAccount}>{
+  const res=await fetch(API_URL+'/api/customers/session?storefront=1',{credentials:'include',cache:'no-store'});
+  const data=await parseResponse<{owner?:boolean;authenticated:boolean;user?:UserAccount}>(res);
+  // Older backends only return the customer session during a rolling deployment.
+  const owner=data.owner??(await ownerSession()).authenticated;
+  return {owner,user:!owner&&data.authenticated?data.user:undefined};
+}
+
 export async function apiCustomerSession() {
   try {
     const res = await fetch(`${API_URL}/api/customers/session`, { credentials: 'include' });
@@ -252,11 +267,11 @@ export function normalizeCatalogProducts(value: unknown): RibbonBouquet[] {
   });
 }
 
-export async function apiGetBouquets(): Promise<{ connected: boolean; bouquets: RibbonBouquet[] }> {
+export async function apiGetBouquets(known?:string): Promise<{ revision?:string; unchanged?:boolean; connected: boolean; bouquets: RibbonBouquet[] }> {
   try {
-    const res = await fetch(`${API_URL}/api/bouquets`);
+    const res = await fetch(`${API_URL}/api/bouquets${knownQuery(known)}`);
     const data = await parseResponse<any>(res);
-    return { connected: data.connected === true, bouquets: normalizeCatalogProducts(data.bouquets) };
+    return { revision:data.revision, unchanged:data.unchanged, connected: data.connected === true, bouquets: normalizeCatalogProducts(data.bouquets) };
   } catch { return { connected: false, bouquets: [] }; }
 }
 
@@ -352,11 +367,11 @@ export async function apiDeleteBouquet(id: string): Promise<ProductMutationRespo
   } catch (err: any) { return { success: false, error: err?.message || 'Unable to delete product.' }; }
 }
 
-export async function apiGetOrders(): Promise<{ connected: boolean; orders: Order[] }> {
+export async function apiGetOrders(known?:string): Promise<{ revision?:string; unchanged?:boolean; connected: boolean; orders: Order[] }> {
   try {
-    const res = await fetch(`${API_URL}/api/orders`, { credentials: 'include' });
+    const res = await fetch(`${API_URL}/api/orders${knownQuery(known)}`, { credentials: 'include' });
     const data = await parseResponse<any>(res);
-    return { connected: data.connected ?? false, orders: data.orders || [] };
+    return { revision:data.revision, unchanged:data.unchanged, connected: data.connected ?? false, orders: data.orders || [] };
   } catch { return { connected: false, orders: [] }; }
 }
 

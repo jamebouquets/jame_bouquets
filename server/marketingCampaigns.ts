@@ -10,15 +10,15 @@ export const marketingEnabled=()=>process.env.BREVO_CAMPAIGNS_ENABLED==='true';
 let syncing:Promise<{subscribers:number;suppressed:number;removed:number}>|null=null;
 // Dedicated list: reconcile against current verified, consenting customer records only.
 // Never clear a provider blocklist or list unsubscribe marker.
-export function reconcileMarketing(db:Db){
- if(syncing)return syncing;
+export function reconcileMarketing(db:Db,onlyEmail?:string){
+ if(!onlyEmail&&syncing)return syncing;
  const work=async()=>{
   const {listId}=marketingConfig(),customers=db.collection<any>('customers'),legacy=db.collection<any>('Customerinfo');
-  const rows=await customers.find(listFilter,{projection:{email:1,marketingPreference:1,id:1}}).limit(501).toArray();
+  const rows=await customers.find(onlyEmail?{...listFilter,email:onlyEmail}:listFilter,{projection:{email:1,marketingPreference:1,id:1}}).limit(501).toArray();
   if(rows.length>500)throw Error('Subscriber count exceeds the safe reconciliation limit.');
   const eligible=new Map<string,any>(rows.filter(r=>emailOK(r.email)&&marketingSubscribed(r.marketingPreference)).map(r=>[r.email,r]));
   let remote:any[]=[];
-  for(let offset=0;offset<=1000;offset+=100){
+  for(let offset=0;!onlyEmail&&offset<=1000;offset+=100){
     const page=await brevoRequest('contacts/lists/'+listId+'/contacts?limit=100&offset='+offset);
     if(!Array.isArray(page.contacts))throw Error('Invalid list response.');
     remote.push(...page.contacts);if(page.contacts.length<100)break;
@@ -34,11 +34,11 @@ export function reconcileMarketing(db:Db){
       const filter={id:row.id,'marketingPreference.recordedAt':row.marketingPreference.recordedAt,'marketingPreference.subscribed':true};
       await customers.updateOne(filter,{$set:{marketingPreference:next}});
       await legacy.updateOne(filter,{$set:{marketingPreference:next}});
-      if(members.has(email))await removeMarketingContact(email);
+      if(onlyEmail||members.has(email))await removeMarketingContact(email);
       suppressed++;continue;
     }
     const current=await customers.findOne({...listFilter,email,'marketingPreference.recordedAt':row.marketingPreference.recordedAt});
-    if(!current||!marketingSubscribed(current.marketingPreference)){if(members.has(email))await removeMarketingContact(email);continue;}
+    if(!current||!marketingSubscribed(current.marketingPreference)){if(onlyEmail||members.has(email))await removeMarketingContact(email);continue;}
     if(!contact||!Array.isArray(contact.listIds)||!contact.listIds.includes(listId)){
       if(contact)await brevoRequest('contacts/'+encodeURIComponent(email),'PUT',{listIds:[listId]});
       else await brevoRequest('contacts','POST',{email,listIds:[listId],updateEnabled:false});
@@ -49,13 +49,30 @@ export function reconcileMarketing(db:Db){
   }
   return {subscribers,suppressed,removed};
  };
+ if(onlyEmail)return work();
  syncing=work().finally(()=>{syncing=null;});
  return syncing;
 }
-// Run after a committed opt-in; failures do not block account registration. The timer retries.
-export async function syncMarketingIfConfigured(db:Db){
+// Keep signups local to one contact. Full reconciliation still runs before campaigns.
+export async function syncMarketingIfConfigured(db:Db,email?:string){
  if(!marketingSyncConfigured())return;
- try{await reconcileMarketing(db);}catch{console.warn('Marketing subscriber synchronization deferred.');}
+ try{
+   if(email!==undefined){
+     if(emailOK(email))await reconcileMarketing(db,email.trim().toLowerCase());
+     return;
+   }
+   // Persist the last successful sweep across sleeping server restarts.
+   const jobs=db.collection<any>('background_jobs');
+   const key='brevo:'+marketingConfig().listId;
+   const now=Date.now();
+   const last=await jobs.findOne({_id:key});
+   if(last?.nextAt>now)return;
+   const lock=await jobs.updateOne({_id:key,...(last?{nextAt:last.nextAt}:{nextAt:{$exists:false}})},
+     {$set:{nextAt:now+3600000}},{upsert:!last});
+   if(!lock.modifiedCount&&!lock.upsertedCount)return;
+   await reconcileMarketing(db);
+   await jobs.updateOne({_id:key,nextAt:now+3600000},{$set:{nextAt:Date.now()+86400000}});
+ }catch{console.warn('Marketing subscriber synchronization deferred.');}
 }
 function campaigns(db:Db){return db.collection<any>('marketing_campaigns');}
 export async function saveMarketingDraft(db:Db,input:unknown){
