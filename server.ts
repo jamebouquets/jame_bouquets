@@ -1,3 +1,4 @@
+import {validSignupPassword} from './shared/signupPassword';
 import {registerChatbot} from './server/chatbot.js';
 import {calculateCodCharge} from './shared/codCharge';
 import {validIndianMobile,validSignupEmail} from './shared/customerInputValidation';
@@ -1098,7 +1099,7 @@ async function startServer() {
       if (!otpAuth || otpAuth.role !== 'otp' || !otpAuth.verified || otpAuth.email !== normalizedEmail) return res.status(401).json({ success: false, error: 'Email verification is required before creating the account.' });
       if (typeof name !== 'string' || name.trim().length < 2 || name.length > 120 || /[<>\x00-\x1f]/.test(name) || typeof email !== 'string' || email.length > 254 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(normalizedEmail) || typeof phone !== 'string' || (!staged && !validIndianMobile(phone)) || (address != null && (typeof address !== 'string' || address.length > 500 || /[<>\x00-\x1f]/.test(address))) || typeof password !== 'string' || password.length > 128) return res.status(400).json({ success: false, error: 'Invalid registration details.' });
       if (normalizedEmail === ADMIN_EMAIL || await mongoFindCustomerByEmail(normalizedEmail)) return existingSignup(res);
-      if (password.length < 8 || !/[a-z]/i.test(password) || !/[0-9]/.test(password) || !/[^a-z0-9\s]/i.test(password)) return res.status(400).json({ success: false, error: 'Use at least 8 characters with a letter, number and symbol.' });
+      if (!validSignupPassword(password)) return res.status(400).json({ success: false, error: 'Use 8–128 characters with an uppercase letter, a lowercase letter, a number and a special character.' });
       const saved = await mongoSaveCustomer({ name: String(name).trim(), email: normalizedEmail, phone: String(phone).trim(), address: String(address || '').trim(), password, isVerified: true, signupConsent, needsBasicDetails:staged, marketingPreference:recordMarketingPreference(req.body?.marketingConsent,'signup')||undefined });
       if (!saved) return res.status(503).json({ success: false, connected: false, error: 'Database is unavailable. Please try again.' });
       const token = signToken({ role: 'customer', email: normalizedEmail,sessionVersion:saved.sessionVersion||'' }, 60 * 60 * 24 * 30);
