@@ -1024,9 +1024,22 @@ async function startServer() {
   // Customers: only owner can list customers. Registration/login are public.
   app.get('/api/customers', requireOwner, async (req, res) => {
     try {
-      const customers = await mongoGetCustomers();
-      if (customers === null) return res.status(503).json({ success: false, connected: false, customers: [] });
-      return res.json({ success: true, connected: true, customers });
+      res.set('Cache-Control','private, no-store');
+      const directory=req.query.directory==='1';
+      const db=await getMongoDb();
+      if(!db)return res.sendStatus(503);
+      const [accounts,config]=await Promise.all([
+        mongoGetCustomers(),
+        directory?db.collection('vip_badges').findOne({key:'active'},{projection:{versions:1,_id:0}}):null
+      ]);
+      if(!accounts)return res.status(503).json({success:false,connected:false,customers:[]});
+      const customers=accounts.map(c=>({
+        id:c.id,customerId:c.customerId,createdAt:c.createdAt,name:c.name,email:c.email,phone:c.phone,
+        address:c.address,alternativePhone:c.alternativePhone,birthDate:c.birthDate,isVerified:c.isVerified,
+        savedDeliveryAddresses:c.savedDeliveryAddresses,addresses:c.addresses,bannedUntil:c.bannedUntil,
+        accountDeletion:c.accountDeletion,rewardRestriction:c.rewardRestriction,marketingPreference:c.marketingPreference
+      }));
+      return res.json({success:true,connected:true,customers,...(directory?{vipVersions:config?.versions??[]}:{})});
     } catch (err: any) { return res.status(500).json({ success: false, error: 'Request failed. Please try again.' }); }
   });
 

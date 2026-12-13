@@ -43,6 +43,10 @@ export function prepareBadges(input:unknown,previous:VipBadgeVersion|undefined,n
 }
 
 export function resolveVipBadge(versions:VipBadgeVersion[],orders:any[]):VipBadge{
+ return resolveVipMembership(versions,orders).badge;
+}
+export function resolveVipMembership(versions:VipBadgeVersion[],orders:any[]){
+
  const delivered=deliveredRewardOrders(orders),completed=delivered.length;
  const latest=versions.at(-1);
  const rules=currentBadges(latest).sort((a,b)=>a.orders-b.orders);
@@ -65,6 +69,7 @@ export function resolveVipBadge(versions:VipBadgeVersion[],orders:any[]):VipBadg
  const next=rules.find(r=>r.active&&r.orders>Math.max(completed,current?.orders??0));
  // Keep the legacy unranked label until the owner publishes the editable starter.
  const legacyUnranked=completed>0&&current?.id==='None'&&!latest?.rules.some(r=>r.id==='None');
- return {rank:legacyUnranked?'None':current?.rank??'Member',iconUrl:current?.iconUrl??'',completed,
+ const badge:VipBadge={rank:legacyUnranked?'None':current?.rank??'Member',iconUrl:current?.iconUrl??'',completed,
   ...(next?{nextRank:next.rank,nextOrders:next.orders}:{})};
+ return {badge,ruleId:legacyUnranked?undefined:current?.id,earned:!!current&&current.orders>0};
 }

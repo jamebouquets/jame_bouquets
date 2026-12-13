@@ -78,6 +78,7 @@ export interface CustomOrderDetails {
 }
 
 export interface Order {
+  customerId?:string;authenticatedCustomer?:boolean;
   orderMailEvents?: import('../shared/orderMail').OrderMailEvent[];
   orderMailState?: Partial<Record<import('../shared/orderMail').OrderMailEvent,import('../shared/orderMail').OrderMailState>>;
   orderConsent?: import('../shared/orderConsent').OrderConsent;
@@ -122,6 +123,7 @@ export interface Order {
 }
 
 export interface UserAccount {
+  marketingPreference?:import('../shared/marketingConsent').MarketingPreference;
   firstName?:string;lastName?:string;alternativePhone?:string;birthDate?:string;accountDeletion?:{requestedAt:string;dueAt:string};rewardRestriction?:{reason:string;restrictedAt?:string};
   avatarUrl?:string;
   bannedUntil?:string;customerId?:string;

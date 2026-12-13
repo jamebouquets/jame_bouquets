@@ -135,6 +135,31 @@ export default function OwnerDashboard({
   const [couponEditingId, setCouponEditingId] = useState<string | null>(null);
   const [couponForm, setCouponForm] = useState<Coupon>({ id: '', code: '', discountType: 'PERCENT', discountValue: 10, expiresAt: '', applicableProductIds: [], usageLimitPerCustomer: undefined, firstOrderOnly: false, active: true, createdAt: '', updatedAt: '' });
 
+  const [vipVersions,setVipVersions]=useState<import('../../shared/vipBadges').VipBadgeVersion[]|null>(null);
+  const [customerRefresh,refreshCustomers]=useState(0);
+  const [customerError,setCustomerError]=useState(false);
+  const [refreshing,setRefreshing]=useState(false);
+  const directory=activeTab==='customers';
+  const needsCustomers=directory||!customersAvailable;
+  useEffect(()=>{
+    if(!needsCustomers)return;
+    let live=true;
+    const load=async()=>{
+      setRefreshing(true);
+      const result=await apiGetCustomers(directory);
+      if(!live)return;
+      setRefreshing(false);
+      if(!result.connected||(directory&&!result.vipVersions)){setCustomerError(true);return;}
+      setCustomerError(false);
+      setCustomersAvailable(true);
+      setCustomers(result.customers);
+      if(directory)setVipVersions(result.vipVersions!);
+    };
+    const stop=visiblePoll(load,directory?300000:60000);
+    return ()=>{live=false;stop()};
+  },[directory,customerRefresh,needsCustomers]);
+  useEffect(()=>{if(!directory)setVipVersions(null)},[directory]);
+
   // Load customers and check MongoDB connection status
   useEffect(() => {
     const loadCustomersAndStatus = async () => {
@@ -146,14 +171,6 @@ export default function OwnerDashboard({
         console.warn('Could not check MongoDB status:', err);
       }
 
-      // 2. Fetch customers from the authenticated owner API only
-      try {
-        const res = await apiGetCustomers();
-        setCustomersAvailable(res.connected);
-        setCustomers(res.connected ? res.customers : []);
-      } catch {
-        setCustomers([]);
-      }
       try { const cRes = await apiGetCoupons(); if (cRes.connected) setCoupons(cRes.coupons); } catch { setCoupons([]); }
     };
 
@@ -208,7 +225,7 @@ export default function OwnerDashboard({
 
   // Analytics Metrics
   const overdueReviews=orders.filter(order=>(paymentReviewDue(order)??Infinity)<=Date.now());
-  const tabTitles:Record<typeof activeTab,string>={dashboard:'Dashboard',orders:'Orders',catalog:'Products',stock:'Stock Manager',customers:'Customer insights',coupons:'Offers',rewards:'Rewards',rewardCustomers:'Reward customers',accountDeletion:'Account deletion',reviews:'Reviews',blog:'Blog',about:'About Us',seoCollections:'SEO pages',customPricing:'Custom Order Pricing',grievances:'Grievances',chatbot:'Chatbot',marketing:'Email campaigns',payments:'Payment Settings',brand:'Brand Identity',categories:'Product Categories',settings:'Settings'};
+  const tabTitles:Record<typeof activeTab,string>={dashboard:'Dashboard',orders:'Orders',catalog:'Products',stock:'Stock Manager',customers:'Customers',coupons:'Offers',rewards:'Rewards',rewardCustomers:'Reward customers',accountDeletion:'Account deletion',reviews:'Reviews',blog:'Blog',about:'About Us',seoCollections:'SEO pages',customPricing:'Custom Order Pricing',grievances:'Grievances',chatbot:'Chatbot',marketing:'Email campaigns',payments:'Payment Settings',brand:'Brand Identity',categories:'Product Categories',settings:'Settings'};
   const sidebarGroups=[
     {heading:'OVERVIEW',items:[{tab:'dashboard' as const,label:'Dashboard',icon:LayoutDashboard,count:null},{tab:'orders' as const,label:'Orders',icon:ClipboardList,count:null}]},
     {heading:'COMMERCE',items:[{tab:'customers' as const,label:'Customers',icon:Users,count:customersAvailable?customers.length:null},{tab:'catalog' as const,label:'Products',icon:Layers,count:bouquets.length},{tab:'stock' as const,label:'Stock manager',icon:Package,count:null},{tab:'coupons' as const,label:'Offers',icon:Tag,count:null},{tab:'rewards' as const,label:'Rewards',icon:Sparkles,count:null}]},
@@ -584,7 +601,13 @@ export default function OwnerDashboard({
 
         {/* TAB 3: REGISTERED CUSTOMERS (MONGODB ATLAS & LOCAL) */}
         {activeTab === 'customers' && (
-          <div><SheetSyncButton kind="users"/><details className="mb-4 rounded-xl border border-stone-200 bg-white p-3 text-xs text-stone-600"><summary className="cursor-pointer font-semibold">ID format guide</summary><p className="mt-2">Customer: C-DDMMYY#Serial — C-010126#73 means customer 73, registered 1 January 2026. The serial is global, not reset daily.</p><p className="mt-1">Order: O-DDMMYY#CustomerSerial-OrderSequence — O-010126#73-7 means customer 73's seventh order, placed 1 January 2026. G denotes guest orders. Legacy accounts may not yet have a customer ID.</p></details><CustomerInsights customers={customers} orders={orders} onViewOrder={onOpenOrderDetails} onCustomerChanged={(id,user)=>setCustomers(old=>user?old.map(c=>c.id===id?user:c):old.filter(c=>c.id!==id))}/></div>
+          <div className="space-y-3">
+            {customerError&&<div role="alert" className="rounded-xl bg-amber-50 p-4 text-sm">Customer data could not refresh. <button disabled={refreshing} className="underline" onClick={()=>refreshCustomers(n=>n+1)}>Retry</button></div>}
+            {vipVersions&&orderFeed==='ready'?<CustomerInsights customers={customers} orders={orders} versions={vipVersions}
+              refreshing={refreshing} refresh={()=>refreshCustomers(n=>n+1)} onViewOrder={onOpenOrderDetails}
+              onCustomerChanged={(id,user)=>setCustomers(old=>user?old.map(c=>c.id===id?user:c):old.filter(c=>c.id!==id))}/>
+              :!customerError&&<p role="status" className="p-4 text-sm">{orderFeed==='offline'?'Order data unavailable. Retrying before calculating customer groups…':'Loading customer records…'}</p>}
+          </div>
         )}
 
         {/* TAB 4: UPI & STORE SETTINGS */}

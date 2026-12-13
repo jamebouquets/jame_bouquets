@@ -173,11 +173,11 @@ export async function syncDataToMongo(payload: { customers?: any[]; bouquets?: a
   } catch (err: any) { return { success: false, message: err.message }; }
 }
 
-export async function apiGetCustomers(): Promise<{ connected: boolean; customers: UserAccount[] }> {
+export async function apiGetCustomers(directory=false): Promise<{ connected: boolean; customers: UserAccount[]; vipVersions?:import("../../shared/vipBadges").VipBadgeVersion[] }> {
   try {
-    const res = await fetch(`${API_URL}/api/customers`, { credentials: 'include' });
+    const res = await fetch(`${API_URL}/api/customers${directory?'?directory=1':''}`, { credentials: 'include',cache:'no-store' });
     const data = await parseResponse<any>(res);
-    return { connected: data.connected ?? false, customers: data.customers || [] };
+    return { connected: data.connected ?? false, customers: data.customers || [],vipVersions:data.vipVersions };
   } catch { return { connected: false, customers: [] }; }
 }
 

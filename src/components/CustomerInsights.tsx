@@ -1,228 +1,166 @@
+import {useMemo,useState} from 'react';
+import {ArrowLeft,ChevronRight,Filter,RefreshCw,Search} from 'lucide-react';
+import type {Order,UserAccount} from '../types';
+import {currentBadges,type VipBadgeVersion} from '../../shared/vipBadges';
+import {accountBanned,orderStatusLabel} from '../../shared/accountOrderRules';
+import {categories,customerDirectory,findCustomers,sorts,type Category,type CustomerRecord,type Filters} from '../services/customerDirectory';
+import {indiaDay,isPriced,money} from '../services/orderOverview';
 import CustomerAccountControls from './CustomerAccountControls';
-import { useMemo, useState } from 'react';
-import { ArrowRight, BarChart3, CalendarDays, Mail, Phone, Search, Users } from 'lucide-react';
-import type { Order, UserAccount } from '../types';
+import SheetSyncButton from './SheetSyncButton';
 
-type Segment = 'Priority' | 'Needs follow-up' | 'Re-engage' | 'New' | 'Regular';
-interface CustomerRow {
-  key: string;
-  customerId?: string;
-  registeredAt?: string;
-  name: string;
-  email: string;
-  phone: string;
-  address: string;
-  registered: boolean;
-  orders: Order[];
-  lastOrder?: Order;
-  openOrders: number;
-  completed: number;
-  orderValue: number;
-  completedValue: number;
-  daysSinceLast: number | null;
-  segment: Segment;
-}
-const money = (n: number) => '₹' + Math.round(n).toLocaleString('en-IN');
-const differenceInDays = (date: string, now: number) => {
-  const d = Date.parse(date);
-  return Number.isFinite(d) ? Math.max(0, Math.floor((now - d) / 86400000)) : null;
+type Props={customers:UserAccount[];orders:Order[];versions:VipBadgeVersion[];refresh:()=>void;refreshing:boolean;
+ onViewOrder:(o:Order)=>void;onCustomerChanged:(id:string,user:UserAccount|null)=>void};
+const defaults:Filters={query:'',from:'',to:'',date:'joined',opted:false,sort:'joined'};
+const notes:Partial<Record<Category,string>>={
+ all:'Registered accounts. Guest and unlinked orders are listed separately.',
+ inactive:'Last order at least 60 days ago, with no open orders or enquiries.',
+ never:'No priced order yet. Unquoted enquiries are listed separately in each profile.',
+ active:'Placed an order in the last 60 days.',recent:'Registered in the last 30 days.',
+ repeat:'At least two delivered orders excluding refunds.',offers:'Recorded email opt-ins. Check Brevo suppression before sending offers.',
+ guests:'One record per order without a matching account. These records are excluded from customer totals.',
+ restricted:'Banned accounts, pending deletions and reward restrictions.'
 };
-export default function CustomerInsights({ customers, orders, onViewOrder,onCustomerChanged }: {
-  customers: UserAccount[];
-  orders: Order[];
-  onViewOrder: (order: Order) => void;
-  onCustomerChanged:(id:string,user:UserAccount|null)=>void;
-}) {
-  const [filter, setFilter] = useState<Segment | 'All'>('All');
-  const [query, setQuery] = useState('');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
-  const [sort, setSort] = useState<'priority' | 'value' | 'recent' | 'orders'>('priority');
-  const [selected, setSelected] = useState<string | null>(null);
-  const now = Date.now();
+const button='inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs hover:bg-slate-50 disabled:opacity-40';
+const field='min-w-0 max-w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs';
+const card='rounded-2xl border border-slate-200 bg-white p-4 sm:p-5';
+const date=(day:string)=>day?new Date(day).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}):'—';
+const size=25;
+function Pages({page,total,set}:{page:number;total:number;set:(n:number)=>void}){
+ return <div className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs text-slate-600">
+  <span>{total?page*size+1:0}–{Math.min(total,(page+1)*size)} of {total}</span>
+  {total>size&&<div className="flex gap-2"><button className={button} disabled={!page} onClick={()=>set(page-1)}>Previous</button>
+   <button className={button} disabled={(page+1)*size>=total} onClick={()=>set(page+1)}>Next</button></div>}
+ </div>
+}
+function CustomerProfile({row,onViewOrder,onCustomerChanged}:{row:CustomerRecord}&Pick<Props,'onViewOrder'|'onCustomerChanged'>){
+ const [limit,setLimit]=useState(15);
+ const {user,stats,membership}=row;
+ const addresses=[user?.address,...(user?.addresses??[]),...(user?.savedDeliveryAddresses??[]).map(a=>
+  [a.label,a.fullName,a.deliveryAddress,a.city,a.pincode,a.phone].filter(Boolean).join(' · '))].filter(Boolean);
+ return <div className="space-y-4">
+  <section className={card+' break-words'}>
+   <div className="flex flex-wrap items-center justify-between gap-3">
+    <div><h2 className="text-xl font-semibold">{row.name}</h2><p className="text-xs text-slate-500">{user?.customerId||user?.id||'Guest or unlinked order'}</p></div>
+    {membership&&<div className="flex items-center gap-2 rounded-xl bg-rose-50 px-3 py-2 text-[#650c2c]">
+     {membership.badge.iconUrl&&<img alt="" src={membership.badge.iconUrl} className="size-8 object-contain"/>}
+     <span className="min-w-0"><strong>{membership.badge.rank}</strong>
+      {membership.badge.nextRank&&<span className="block text-xs">{membership.badge.completed} / {membership.badge.nextOrders} for {membership.badge.nextRank}</span>}</span>
+    </div>}
+   </div>
+   <dl className="my-4 grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-3">
+    {Object.entries({'Email':row.email,'Phone':row.phone,'Alternative phone':user?.alternativePhone,
+     'Account':user&&(accountBanned(user.bannedUntil)?'Banned':user.accountDeletion?'Deletion pending':'Active'),'Registered':user&&date(row.joined),'Birthday':user?.birthDate,'Last order':date(row.lastDay),
+     'Email verification':user?.isVerified===undefined?'':user.isVerified?'Verified':'Unverified',
+     'Offer preference':user&&(row.opted?'Opt-in recorded':user.marketingPreference?.resubscribeRequestedAt?'Resubscription pending':'No active opt-in'),
+     'Reward restriction':user?.rewardRestriction?.reason,'Deletion scheduled':user?.accountDeletion&&date(indiaDay(user.accountDeletion.dueAt))
+    }).map(([label,value])=>value&&<div key={label}><dt className="text-slate-500">{label}</dt><dd className="mt-1 [overflow-wrap:anywhere]">{value}</dd></div>)}
+   </dl>
+   <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+    {Object.entries({'Orders':stats.count,'Open incl. enquiries':row.open,'Delivered':stats.delivered,'Cancelled':stats.cancelled,'Delivered value':money(row.deliveredValue),'Verified payments':money(stats.paid)}).map(([label,value])=>
+     <div key={label} className="rounded-xl bg-slate-50 p-3"><p className="text-xs text-slate-500">{label}</p><strong className="block pt-1 text-lg">{value}</strong></div>)}
+   </div>
+   {addresses.length>0&&<details className="mt-4 text-xs"><summary className="cursor-pointer font-semibold">Saved addresses</summary>
+    {Array.from(new Set(addresses)).map(a=><p key={a} className="mt-2">{a}</p>)}</details>}
+   {user?.id&&<details className="mt-4 text-xs"><summary className="cursor-pointer font-semibold">Account management</summary>
+    <CustomerAccountControls user={user} onChanged={onCustomerChanged}/></details>}
+  </section>
+  <section className={card}>
+   <h3 className="mb-3 text-sm font-semibold">Orders and enquiries ({row.orders.length})</h3>
+   {!row.orders.length&&<p className="text-xs text-slate-500">No order history.</p>}
+   {row.orders.slice(0,limit).map(o=><button key={o.id} className="grid w-full grid-cols-[1fr_auto] items-center gap-2 border-t border-slate-100 py-3 text-left text-xs hover:bg-slate-50 sm:grid-cols-[1fr_1fr_1fr_auto]" onClick={()=>onViewOrder(o)}>
+    <span className="font-semibold">{o.orderNumber}</span><span>{date(indiaDay(o.createdAt))}</span>
+    <span>{o.orderType==='Custom'?'Custom · ':''}{orderStatusLabel(o.status)}</span>
+    <span>{isPriced(o)?money(o.customDetails?.finalPrice??o.totalAmount):'Unquoted'}</span>
+   </button>)}
+   {row.orders.length>limit&&<button className={button} onClick={()=>setLimit(n=>n+15)}>Show older orders</button>}
+  </section>
+ </div>
+}
 
-  const rows = useMemo(() => {
-    const grouped = new Map<string, CustomerRow>();
-    const emailKey = (email: string) => email.trim().toLowerCase();
-    const phoneKey = (phone: string) => phone.replace(/\D/g, '');
-    const findKey = (email: string, phone: string) =>
-      (email ? 'email:' + emailKey(email) : '') || (phone ? 'phone:' + phoneKey(phone) : '');
-    const findExisting = (email: string, phone: string) =>
-      [...grouped.values()].find(row => (email && row.email && emailKey(row.email) === emailKey(email))
-        || (phone && row.phone && phoneKey(row.phone) === phoneKey(phone)))?.key;
-
-    for (const customer of customers) {
-      const email = String(customer.email || '');
-      const phone = String(customer.phone || '');
-      const key = findExisting(email, phone) || findKey(email, phone) || 'registered:' + customer.id;
-      grouped.set(key, {
-        key, customerId: (customer as UserAccount & {customerId?:string}).customerId, registeredAt: customer.createdAt, name: String(customer.name || 'Customer'), email, phone,
-        address: String(customer.address || ''), registered: true, orders: [],
-        openOrders: 0, completed: 0, orderValue: 0, completedValue: 0,
-        daysSinceLast: null, segment: 'New',
-      });
-    }
-
-    for (const order of [...orders].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))) {
-      const email = String(order.customer?.email || '');
-      const phone = String(order.customer?.phone || '');
-      const key = findExisting(email, phone) || findKey(email, phone) || 'guest:' + order.id;
-      if (!grouped.has(key)) {
-        grouped.set(key, {
-          key, name: String(order.customer?.fullName || 'Guest customer'), email, phone,
-          address: String(order.customer?.deliveryAddress || ''), registered: false, orders: [],
-          openOrders: 0, completed: 0, orderValue: 0, completedValue: 0,
-          daysSinceLast: null, segment: 'New',
-        });
-      }
-      const row = grouped.get(key)!;
-      row.orders.push(order);
-      if (!row.lastOrder || String(order.createdAt) > String(row.lastOrder.createdAt)) row.lastOrder = order;
-      if (order.status === 'Order Placed' || order.status === 'Pending') row.openOrders++;
-      if (order.status === 'Delivered') row.completed++;
-      if (order.status !== 'Cancelled' && order.orderType !== 'Custom') row.orderValue += Number(order.totalAmount || 0);
-      if (order.status === 'Delivered' && order.orderType !== 'Custom') row.completedValue += Number(order.totalAmount || 0);
-      if (!row.name || row.name === 'Customer') row.name = String(order.customer?.fullName || 'Customer');
-      if (!row.phone) row.phone = phone;
-      if (!row.email) row.email = email;
-      if (!row.address) row.address = String(order.customer?.deliveryAddress || '');
-    }
-
-    const data = [...grouped.values()];
-    const completedValues = data.filter(row => row.completed > 0).map(row => row.completedValue).sort((a,b) => a - b);
-    const highValueThreshold = completedValues.length >= 4
-      ? completedValues[Math.floor(completedValues.length * 0.75)]
-      : Infinity;
-
-    for (const row of data) {
-      row.daysSinceLast = row.lastOrder ? differenceInDays(row.lastOrder.createdAt, now) : null;
-      if (row.openOrders > 0) row.segment = 'Needs follow-up';
-      else if (row.completed >= 3 || (row.completed >= 2 && row.completedValue >= highValueThreshold)) row.segment = 'Priority';
-      else if (row.daysSinceLast !== null && row.daysSinceLast >= 60) row.segment = 'Re-engage';
-      else if (!row.orders.length || row.completed === 0) row.segment = 'New';
-      else row.segment = 'Regular';
-    }
-    return data;
-  }, [customers, orders, now]);
-
-  const segments: Array<Segment | 'All'> = ['All', 'Needs follow-up', 'Priority', 'Re-engage', 'New', 'Regular'];
-  const visible = rows.filter(row => {
-    const q = query.trim().toLowerCase();
-    const date = row.registeredAt || row.lastOrder?.createdAt;
-    const day = date ? new Date(date).toLocaleDateString('en-CA', {timeZone:'Asia/Kolkata'}) : '';
-    return (!from || day >= from) && (!to || (!!day && day <= to)) && (filter === 'All' || row.segment === filter)
-      && (!q || [row.name, row.email, row.phone, row.address, row.customerId || '', ...row.orders.map(o=>o.orderNumber)].some(v => v.toLowerCase().includes(q)));
-  }).sort((a, b) => {
-    if (sort === 'value') return b.completedValue - a.completedValue;
-    if (sort === 'orders') return b.orders.length - a.orders.length;
-    if (sort === 'recent') return String(b.lastOrder?.createdAt || '').localeCompare(String(a.lastOrder?.createdAt || ''));
-    const priorities: Record<Segment, number> = { 'Needs follow-up': 0, Priority: 1, 'Re-engage': 2, New: 3, Regular: 4 };
-    return priorities[a.segment] - priorities[b.segment] || b.completedValue - a.completedValue;
-  });
-  const active = rows.find(row => row.key === selected);
-  const counts = {
-    needs: rows.filter(row => row.segment === 'Needs follow-up').length,
-    priority: rows.filter(row => row.segment === 'Priority').length,
-    sleeping: rows.filter(row => row.segment === 'Re-engage').length,
-    buyers: rows.filter(row => row.completed > 0).length,
-  };
-  return (
-    <section className="space-y-7">
-      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
-        <div>
-          <p className="text-[10px] uppercase tracking-[0.25em] text-stone-500">Customer intelligence</p>
-          <h2 className="mt-2 font-serif text-3xl font-normal text-stone-900">Relationships overview</h2>
-          <p className="mt-2 text-sm text-stone-500">Prioritize follow-ups and returning buyers using recorded orders, not assumptions about visits.</p>
-        </div>
-        <span className="text-xs text-stone-500">{rows.length} unique contacts</span>
-      </div>
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {[
-          ['Need follow-up', counts.needs, 'Orders needing attention'],
-          ['Priority customers', counts.priority, 'Repeat / high-value buyers'],
-          ['Re-engagement', counts.sleeping, 'Inactive 60+ days'],
-          ['Completed buyers', counts.buyers, 'At least one delivered order'],
-        ].map(([label, value, caption]) => (
-          <div key={String(label)} className="border border-stone-200 bg-white p-5">
-            <p className="text-[11px] text-stone-500">{label}</p>
-            <p className="mt-3 font-serif text-3xl text-stone-900">{value}</p>
-            <p className="mt-1 text-[11px] text-stone-400">{caption}</p>
-          </div>
-        ))}
-      </div>
-      <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
-        <div className="border border-stone-200 bg-white">
-          <div className="border-b border-stone-200 p-4 sm:p-5 space-y-4">
-            <div className="flex flex-col md:flex-row gap-3">
-              <label className="flex flex-1 items-center gap-2 border border-stone-200 px-3">
-                <Search className="h-4 w-4 shrink-0 text-stone-400"/>
-                <input aria-label="Search customers" value={query} onChange={e => setQuery(e.target.value)}
-                  placeholder="Search customer ID, order ID, phone or email" className="w-full bg-transparent py-3 text-sm outline-none"/>
-              </label>
-              <select aria-label="Sort customers" value={sort} onChange={e => setSort(e.target.value as typeof sort)}
-                className="border border-stone-200 bg-white px-3 py-2 text-xs text-stone-700">
-                <option value="priority">Attention first</option>
-                <option value="value">Completed order value</option>
-                <option value="recent">Most recent order</option>
-                <option value="orders">Most orders</option>
-              </select>
-            </div>
-            <div className="flex flex-wrap gap-3 text-xs"><label>From <input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label>To <input type="date" min={from || undefined} value={to} onChange={e=>setTo(e.target.value)}/></label><button onClick={()=>{setFrom("");setTo("");}}>Clear dates</button></div>
-            <div className="flex flex-wrap gap-2">
-              {segments.map(segment => <button key={segment} onClick={() => setFilter(segment)}
-                className={`border px-3 py-1.5 text-[11px] transition-colors ${filter === segment ? 'border-stone-900 bg-stone-900 text-white' : 'border-stone-200 text-stone-600 hover:border-stone-500'}`}>{segment}</button>)}
-            </div>
-          </div>
-          <div className="max-h-[640px] divide-y divide-stone-100 overflow-y-auto">
-            {!visible.length && <p className="px-5 py-12 text-center text-sm text-stone-500">No customers match this view.</p>}
-            {visible.map(row => <button key={row.key} onClick={() => setSelected(row.key)}
-              className={`grid w-full gap-3 px-4 py-4 text-left transition-colors hover:bg-stone-50 sm:grid-cols-[minmax(0,1fr)_120px_125px_24px] sm:items-center ${selected === row.key ? 'bg-[#F6F3EF]' : ''}`}>
-              <div className="min-w-0">
-                <p className="truncate text-sm font-medium text-stone-900">{row.name}</p>
-                <p className="mt-1 truncate text-xs text-stone-500">{row.customerId ? row.customerId + ' · ' : ''}{row.phone || row.email || 'No contact details'}</p>
-              </div>
-              <div><span className="inline-block border border-stone-200 px-2 py-1 text-[10px] text-stone-700">{row.segment}</span></div>
-              <div className="text-xs text-stone-700">
-                <p>{row.orders.length} orders</p>
-                <p className="mt-1 text-stone-500">{money(row.completedValue)} delivered value</p>
-              </div>
-              <ArrowRight size={15} className="hidden text-stone-400 sm:block"/>
-            </button>)}
-          </div>
-        </div>
-        <aside className="border border-stone-200 bg-[#F9F7F4] p-5 sm:p-6">
-          {active ? <>
-            <p className="text-[10px] uppercase tracking-widest text-stone-500">Customer profile</p>
-            <h3 className="mt-2 font-serif text-2xl text-stone-900">{active.name}</h3>
-            <p className="text-xs text-stone-500">{active.customerId || (active.registered ? 'Legacy account' : 'Guest')}</p>
-            <span className="mt-3 inline-block border border-stone-300 px-2 py-1 text-[10px] text-stone-700">{active.segment}</span>
-            <div className="mt-6 space-y-3 text-xs text-stone-600">
-              {active.phone && <a className="flex items-center gap-2 hover:text-stone-900" href={`tel:${active.phone}`}><Phone size={14}/>{active.phone}</a>}
-              {active.email && <a className="flex items-center gap-2 break-all hover:text-stone-900" href={`mailto:${active.email}`}><Mail size={14}/>{active.email}</a>}
-              <p className="flex items-center gap-2"><CalendarDays size={14}/>{active.daysSinceLast === null ? 'No order recorded' : `Last order ${active.daysSinceLast} day(s) ago`}</p>
-            </div>
-            <div className="mt-6 grid grid-cols-2 gap-4 border-y border-stone-200 py-5">
-              <div><p className="text-[10px] text-stone-500">Delivered orders</p><p className="mt-2 font-serif text-2xl">{active.completed}</p></div>
-              <div><p className="text-[10px] text-stone-500">Open orders</p><p className="mt-2 font-serif text-2xl">{active.openOrders}</p></div>
-              <div className="col-span-2"><p className="text-[10px] text-stone-500">Delivered order value · not confirmed payment</p><p className="mt-2 font-serif text-2xl">{money(active.completedValue)}</p></div>
-            </div>
-            {active.registered&&customers.find(c=>c.email.toLowerCase()===active.email.toLowerCase())&&<CustomerAccountControls key={active.key} user={customers.find(c=>c.email.toLowerCase()===active.email.toLowerCase())!} onChanged={onCustomerChanged}/>}
-            <h4 className="mt-6 text-xs font-medium text-stone-900">Order history</h4>
-            <div className="mt-3 space-y-2">
-              {!active.orders.length && <p className="text-xs text-stone-500">No orders yet. A welcome follow-up may help.</p>}
-              {active.orders.slice(0, 12).map(order => <button key={order.id} onClick={() => onViewOrder(order)}
-                className="flex w-full items-center justify-between gap-2 border-b border-stone-200 py-2 text-left text-xs hover:text-stone-950">
-                <span><span className="block font-medium">{order.orderNumber}</span><span className="text-stone-500">{order.status}{order.orderType === 'Custom' ? ' · Custom' : ''}</span></span>
-                <span className="text-stone-500">{order.orderType === 'Custom' ? 'Estimate' : money(order.totalAmount)}</span>
-              </button>)}
-            </div>
-          </> : <div className="py-10 text-center text-stone-500"><Users className="mx-auto h-8 w-8" strokeWidth={1.2}/><p className="mt-4 font-serif text-xl text-stone-800">Select a customer</p><p className="mt-2 text-xs leading-6">Explore order history, priority signals and contact details.</p></div>}
-        </aside>
-      </div>
-      <div className="flex items-start gap-3 border-t border-stone-200 pt-5 text-xs leading-6 text-stone-500">
-        <BarChart3 className="mt-1 h-4 w-4 shrink-0"/>
-        <p>Priority = 3+ delivered orders, or 2+ with top-quartile delivered value (when enough data exists). Follow-up = open orders; re-engage = last order 60+ days ago. These are operational suggestions. Values reflect order records, not verified payments or browsing behaviour; guest orders are matched by email or phone where available.</p>
-      </div>
-    </section>
-  );
+export default function CustomerInsights({customers,orders,versions,refresh,refreshing,onViewOrder,onCustomerChanged}:Props){
+ const [category,setCategory]=useState<Category|null>(null),[badge,setBadge]=useState<string>();
+ const [selected,select]=useState<string>(),[page,setPage]=useState(0),[filters,setFilters]=useState(false);
+ const [f,set]=useState(defaults);
+ const rows=useMemo(()=>customerDirectory(customers,orders,versions,Date.now()),[customers,orders,versions]);
+ const badges=useMemo(()=>currentBadges(versions.at(-1)).sort((a,b)=>a.orders-b.orders),[versions]);
+ const active=selected?rows.find(r=>r.key===selected):undefined;
+ const rule=badges.find(r=>r.id===badge);
+ const visible=useMemo(()=>category&&!selected?findCustomers(rows,category,badge,f):[],[rows,category,badge,f,selected]);
+ const current=Math.min(page,Math.max(0,Math.ceil(visible.length/size)-1));
+ const picking=category==='vip'&&badge===undefined;
+ const update=(patch:Partial<Filters>)=>{set(old=>({...old,...patch}));setPage(0)};
+ function navigate(next:Category|null,id?:string){
+  top();select(undefined);setCategory(next);setBadge(id);setPage(0);setFilters(false);
+  set({...defaults,date:next==='inactive'||next==='guests'?'lastDay':'joined',sort:next==='inactive'?'oldest':next==='guests'?'recent':'joined'});
+ }
+ function top(){window.scrollTo(0,0)}
+ function back(){
+  if(selected)select(undefined);
+  else if(badge!==undefined)navigate('vip');
+  else navigate(null);
+  top();
+ }
+ const title=selected?'Customer profile':rule?.rank||(category?categories[category]:'Customer groups');
+ const applied=[f.from&&'From '+f.from,f.to&&'To '+f.to,f.opted&&'Email opt-ins'].filter(Boolean);
+ return <div className="space-y-4 text-sm text-slate-800">
+  <div className="flex flex-wrap items-center gap-2">
+   {category&&<button className={button} onClick={back}><ArrowLeft size={15}/>Back</button>}
+   <h2 className="mr-auto break-words font-semibold">{title}</h2>
+   <button className={button} disabled={refreshing} onClick={refresh} aria-label="Refresh customers"><RefreshCw size={15} className={refreshing?'animate-spin':''}/>Refresh</button>
+  </div>
+  {selected?active?<CustomerProfile row={active} onViewOrder={onViewOrder} onCustomerChanged={(id,u)=>{onCustomerChanged(id,u);if(!u)select(undefined)}}/>:<p>Record no longer available.</p>
+   :!category?<><div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
+    {(Object.keys(categories) as Category[]).map(key=><button key={key} onClick={()=>navigate(key)}
+      className={card+' text-left transition hover:border-rose-300 hover:shadow-sm '+(key==='all'?'!border-[#530e2a] !bg-[#530e2a] text-white':'')}>
+      <span className="block text-xs font-medium">{categories[key]}</span>
+      <strong className="mt-2 block text-2xl font-semibold tabular-nums">{rows.filter(r=>r.tags.includes(key)).length.toLocaleString('en-IN')}</strong>
+    </button>)}
+   </div>
+   <p className="text-xs text-slate-500">Groups can overlap. Totals count registered accounts. Inactive customers have no open work and last ordered at least 60 days ago.</p>
+   <SheetSyncButton kind="users"/></>
+   :picking?<><p className="text-xs text-slate-600">VIP totals count earned badges. Starter badges are shown separately. Paused badges retain existing holders.</p>
+    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
+     {badges.map(b=>{
+      const count=rows.filter(r=>r.membership?.ruleId===b.id).length;
+      if(!b.active&&!count)return null;
+      return <button key={b.id} className={card+' break-words text-left hover:border-rose-300'} onClick={()=>navigate('vip',b.id)}>
+       {b.iconUrl&&<img src={b.iconUrl} alt="" loading="lazy" className="mb-2 size-8 object-contain"/>}
+       <span className="text-xs">{b.rank}{!b.orders?' · Starter':''}{!b.active?' · Paused':''}</span>
+       <strong className="mt-2 block text-2xl">{count}</strong>
+      </button>
+     })}
+    </div>
+    {!badges.some(b=>b.active||rows.some(r=>r.membership?.ruleId===b.id))&&<p>No badges configured. Add one in Rewards.</p>}</>
+   :<section className={card}>
+    {notes[category]&&<p className="mb-3 text-xs text-slate-500">{notes[category]}</p>}
+    {(category==='inactive'||(f.opted&&category!=='offers'))&&<p className="mb-3 text-xs text-slate-500">Email opt-ins reflect saved preferences. Check Brevo suppression before sending offers.</p>}
+    <div className="flex flex-wrap items-center gap-2">
+     <label className={field+' flex flex-1 basis-56 items-center gap-2 focus-within:ring-1'}><Search size={15}/>
+      <input type="search" aria-label="Search customers" className="min-w-0 flex-1 outline-none" placeholder="Name, email, phone, ID or city" value={f.query} onChange={e=>update({query:e.target.value})}/></label>
+     <select aria-label="Sort customers" className={field} value={f.sort} onChange={e=>update({sort:e.target.value as Filters['sort']})}>
+      {Object.entries(sorts).map(([k,v])=><option key={k} value={k}>{v}</option>)}
+     </select>
+     <button aria-label="Customer filters" aria-expanded={filters} className={button} onClick={()=>setFilters(v=>!v)}><Filter size={15}/>{applied.length||''}</button>
+     {(applied.length>0||f.query)&&<button className={button} onClick={()=>navigate(category,badge)}>Clear</button>}
+    </div>
+    {filters&&<div className="mt-3 flex flex-wrap items-center gap-3 text-xs">
+     <select className={field} aria-label="Filter date" value={f.date} onChange={e=>update({date:e.target.value as Filters['date']})}>
+      <option value="joined">Registration</option><option value="lastDay">Last order</option></select>
+     <label>From <input type="date" className={field} max={f.to||undefined} value={f.from} onChange={e=>update({from:e.target.value})}/></label>
+     <label>To <input type="date" className={field} min={f.from||undefined} value={f.to} onChange={e=>update({to:e.target.value})}/></label>
+     {category!=='guests'&&<label><input type="checkbox" checked={f.opted} onChange={e=>update({opted:e.target.checked})}/> Email opt-ins only</label>}
+    </div>}
+    {!filters&&applied.length>0&&<p className="mt-2 text-xs">{applied.join(' · ')}</p>}
+    <Pages page={current} set={n=>{setPage(n);top()}} total={visible.length}/>
+    {f.from&&f.to&&f.from>f.to?<p role="alert">Check your date range.</p>:!visible.length&&<p className="py-8 text-center text-slate-500">No matching records.</p>}
+    {visible.slice(current*size,(current+1)*size).map(r=><button key={r.key} onClick={()=>{select(r.key);top()}}
+     className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-t border-slate-100 py-3 text-left text-xs hover:bg-rose-50/60 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)_minmax(0,1fr)_auto]">
+     <span className="min-w-0"><strong className="block truncate text-sm font-medium">{r.name}</strong><span className="break-all text-slate-500">{r.user?.customerId||r.user?.id||r.orders[0]?.orderNumber}</span></span>
+     <span className="col-start-1 min-w-0 break-all lg:col-auto">{r.email||r.phone||'No email'}{r.user&&<span className="block text-[11px] text-slate-500">{r.opted?'Opt-in recorded':'No active opt-in'}</span>}</span>
+     <span className="col-start-1 text-slate-600 lg:col-auto">{category==='never'?'Joined '+date(r.joined):category==='inactive'?'Last ordered '+date(r.lastDay):category==='open'?r.open+' open':category==='quotes'?r.quotes+' unquoted':r.stats.count+' orders · '+money(r.deliveredValue)+' delivered'}</span>
+     <ChevronRight size={16} className="col-start-2 row-start-1 text-slate-400 lg:col-auto lg:row-auto"/>
+    </button>)}
+    {visible.length>size&&<Pages page={current} total={visible.length} set={n=>{setPage(n);top()}}/>}
+   </section>}
+ </div>
 }
