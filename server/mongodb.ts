@@ -5,7 +5,7 @@ import {payoutEditable,type RefundPayout} from '../shared/refundPayout';
 import { isStockAdjustmentAmount } from '../shared/stockRules';
 import {productSizeFor as rewardSizeFor,hasProductSizes as rewardHasSizes} from '../shared/productSizes';
 import {customerRewards} from './rewards';
-import {qualifyingOrders} from '../shared/rewards';
+import {milestoneStats} from '../shared/rewards';
 import {canPermanentlyDeleteOrder,orderSequenceKey,highestOrderSequence} from '../shared/accountOrderRules';
 import {accountBanned,canCancelOrder,canDeleteOrder,refundTotal,refundDeadline,canRequestRefund,canRequestDelayedCancellation,dispatchTime} from '../shared/accountOrderRules';
 import { DELIVERY_ADDRESS_LIMIT, normalizeDeliveryAddressBook } from '../shared/deliveryAddress.js';
@@ -1064,7 +1064,7 @@ export async function mongoDeleteSafeOrder(id:string,actor:string,testOnly=false
    const version=program?.versions?.find((v:any)=>v.id===account.rewardVersionId);
    if(version){
     const remaining=await orders.find({customerId:account.customerId},{session}).toArray();
-    const earned=account.earnedRewards.filter((id:string)=>{const tier=version.tiers?.find((t:any)=>t.id===id);return tier&&(qualifyingOrders(remaining,tier.minimum).length>=tier.orders||remaining.some(o=>o.status!=='Cancelled'&&o.rewardGift?.tierId===id));});
+    const earned=account.earnedRewards.filter((id:string)=>{const tier=version.tiers?.find((t:any)=>t.id===id);return tier&&(milestoneStats(tier,remaining).reached||remaining.some(o=>o.status!=='Cancelled'&&o.rewardGift?.tierId===id));});
     await database.collection('customers').updateOne({_id:account._id},earned.length?{$set:{earnedRewards:earned}}:{$set:{earnedRewards:[]},$unset:{rewardVersionId:''}},{session});
    }
   }

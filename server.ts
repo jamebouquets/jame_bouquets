@@ -1,3 +1,4 @@
+import {milestoneTarget} from './shared/rewards';
 import {pollRevision,catalogueFields,orderFields,unchanged} from './server/pollRevision';
 import { retryIdentity, recoverCheckout } from './server/checkoutRetry';
 import { shadowfaxEstimates } from './shared/shadowfaxEstimates';
@@ -1259,7 +1260,7 @@ async function startServer() {
       for(const rank of VIP_RANKS){const row=input.find((r:any)=>r?.rank===rank);if(!row)return res.status(400).json({error:'Missing badge rank.'});
         const orders=Number(row.orders),active=rank==='None'||row.active===true,iconUrl=String(row.iconUrl||'');
         if(!Number.isInteger(orders)||orders<0||orders>10000||(rank==='None'?orders!==0:orders<1)||iconUrl.length>2048||(iconUrl&&!/^https:\/\/res\.cloudinary\.com\//.test(iconUrl)))return res.status(400).json({error:'Invalid order count or icon URL.'});
-        if(rank!=='None'&&active){if(orders<=last)return res.status(400).json({error:'Active badge order counts must increase with rank.'});last=orders;}
+        if(rank!=='None'&&active){if(orders<=last)return res.status(400).json({error:'Active badge order counts must increase with rank.'});}
         rules.push({rank,orders,active,iconUrl});
       }
       const version={publishedAt:new Date().toISOString(),rules};
@@ -1268,18 +1269,21 @@ async function startServer() {
     }catch{return res.status(503).json({error:'Could not save VIP badges.'});}
   });
   app.get('/api/admin/rewards',requireOwner,async(_req,res)=>{
-    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const doc=await db.collection('reward_program').findOne({key:'active'});return res.json({versions:doc?.versions||[]});}catch{return res.sendStatus(503);}
+    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const doc=await db.collection('reward_program').findOne({key:'active'},{projection:{versions:{$slice:-1}}});return res.json({versions:doc?.versions||[]});}catch{return res.sendStatus(503);}
   });
   app.post('/api/admin/rewards',requireOwner,requireClientHeader,async(req,res)=>{
     try{
       const db=await getMongoDb();if(!db)return res.sendStatus(503);
       const input=req.body?.tiers;if(!Array.isArray(input)||input.length>12)return res.status(400).json({error:'Configure 0–12 milestones.'});
       const doc=await db.collection('reward_program').findOne({key:'active'}),previous=doc?.versions?.at(-1),old=Array.isArray(previous?.tiers)?previous.tiers:[];
-      const tiers=[];let last=0;const used=new Set<string>();
+      const tiers=[];const targets=new Set<string>();const used=new Set<string>();
       const validImage=(v:unknown)=>typeof v==='string'&&v.length<=1500&&/^https:\/\/res\.cloudinary\.com\/[A-Za-z0-9_-]+\/image\/upload\/[^?#\s]+$/i.test(v);
       for(const row of input){
-        const orders=Number(row.orders),minimum=Number(row.minimum),worth=Number(row.worth??0);
-        if(!Number.isInteger(orders)||orders<=last||orders>1000||!Number.isFinite(minimum)||minimum<0||minimum>1000000||!Number.isFinite(worth)||worth<0||worth>1000000)return res.status(400).json({error:'Use increasing order milestones and valid prices.'});
+        const target=row&&milestoneTarget(row),minimum=Number(row?.minimum),worth=Number(row?.worth??0);
+        if(!target||!Number.isFinite(minimum)||minimum<0||minimum>1000000||!Number.isFinite(worth)||worth<0||worth>1000000)return res.status(400).json({error:'Use valid milestone targets and prices.'});
+        const key=JSON.stringify([target.mode,target.orders,target.amount,minimum]);
+        if(targets.has(key))return res.status(400).json({error:'Choose a different target for each milestone.'});
+        targets.add(key);
         if(row.title!==undefined&&(typeof row.title!=='string'||row.title.length>120||/[<>\x00-\x1f]/.test(row.title)))return res.status(400).json({error:'Invalid reward name.'});
         if((row.imageUrl&&!validImage(row.imageUrl))||(row.bannerUrl&&!validImage(row.bannerUrl)))return res.status(400).json({error:'Upload reward images to Cloudinary.'});
         const product=await db.collection('products').findOne({id:String(row.productId||'')});
@@ -1288,7 +1292,7 @@ async function startServer() {
         if((needsSize&&!variant)||(!needsSize&&row.size))return res.status(400).json({error:'Choose an available gift size.'});
         const existing=old.find((t:any)=>t.id===row.id);
         const id=existing?.id||crypto.randomUUID();if(used.has(id))return res.status(400).json({error:'Duplicate milestone.'});used.add(id);
-        tiers.push({id,orders,minimum,worth,active:row.active!==false,productId:product.id,title:row.title?.trim()||product.title+(variant?' · '+(variant.name||rewardSizeLabels[variant.size]):''),imageUrl:row.imageUrl||variant?.images?.[0]||product.imageUrl||'',bannerUrl:row.bannerUrl||'',...(variant?{size:variant.size}:{})});last=orders;
+        tiers.push({id,...target,minimum,worth,active:row.active!==false,productId:product.id,title:row.title?.trim()||product.title+(variant?' · '+(variant.name||rewardSizeLabels[variant.size]):''),imageUrl:row.imageUrl||variant?.images?.[0]||product.imageUrl||'',bannerUrl:row.bannerUrl||'',...(variant?{size:variant.size}:{})});
       }
       const version={id:crypto.randomUUID(),schema:2,publishedAt:new Date().toISOString(),tiers};
       const filter=doc?{_id:doc._id,'versions.id':previous?.id,versions:doc.versions}:{_id:'active' as any};

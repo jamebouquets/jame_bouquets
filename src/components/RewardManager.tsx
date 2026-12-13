@@ -5,24 +5,87 @@ import type {RibbonBouquet} from '../types';
 import {apiGetRewardPrograms,apiPublishRewards} from '../services/api';
 import {hasProductSizes,normalizeProductSizes,PRODUCT_SIZE_LABELS} from '../../shared/productSizes';
 import type {RewardVersion} from '../../shared/rewards';
-import {uploadImageToCloudinary} from '../services/cloudinary';
-type Draft={id?:string;orders:number;minimum:number;productId:string;size:string;title:string;worth:number;imageUrl:string;bannerUrl:string;active:boolean};
-const fresh=(orders:number):Draft=>({orders,minimum:149,productId:'',size:'',title:'',worth:0,imageUrl:'',bannerUrl:'',active:true});
+import RewardImage from './RewardImage';
+import type {MilestoneMode} from '../../shared/rewards';
+type Draft={key:string;mode:MilestoneMode;amount:number;id?:string;orders:number;minimum:number;productId:string;size:string;title:string;worth:number;imageUrl:string;bannerUrl:string;active:boolean};
+const fresh=(orders:number):Draft=>({key:crypto.randomUUID(),mode:"orders",amount:0,orders,minimum:149,productId:'',size:'',title:'',worth:0,imageUrl:'',bannerUrl:'',active:true});
 const field='block w-full rounded border p-2 text-xs';
 const btn='rounded border px-3 py-2 text-xs disabled:opacity-50';
-function RewardImage({label,value,ratio,onChange,onBusy}:{label:string;value:string;ratio:number;onChange:(s:string)=>void;onBusy:(v:boolean)=>void}){
- const [file,setFile]=useState<File|null>(null),[preview,setPreview]=useState(''),[zoom,setZoom]=useState(1),[x,setX]=useState(50),[y,setY]=useState(50),[busy,setBusy]=useState(false),[error,setError]=useState('');
- useEffect(()=>{if(!file){setPreview('');return;}let live=true;const url=URL.createObjectURL(file);const img=new Image();img.onload=()=>{if(!live)return;const w=Math.min(img.naturalWidth,img.naturalHeight*ratio)/zoom,h=w/ratio;const canvas=document.createElement('canvas');canvas.width=ratio===1?640:1200;canvas.height=Math.round(canvas.width/ratio);const ctx=canvas.getContext('2d');if(!ctx)return;ctx.drawImage(img,(img.naturalWidth-w)*x/100,(img.naturalHeight-h)*y/100,w,h,0,0,canvas.width,canvas.height);setPreview(canvas.toDataURL('image/jpeg',.9))};img.onerror=()=>{if(live)setError('Could not open image')};img.src=url;return()=>{live=false;URL.revokeObjectURL(url)}},[file,zoom,x,y,ratio]);
- return <div className="space-y-2 rounded border p-2"><p className="text-xs font-medium">{label}</p>{(file?preview:value)&&<img src={file?preview:value} alt={label} className="max-h-28 w-full rounded object-contain bg-stone-50"/>}<label className="block text-xs">Upload / replace<input type="file" accept="image/jpeg,image/png,image/webp" className="block w-full text-xs" disabled={busy} onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(!f)return;setError('');if(f.size>8*1024*1024){setError('Choose an image under 8 MB');return;}setPreview('');setFile(f);setZoom(1);setX(50);setY(50)}}/></label>{file&&<><p className="text-xs">Crop image</p>{[{label:'Zoom',value:zoom,set:setZoom,min:1,max:3,step:.05},{label:'Horizontal',value:x,set:setX,min:0,max:100,step:1},{label:'Vertical',value:y,set:setY,min:0,max:100,step:1}].map(r=><label key={r.label} className="block text-xs">{r.label}<input type="range" className="block w-full" min={r.min} max={r.max} step={r.step} value={r.value} onChange={e=>{setPreview('');r.set(Number(e.target.value))}}/></label>)}<div className="flex gap-2"><button type="button" disabled={!preview||busy} className={btn} onClick={async()=>{setBusy(true);onBusy(true);setError('');try{const r=await uploadImageToCloudinary(preview,'jame_bouquets_branding');onChange(r.url);setFile(null)}catch(e){setError(e instanceof Error?e.message:'Upload failed')}finally{setBusy(false);onBusy(false)}}}>{busy?'Uploading…':'Upload crop'}</button><button type="button" disabled={busy} className={btn} onClick={()=>setFile(null)}>Cancel</button></div></>}{value&&!file&&<button type="button" className={btn} disabled={busy} onClick={()=>onChange('')}>Remove custom image</button>}{error&&<p role="alert" className="text-xs text-red-700">{error}</p>}</div>
-}
 export default function RewardManager({products,onOpenCustomers}:{products:RibbonBouquet[];onOpenCustomers:(filter:'all'|'restricted')=>void}){
- const [versions,setVersions]=useState<RewardVersion[]>([]),[tiers,setTiers]=useState<Draft[]>([]),[busy,setBusy]=useState(false),[uploads,setUploads]=useState(0),[ready,setReady]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
- const fromVersion=(v?:RewardVersion):Draft[]=>(v?.tiers||[]).map(t=>({id:t.id,orders:t.orders,minimum:t.minimum,productId:t.productId,size:t.size||'',title:t.title,worth:t.worth??0,imageUrl:t.imageUrl||'',bannerUrl:t.bannerUrl||'',active:t.active!==false}));
- useEffect(()=>{apiGetRewardPrograms().then(r=>{setVersions(r.versions);setTiers(fromVersion(r.versions.at(-1)));setReady(true)}).catch(e=>setError(e.message))},[]);
+ const [tiers,setTiers]=useState<Draft[]>([]),[busy,setBusy]=useState(false),[ready,setReady]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
+ const fromVersion=(v?:RewardVersion):Draft[]=>(v?.tiers||[]).map(t=>({key:t.id,mode:t.mode??"orders",amount:t.amount??0,id:t.id,orders:t.orders,minimum:t.minimum,productId:t.productId,size:t.size||'',title:t.title,worth:t.worth??0,imageUrl:t.imageUrl||'',bannerUrl:t.bannerUrl||'',active:t.active!==false}));
+ useEffect(()=>{apiGetRewardPrograms().then(r=>{setTiers(fromVersion(r.versions.at(-1)));setReady(true)}).catch(e=>setError(e.message))},[]);
  const options=(id:string)=>{const p=products.find(p=>p.id===id);return p&&hasProductSizes(p)?normalizeProductSizes(p).filter(v=>v.available):[]};
  const patch=(i:number,p:Partial<Draft>)=>setTiers(v=>v.map((t,j)=>i===j?{...t,...p}:t));
- return <div className="space-y-5"><RewardRestrictions onOpen={onOpenCustomers}/><VipBadgeManager/><section className="space-y-4 rounded-xl border bg-white p-4"><h2 className="text-xl font-medium">Milestone rewards</h2><p className="text-xs text-stone-600">Publish any number of milestones, including none. Previously earned gifts remain available when the programme changes. Only verified-paid delivered orders qualify.</p><form className="space-y-3" onSubmit={async e=>{e.preventDefault();if(busy||uploads||!ready||!confirm(tiers.length?'Publish reward changes?':'Publish an empty reward programme? Previously earned gifts will be retained.'))return;setBusy(true);setError('');setNotice('');try{const r=await apiPublishRewards([...tiers].sort((a,b)=>a.orders-b.orders));setVersions(v=>[...v,r.version]);setTiers(fromVersion(r.version));setNotice('Programme published.')}catch(e){setError(e instanceof Error?e.message:'Unable to publish')}finally{setBusy(false)}}}>
- {!tiers.length&&<p className="rounded border border-dashed p-4 text-xs text-stone-600">No milestones configured. New rewards coming soon.</p>}
- <fieldset disabled={busy||!ready} className="space-y-3">{tiers.map((t,i)=><article key={t.id||'draft-'+i} className="space-y-3 rounded-lg border p-3"><div className="flex items-center justify-between"><h3 className="text-sm font-medium">Milestone {i+1}</h3><div className="flex gap-3 items-center"><label className="text-xs"><input type="checkbox" checked={t.active} onChange={e=>patch(i,{active:e.target.checked})}/> Active</label><button disabled={uploads>0} type="button" className="text-xs text-red-700" onClick={()=>{if(confirm('Remove this milestone from the next programme?'))setTiers(v=>v.filter((_,j)=>j!==i))}}>Remove</button></div></div><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3"><label className="text-xs">Reward name<input className={field} maxLength={120} value={t.title} onChange={e=>patch(i,{title:e.target.value})}/></label><label className="text-xs">Delivered orders<input type="number" required min={1} max={1000} className={field} value={t.orders} onChange={e=>patch(i,{orders:Number(e.target.value)})}/></label><label className="text-xs">Minimum order value (₹)<input type="number" min={0} max={1000000} required className={field} value={t.minimum} onChange={e=>patch(i,{minimum:Number(e.target.value)})}/></label><label className="text-xs">Reward worth (₹)<input type="number" min={0} max={1000000} className={field} value={t.worth} onChange={e=>patch(i,{worth:Number(e.target.value)})}/></label><label className="text-xs">Free gift<select required className={field} value={t.productId} onChange={e=>patch(i,{productId:e.target.value,size:'',imageUrl:''})}><option value="">Choose product</option>{products.map(p=><option key={p.id} value={p.id}>{p.title} · stock {p.stockLeft??'not configured'}</option>)}</select></label>{options(t.productId).length>0&&<label className="text-xs">Gift size<select required className={field} value={t.size} onChange={e=>patch(i,{size:e.target.value})}><option value="">Choose size</option>{options(t.productId).map(s=><option key={s.size} value={s.size}>{s.name||PRODUCT_SIZE_LABELS[s.size]}</option>)}</select></label>}</div><div className="grid gap-2 sm:grid-cols-2"><RewardImage label="Free gift image" value={t.imageUrl} ratio={1} onChange={v=>patch(i,{imageUrl:v})} onBusy={v=>setUploads(n=>n+(v?1:-1))}/><RewardImage label="Reward banner image" value={t.bannerUrl} ratio={16/9} onChange={v=>patch(i,{bannerUrl:v})} onBusy={v=>setUploads(n=>n+(v?1:-1))}/></div><button type="button" className={btn} onClick={()=>patch(i,{imageUrl:''})}>Use product image</button></article>)}</fieldset>
- <div className="flex gap-2 flex-wrap"><button type="button" className={btn} disabled={!ready||busy||uploads>0||tiers.length>=12} onClick={()=>setTiers(v=>[...v,fresh(Math.max(0,...v.map(t=>t.orders))+3)])}>Add milestone</button><button type="button" className={btn} disabled={!ready||busy||uploads>0||!tiers.length} onClick={()=>{if(confirm('Remove all milestones from the next programme?'))setTiers([])}}>Clear all</button><button disabled={!ready||busy||uploads>0} className="rounded bg-[#650c2c] px-4 py-2 text-white text-xs disabled:opacity-50">Publish programme</button></div></form>{notice&&<p role="status" className="text-xs">{notice}</p>}{error&&<p role="alert" className="text-xs text-red-700">{error}</p>}<h3 className="text-sm font-medium">Version history</h3>{versions.slice().reverse().map(v=><details key={v.id} className="rounded border p-3 text-xs"><summary>{new Date(v.publishedAt).toLocaleString('en-IN')} · {v.tiers.length} milestones</summary>{v.tiers.map(t=><p key={t.id}>{t.orders} orders → {t.title}</p>)}</details>)}</section></div>
+ return <div className="space-y-3">
+  <RewardRestrictions onOpen={onOpenCustomers}/>
+  <VipBadgeManager/>
+  <details className="rounded-xl border bg-white">
+   <summary className="cursor-pointer p-4 text-sm font-semibold">Milestone rewards <span className="float-right text-xs font-normal">{tiers.length} / 12</span></summary>
+   <p className="px-4 pb-3 text-xs text-stone-600">Only verified, delivered standard orders count. Spending excludes discounts and fees. Both requires both targets. Earned gifts are retained.</p>
+   <form className="space-y-3 px-4 pb-4 text-xs" onInvalidCapture={e=>{const row=(e.target as HTMLElement).closest('details');if(row)row.open=true}}
+    onSubmit={async e=>{
+     e.preventDefault();
+     if(busy||!ready||!confirm(tiers.length?'Publish reward changes?':'Publish an empty reward programme? Previously earned gifts will be retained.'))return;
+     setBusy(true);setError('');setNotice('');
+     try{
+      const rows=tiers.map(({key,...row})=>row);
+      if(rows.every(t=>t.mode==='orders'))rows.sort((a,b)=>a.orders-b.orders);
+      const r=await apiPublishRewards(rows);
+      setTiers(fromVersion(r.version));setNotice('Programme published.');
+     }catch(e){setError(e instanceof Error?e.message:'Unable to publish')}
+     finally{setBusy(false)}
+    }}>
+    {!tiers.length&&ready&&<p>No milestones configured.</p>}
+    <fieldset disabled={busy||!ready} className="min-w-0 divide-y">
+     {tiers.map((t,i)=>{
+      const product=products.find(p=>p.id===t.productId);
+      const sizes=options(t.productId);
+      const image=t.imageUrl||sizes.find(s=>s.size===t.size)?.images?.[0]||product?.imageUrl;
+      const target=[t.mode!=='amount'&&t.orders+' orders',t.mode!=='orders'&&'₹'+t.amount.toLocaleString('en-IN')].filter(Boolean).join(' + ');
+      return <details key={t.key} open={!t.id}>
+       <summary className="cursor-pointer py-2">
+        <span className="inline-flex w-[90%] items-center gap-2 align-middle">
+         {image&&<img src={image} loading="lazy" alt="" className="size-8 object-contain"/>}
+         <span className="min-w-0 flex-1 truncate font-medium">{t.title||product?.title||'Milestone '+(i+1)}{!t.active&&' (off)'}</span>
+         <span className="text-right text-stone-600">{target}</span>
+        </span>
+       </summary>
+       <div className="space-y-3 rounded-lg bg-stone-50 p-3 mb-2">
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+         <label>Milestone based on<select className={field} value={t.mode} onChange={e=>patch(i,{mode:e.target.value as MilestoneMode})}>
+          <option value="orders">Per order</option><option value="amount">Per amount</option><option value="both">Both</option>
+         </select></label>
+         {t.mode!=='amount'&&<label>Delivered orders<input type="number" required min={1} max={1000} className={field} value={t.orders||''} onChange={e=>patch(i,{orders:Number(e.target.value)})}/></label>}
+         {t.mode!=='orders'&&<label>Total spend (₹)<input type="number" min={0.01} step="0.01" max={1e9} required className={field} value={t.amount||''} onChange={e=>patch(i,{amount:Number(e.target.value)})}/></label>}
+         <label>Minimum per order (₹)<input type="number" min={0} step="0.01" max={1000000} required className={field} value={t.minimum} onChange={e=>patch(i,{minimum:Number(e.target.value)})}/></label>
+         <label>Reward name<input className={field} maxLength={120} value={t.title} placeholder={product?.title} onChange={e=>patch(i,{title:e.target.value})}/></label>
+         <label>Reward worth (₹)<input type="number" min={0} step="0.01" max={1000000} className={field} value={t.worth} onChange={e=>patch(i,{worth:Number(e.target.value)})}/></label>
+         <label>Free gift<select required className={field} value={t.productId} onChange={e=>patch(i,{productId:e.target.value,size:'',imageUrl:''})}>
+          <option value="">Choose product</option>{products.map(p=><option key={p.id} value={p.id}>{p.title} · stock {p.stockLeft??'not configured'}</option>)}
+         </select></label>
+         {sizes.length>0&&<label>Gift size<select required className={field} value={t.size} onChange={e=>patch(i,{size:e.target.value})}>
+          <option value="">Choose size</option>{sizes.map(s=><option key={s.size} value={s.size}>{s.name||PRODUCT_SIZE_LABELS[s.size]}</option>)}
+         </select></label>}
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+         <RewardImage label="Gift image" value={t.imageUrl} onChange={imageUrl=>patch(i,{imageUrl})}/>
+         <RewardImage label="Banner" banner value={t.bannerUrl} onChange={bannerUrl=>patch(i,{bannerUrl})}/>
+         {t.imageUrl&&<button type="button" className="underline" onClick={()=>patch(i,{imageUrl:''})}>Use product image</button>}
+         <label><input type="checkbox" checked={t.active} onChange={e=>patch(i,{active:e.target.checked})}/> Active</label>
+         <button type="button" className="ml-auto text-red-700" onClick={()=>{if(confirm('Remove this milestone?'))setTiers(v=>v.filter(row=>row.key!==t.key))}}>Remove</button>
+        </div>
+       </div>
+      </details>
+     })}
+    </fieldset>
+    <div className="flex gap-2 flex-wrap">
+     <button type="button" className={btn} disabled={!ready||busy||tiers.length>=12} onClick={()=>setTiers(v=>[...v,fresh(Math.min(1000,Math.max(0,...v.map(t=>t.orders))+3))])}>Add milestone</button>
+     <button type="button" className={btn} disabled={!ready||busy||!tiers.length} onClick={()=>{if(confirm('Remove all milestones from the next programme?'))setTiers([])}}>Clear all</button>
+     <button disabled={!ready||busy} className="rounded bg-[#650c2c] px-4 py-2 text-white disabled:opacity-50">Publish programme</button>
+    </div>
+    {notice&&<p role="status">{notice}</p>}{error&&<p role="alert" className="text-red-700">{error}</p>}
+   </form>
+  </details>
+ </div>
 }

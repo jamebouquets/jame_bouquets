@@ -1,6 +1,7 @@
-export interface RewardTier {id:string;orders:number;minimum:number;productId:string;title:string;imageUrl:string;size?:import('./productSizes').ProductSizeKey;kind?:'gift'|'vip';active?:boolean;worth?:number;bannerUrl?:string;description?:string;tag?:string;discountType?:'PERCENT'|'AMOUNT';discountValue?:number;usageLimit?:number;applicableProductIds?:string[];expiresAt?:string}
+export type MilestoneMode = 'orders' | 'amount' | 'both';
+export interface RewardTier {mode?:MilestoneMode;amount?:number;id:string;orders:number;minimum:number;productId:string;title:string;imageUrl:string;size?:import('./productSizes').ProductSizeKey;kind?:'gift'|'vip';active?:boolean;worth?:number;bannerUrl?:string;description?:string;tag?:string;discountType?:'PERCENT'|'AMOUNT';discountValue?:number;usageLimit?:number;applicableProductIds?:string[];expiresAt?:string}
 export interface RewardVersion {id:string;publishedAt:string;tiers:RewardTier[];schema?:2;eligibility?:RewardEligibility}
-export interface RewardProgress extends RewardTier {completed:number;unlocked:boolean;redeemed:boolean;versionId?:string;voucherCode?:string;remainingUses?:number;available?:boolean}
+export interface RewardProgress extends RewardTier {spent?:number;completed:number;unlocked:boolean;redeemed:boolean;versionId?:string;voucherCode?:string;remainingUses?:number;available?:boolean}
 export function qualifyingOrders(orders:any[],minimum:number,cutoff?:string){
  const seen=new Set<string>();
  return orders.filter(o=>{
@@ -11,6 +12,25 @@ export function qualifyingOrders(orders:any[],minimum:number,cutoff?:string){
   seen.add(id);return true;
  });
 }
+export function milestoneTarget(row:Partial<RewardTier>){
+ const mode=row.mode===undefined?'orders':row.mode;
+ if(mode!=='orders'&&mode!=='amount'&&mode!=='both')return null;
+ const orders=mode==='amount'?1:row.orders;
+ const amount=mode==='orders'?0:row.amount;
+ if(typeof orders!=='number'||!Number.isInteger(orders)||orders<1||orders>1000)return null;
+ if(typeof amount!=='number'||!Number.isFinite(amount)||amount>1e9||amount<(mode==='orders'?0:0.01)||Math.round(amount*100)/100!==amount)return null;
+ return {mode,orders,amount};
+}
+
+export function milestoneStats(t:RewardTier,orders:any[],cutoff?:string){
+ const eligible=qualifyingOrders(orders,t.minimum,cutoff);
+ const completed=eligible.length;
+ const spent=eligible.reduce((sum,o)=>sum+Math.round((Number(o.subtotal)-Number(o.discountAmount||0))*100),0)/100;
+ const reached=(t.mode==='amount'||completed>=t.orders)&&
+   (t.mode!=='amount'&&t.mode!=='both'||spent>=(t.amount??Infinity));
+ return {completed,spent,reached};
+}
+
 export function rewardProgram(versions:RewardVersion[],orders:any[],lockedId?:string){
  const locked=versions.find(v=>v.id===lockedId);if(locked)return locked;
  for(let i=0;i<versions.length-1;i++){const v=versions[i],first=v.tiers[0];if(first&&qualifyingOrders(orders,first.minimum,versions[i+1].publishedAt).length>=first.orders)return v;}
@@ -96,12 +116,18 @@ export function managedRewardProgress(versions:RewardVersion[],orders:any[],lock
   const v=versions[i],end=versions[i+1]?.publishedAt;
   for(const t of v.tiers){
    if(t.active===false||results.has(t.id))continue;
-   const completed=qualifyingOrders(orders,t.minimum).length;
-   const baseline=qualifyingOrders(orders,t.minimum,v.publishedAt).length;
-   const reached=end?qualifyingOrders(orders,t.minimum,end).length:completed;
-   if(claimed(t.id)||(baseline<t.orders&&reached>=t.orders&&completed>=t.orders))results.set(t.id,{...t,completed,unlocked:true,redeemed:claimed(t.id),versionId:v.id});
-   else if(!end&&baseline<t.orders)results.set(t.id,{...t,completed,unlocked:false,redeemed:false,versionId:v.id});
+   const current=milestoneStats(t,orders);
+   const {completed,spent}=current;
+   const baseline=milestoneStats(t,orders,v.publishedAt);
+   const redeemed=claimed(t.id);
+   const unlocked=redeemed||(!baseline.reached&&current.reached&&(!end||milestoneStats(t,orders,end).reached));
+   if(unlocked||(!end&&!baseline.reached)){
+    results.set(t.id,{...t,completed,spent,unlocked,redeemed,versionId:v.id});
+   }
   }
  }
- return [...results.values()].sort((a,b)=>a.orders-b.orders);
+ const rows=[...results.values()];
+ if(rows.every(t=>!t.mode||t.mode==='orders'))return rows.sort((a,b)=>a.orders-b.orders);
+ if(rows.every(t=>t.mode==='amount'))return rows.sort((a,b)=>(a.amount??0)-(b.amount??0));
+ return rows;
 }

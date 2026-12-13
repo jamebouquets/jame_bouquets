@@ -1,3 +1,4 @@
+import {CreditCard,Palette,Tags} from 'lucide-react';
 import {visiblePoll} from '../services/visiblePoll';
 import {chatRequest as chatbotRequest} from '../services/chatbot';
 import ChatbotAdmin from './ChatbotAdmin';
@@ -54,7 +55,7 @@ import {
   X
 } from 'lucide-react';
 import { Order, OrderStatus, RibbonBouquet, StoreSettings, UserAccount, Coupon } from '../types';
-import { PRODUCT_SIZE_LABELS, normalizeProductSizes, hasProductSizes, productSizeFor, discountPercent, customSizeMap } from '../../shared/productSizes';
+import { PRODUCT_SIZE_LABELS, normalizeProductSizes, hasProductSizes, productSizeFor, discountPercent } from '../../shared/productSizes';
 import CustomerInsights from './CustomerInsights';
 import CustomPricingEditor from './CustomPricingEditor';
 import { DEFAULT_CUSTOM_PRICING } from '../../shared/customPricing';
@@ -105,7 +106,7 @@ export default function OwnerDashboard({
 }: OwnerDashboardProps) {
   const [rewardCustomerFilter,setRewardCustomerFilter]=useState<'all'|'restricted'>('all');
   const [mobileNavOpen,setMobileNavOpen]=useState(false);
-  const [activeTab, setActiveTab] = useState<'orders' | 'catalog' | 'stock' | 'customers' | 'coupons' | 'rewards' | 'rewardCustomers' | 'accountDeletion' | 'reviews' | 'blog' | 'about' | 'seoCollections' | 'customPricing' | 'grievances' | 'chatbot' | 'marketing' | 'settings'>('orders');
+  const [activeTab, setActiveTab] = useState<'orders' | 'catalog' | 'stock' | 'customers' | 'coupons' | 'rewards' | 'rewardCustomers' | 'accountDeletion' | 'reviews' | 'blog' | 'about' | 'seoCollections' | 'customPricing' | 'grievances' | 'chatbot' | 'marketing' | 'payments' | 'brand' | 'categories' | 'settings'>('orders');
   const [newComplaintCount,setNewComplaintCount]=useState(0);
   const [complaintRefresh,setComplaintRefresh]=useState(0);
   useEffect(()=>{let live=true;const refresh=()=>chatbotRequest<{count:number}>('/admin/chatbot/complaints/count').then(r=>{if(live)setNewComplaintCount(r.count)}).catch(()=>{});const stop=visiblePoll(refresh,30000);return()=>{live=false;stop();}},[complaintRefresh]);
@@ -222,12 +223,17 @@ export default function OwnerDashboard({
     {label:'Cancelled',value:cancelledOrdersCount,color:'bg-rose-500'},
   ];
   const maxStatusCount=Math.max(1,...statusSeries.map(item=>item.value));
-  const tabTitles:Record<typeof activeTab,string>={orders:'Dashboard',catalog:'Products',stock:'Stock Manager',customers:'Customer insights',coupons:'Offers',rewards:'Rewards',rewardCustomers:'Reward customers',accountDeletion:'Account deletion',reviews:'Reviews',blog:'Blog',about:'About Us',seoCollections:'SEO pages',customPricing:'Custom Order Pricing',grievances:'Grievances',chatbot:'Chatbot',marketing:'Email campaigns',settings:'Settings'};
+  const tabTitles:Record<typeof activeTab,string>={orders:'Dashboard',catalog:'Products',stock:'Stock Manager',customers:'Customer insights',coupons:'Offers',rewards:'Rewards',rewardCustomers:'Reward customers',accountDeletion:'Account deletion',reviews:'Reviews',blog:'Blog',about:'About Us',seoCollections:'SEO pages',customPricing:'Custom Order Pricing',grievances:'Grievances',chatbot:'Chatbot',marketing:'Email campaigns',payments:'Payment Settings',brand:'Brand Identity',categories:'Product Categories',settings:'Settings'};
   const sidebarGroups=[
     {heading:'OVERVIEW',items:[{tab:'orders' as const,label:'Dashboard',icon:LayoutDashboard,count:null}]},
     {heading:'COMMERCE',items:[{tab:'customers' as const,label:'Customers',icon:Users,count:customers.length},{tab:'catalog' as const,label:'Products',icon:Layers,count:bouquets.length},{tab:'stock' as const,label:'Stock manager',icon:Package,count:null},{tab:'coupons' as const,label:'Offers',icon:Tag,count:null},{tab:'rewards' as const,label:'Rewards',icon:Sparkles,count:null}]},
     {heading:'MARKETING',items:[{tab:'marketing' as const,label:'Email campaigns',icon:Mail,count:null}]},
     {heading:'STUDIO',items:[{tab:'reviews' as const,label:'Reviews',icon:CheckCircle2,count:null},{tab:'blog' as const,label:'Blog',icon:Edit,count:null},{tab:'about' as const,label:'About us',icon:Mail,count:null},{tab:'seoCollections' as const,label:'SEO pages',icon:Search,count:null},{tab:'customPricing' as const,label:'Custom order pricing',icon:DollarSign,count:null}]},
+    {heading:'STORE',items:[
+      {tab:'payments' as const,label:'Payment Settings',icon:CreditCard,count:null},
+      {tab:'brand' as const,label:'Brand Identity',icon:Palette,count:null},
+      {tab:'categories' as const,label:'Product Categories',icon:Tags,count:null},
+    ]},
     {heading:'ADMIN',items:[{tab:'grievances' as const,label:'Grievances',icon:Mail,count:null},{tab:'chatbot' as const,label:'Chatbot',icon:Mail,count:newComplaintCount||null},{tab:'accountDeletion' as const,label:'Account deletion',icon:ShieldAlert,count:null},{tab:'settings' as const,label:'Settings',icon:Sliders,count:null}]},
   ];
 
@@ -247,10 +253,19 @@ export default function OwnerDashboard({
     return matchesStatus && matchesSearch && (!orderFrom || day >= orderFrom) && (!orderTo || day <= orderTo);
   });
 
+  useEffect(()=>{setSettingsSavedMessage(false);setLogoUploadError('')},[activeTab]);
+
   const handleSaveSettings = async (e: FormEvent) => {
     e.preventDefault();
     setSettingsSavedMessage(false);
-    const ok = await onUpdateSettings({ ...settingsForm, customSizeFlowers: customSizeMap(settingsForm.customSizeFlowers) });
+    if(logoUploading)return;
+    const fields: (keyof StoreSettings)[] =
+      activeTab==='payments' ? ['prepaidPaymentHours','upiId','upiName','prepaidQrUrl','codHandlingCharge'] :
+      activeTab==='brand' ? ['storeName','logoUrl'] :
+      activeTab==='categories' ? ['productCategories'] :
+      ['freeDeliveryThreshold','preparationDays','standardDeliveryEnabled','expressDeliveryEnabled','phone','whatsapp','address'];
+    const changes=Object.fromEntries(fields.map(key=>[key,settingsForm[key]]));
+    const ok = await onUpdateSettings({ ...storeSettings, ...changes });
     if (ok) {
       setSettingsSavedMessage(true);
       setTimeout(() => setSettingsSavedMessage(false), 3000);
@@ -260,7 +275,7 @@ export default function OwnerDashboard({
   const handleSaveCustomPricing = async (e: FormEvent) => {
     e.preventDefault();
     setSettingsSavedMessage(false);
-    const ok = await onUpdateSettings({ ...settingsForm, customPricing: settingsForm.customPricing || DEFAULT_CUSTOM_PRICING });
+    const ok = await onUpdateSettings({ ...storeSettings, customPricing: settingsForm.customPricing || DEFAULT_CUSTOM_PRICING });
     if (ok) {
       setSettingsSavedMessage(true);
       setTimeout(() => setSettingsSavedMessage(false), 3000);
@@ -759,30 +774,19 @@ export default function OwnerDashboard({
           </section>
         )}
         {activeTab === 'settings' && <AdminTrustedDevices onCurrentRevoked={onLogoutOwner}/>}
-        {activeTab === 'settings' && (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            
-            {/* Store & UPI Settings (2 cols) */}
+        {['settings','payments','brand','categories'].includes(activeTab) && (
+          <div className={activeTab==='settings'?'grid grid-cols-1 lg:grid-cols-3 gap-6':'max-w-4xl'}>
             <div className="lg:col-span-2 bg-white rounded-3xl p-6 sm:p-8 border border-stone-200 shadow-xs space-y-6">
-              <div>
-                <h3 className="font-serif font-bold text-xl text-stone-900">
-                  Brand & store settings
-                </h3>
-                <p className="text-xs text-stone-500">
-                  Manage the boutique identity and contact information. To edit homepage text, category covers, fonts, colours and layout, use Website Editor.
-                </p>
-              </div>
-
               {settingsSavedMessage && (
                 <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 font-medium flex items-center gap-2">
                   <Check className="w-4 h-4 text-emerald-600" />
                   <span>Store settings updated</span>
                 </div>
               )}
-
+                {activeTab==='categories' && <>
               <div className="rounded-2xl border border-stone-200 bg-white p-4 space-y-3">
                 <h4 className="font-serif text-lg text-stone-900">Product categories</h4>
-                <p className="text-xs text-stone-500">Add or remove categories, then click Save Store Settings below. Categories with existing products cannot be removed until those products are reassigned or deleted.</p>
+                <p className="text-xs text-stone-500">Add or remove categories, then click Save Product Categories below. Categories with existing products cannot be removed until those products are reassigned or deleted.</p>
                 <div className="flex flex-wrap gap-2">
                   {(settingsForm.productCategories ?? ['Ribbon Bouquets', 'Pipecleaner Bouquets', 'Bouquet Keychains', 'Pipecleaner Keychains', 'Gift Combos', 'Decor Items']).map(name => {
                     const used = bouquets.some(b => b.category.toLowerCase() === name.toLowerCase());
@@ -809,8 +813,9 @@ export default function OwnerDashboard({
                     }}>Add</button>
                 </div>
               </div>
-
+                </>}
               <form onSubmit={handleSaveSettings} className="space-y-4 text-xs">
+                {activeTab==='payments' && <>
                 <section className="space-y-3 rounded-lg border p-4"><h3 className="font-serif text-lg">Prepaid payment settings</h3>
                   <label className="block">Payment deadline (hours)<input type="number" required min={1} max={720} value={settingsForm.prepaidPaymentHours??72} onChange={e=>setSettingsForm(v=>({...v,prepaidPaymentHours:Number(e.target.value)}))} className="mt-1 w-full rounded border p-2"/></label>
                   <label className="block">Merchant UPI ID<input value={settingsForm.upiId||''} onChange={e=>setSettingsForm(v=>({...v,upiId:e.target.value}))} placeholder="merchant@upi" className="mt-1 w-full rounded border p-2"/></label>
@@ -820,7 +825,24 @@ export default function OwnerDashboard({
                   {settingsForm.prepaidQrUrl&&<button type="button" onClick={()=>setSettingsForm(v=>({...v,prepaidQrUrl:''}))}>Remove QR</button>}
                   <p>Changes to the deadline apply to new orders. Verify payment manually before confirming.</p>
                 </section>
-                
+                </>}
+                {activeTab==='payments' && <>
+                <section className="border border-stone-200 bg-[#FCFAF7] p-5 sm:p-6">
+                  <h4 className="font-serif text-xl text-stone-900">Cash on Delivery handling</h4>
+                  <label className="mt-4 block text-xs font-medium text-stone-700">
+                    COD handling charge (₹)
+                    <input type="number" min="0" max="10000" step="1" required
+                      value={settingsForm.codHandlingCharge ?? 0}
+                      onChange={event => setSettingsForm(current => ({ ...current, codHandlingCharge: Number(event.target.value) }))}
+                      className="mt-2 w-full border border-stone-300 bg-white px-4 py-3 text-sm text-stone-900"/>
+                  </label>
+                  <p className="mt-2 text-xs text-stone-500">This fee is added only to Cash on Delivery orders. Set 0 to disable it. The customer sees it in the checkout total.</p>
+                </section>
+                </>}
+                {activeTab==='payments' && <>
+                                <p className="text-xs text-stone-500">Customers provide details online; our team arranges confirmation and payment by phone.</p>
+                </>}
+                {activeTab==='brand' && <>
                 <div className="border border-stone-200 bg-[#FCFAF7] p-5 sm:p-6 space-y-4">
                   <div>
                     <h4 className="font-serif text-xl text-stone-900">Brand identity</h4>
@@ -856,13 +878,12 @@ export default function OwnerDashboard({
                         <button type="button" onClick={() => setSettingsForm(current => ({ ...current, logoUrl: '' }))}
                           className="block text-xs text-stone-500 underline hover:text-stone-900">Restore default logo</button>
                       )}
-                      {logoUploadError && <p role="alert" className="text-xs text-red-700">{logoUploadError}</p>}
                       {settingsForm.logoUrl && <p className="text-[11px] text-stone-500">Preview ready. Click Save Store Settings below to publish.</p>}
                     </div>
                   </div>
                 </div>
-                                <p className="text-xs text-stone-500">Customers provide details online; our team arranges confirmation and payment by phone.</p>
-
+                </>}
+                {activeTab==='settings' && <>
                 <section className="border border-stone-200 bg-[#FCFAF7] p-5 sm:p-6">
                   <h4 className="font-serif text-xl text-stone-900">Free delivery offer</h4>
                   <label className="mt-4 block text-xs font-medium text-stone-700">
@@ -874,17 +895,8 @@ export default function OwnerDashboard({
                   </label>
                   <p className="mt-2 text-xs text-stone-500">Set 0 to disable. Eligible standard/local orders get free delivery, while courier charges are paid by the store. Express delivery is charged separately. Eligibility is based on product subtotal before coupons.</p>
                 </section>
-                <section className="border border-stone-200 bg-[#FCFAF7] p-5 sm:p-6">
-                  <h4 className="font-serif text-xl text-stone-900">Cash on Delivery handling</h4>
-                  <label className="mt-4 block text-xs font-medium text-stone-700">
-                    COD handling charge (₹)
-                    <input type="number" min="0" max="10000" step="1" required
-                      value={settingsForm.codHandlingCharge ?? 0}
-                      onChange={event => setSettingsForm(current => ({ ...current, codHandlingCharge: Number(event.target.value) }))}
-                      className="mt-2 w-full border border-stone-300 bg-white px-4 py-3 text-sm text-stone-900"/>
-                  </label>
-                  <p className="mt-2 text-xs text-stone-500">This fee is added only to Cash on Delivery orders. Set 0 to disable it. The customer sees it in the checkout total.</p>
-                </section>
+                </>}
+                {activeTab==='settings' && <>
                 <section className="border border-stone-200 bg-[#FCFAF7] p-5 sm:p-6 space-y-3">
                   <h4 className="font-serif text-xl text-stone-900">Delivery methods & preparation</h4>
                   <label className="block text-xs font-medium">Preparation and packaging days (before courier pickup)<input type="number" min="0" max="30" step="1" required value={settingsForm.preparationDays??3} onChange={e=>setSettingsForm(current=>({...current,preparationDays:Number(e.target.value)}))} className="mt-2 w-full rounded border p-3"/></label>
@@ -930,20 +942,23 @@ export default function OwnerDashboard({
                     className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-stone-200 bg-white focus:outline-none focus:ring-2 focus:ring-rose-500"
                   />
                 </div>
+                </>}
+                      {logoUploadError && <p role="alert" className="text-xs text-red-700">{logoUploadError}</p>}
 
                 <div className="pt-2">
                   <button
-                    type="submit"
+                    type="submit" disabled={logoUploading}
                     className="px-6 py-3 rounded-xl bg-stone-900 hover:bg-rose-700 text-white font-bold text-xs uppercase tracking-wider transition-colors shadow-md flex items-center gap-2 cursor-pointer"
                   >
                     <Save className="w-4 h-4" />
-                    <span>Save Store Settings</span>
+                    <span>Save {tabTitles[activeTab]}</span>
                   </button>
                 </div>
 
               </form>
             </div>
 
+                {activeTab==='settings' && <>
             {/* MongoDB Atlas Database Info & Management (1 col) */}
             <div className="bg-white rounded-3xl p-6 border border-stone-200 shadow-xs space-y-5 h-fit">
               <div>
@@ -1014,6 +1029,7 @@ export default function OwnerDashboard({
                 This dashboard intentionally offers read-only database status.
               </p>
             </div>
+                </>}
 
           </div>
         )}
