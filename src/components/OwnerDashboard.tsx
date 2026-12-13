@@ -1,3 +1,4 @@
+import {chatRequest as chatbotRequest} from '../services/chatbot';
 import ChatbotAdmin from './ChatbotAdmin';
 import GrievancePanel from './GrievancePanel';
 import MarketingPanel from './MarketingPanel';
@@ -103,6 +104,9 @@ export default function OwnerDashboard({
   const [rewardCustomerFilter,setRewardCustomerFilter]=useState<'all'|'restricted'>('all');
   const [mobileNavOpen,setMobileNavOpen]=useState(false);
   const [activeTab, setActiveTab] = useState<'orders' | 'catalog' | 'stock' | 'customers' | 'coupons' | 'rewards' | 'rewardCustomers' | 'accountDeletion' | 'reviews' | 'blog' | 'about' | 'seoCollections' | 'customPricing' | 'grievances' | 'chatbot' | 'marketing' | 'settings'>('orders');
+  const [newComplaintCount,setNewComplaintCount]=useState(0);
+  const [complaintRefresh,setComplaintRefresh]=useState(0);
+  useEffect(()=>{let live=true;const refresh=()=>chatbotRequest<{count:number}>('/admin/chatbot/complaints/count').then(r=>{if(live)setNewComplaintCount(r.count)}).catch(()=>{});void refresh();const id=window.setInterval(refresh,30000);window.addEventListener('focus',refresh);return()=>{live=false;window.clearInterval(id);window.removeEventListener('focus',refresh)}},[complaintRefresh]);
   const [statusFilter, setStatusFilter] = useState<'ALL' | OrderStatus>('ALL');
   const [catalogSearch,setCatalogSearch]=useState('');
   const [orderSearch, setOrderSearch] = useState('');
@@ -221,7 +225,7 @@ export default function OwnerDashboard({
     {heading:'COMMERCE',items:[{tab:'customers' as const,label:'Customers',icon:Users,count:customers.length},{tab:'catalog' as const,label:'Products',icon:Layers,count:bouquets.length},{tab:'stock' as const,label:'Stock manager',icon:Package,count:null},{tab:'coupons' as const,label:'Offers',icon:Tag,count:null},{tab:'rewards' as const,label:'Rewards',icon:Sparkles,count:null}]},
     {heading:'MARKETING',items:[{tab:'marketing' as const,label:'Email campaigns',icon:Mail,count:null}]},
     {heading:'STUDIO',items:[{tab:'reviews' as const,label:'Reviews',icon:CheckCircle2,count:null},{tab:'blog' as const,label:'Blog',icon:Edit,count:null},{tab:'about' as const,label:'About us',icon:Mail,count:null},{tab:'seoCollections' as const,label:'SEO pages',icon:Search,count:null},{tab:'customPricing' as const,label:'Custom order pricing',icon:DollarSign,count:null}]},
-    {heading:'ADMIN',items:[{tab:'grievances' as const,label:'Grievances',icon:Mail,count:null},{tab:'chatbot' as const,label:'Chatbot',icon:Mail,count:null},{tab:'accountDeletion' as const,label:'Account deletion',icon:ShieldAlert,count:null},{tab:'settings' as const,label:'Settings',icon:Sliders,count:null}]},
+    {heading:'ADMIN',items:[{tab:'grievances' as const,label:'Grievances',icon:Mail,count:null},{tab:'chatbot' as const,label:'Chatbot',icon:Mail,count:newComplaintCount||null},{tab:'accountDeletion' as const,label:'Account deletion',icon:ShieldAlert,count:null},{tab:'settings' as const,label:'Settings',icon:Sliders,count:null}]},
   ];
 
   // Filtered Orders
@@ -294,7 +298,7 @@ export default function OwnerDashboard({
             <div className="space-y-1">{group.items.map(item=>{
               const active=activeTab===item.tab;
               return <button key={item.label} type="button" onClick={()=>{setActiveTab(item.tab);setMobileNavOpen(false);}} className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[12px] transition ${active?'bg-[#400719]/[.07] font-semibold text-[#650c2c]':'text-slate-600 hover:bg-slate-50 hover:text-slate-900'}`}>
-                <item.icon size={16} strokeWidth={1.8}/><span className="flex-1">{item.label}</span>{item.count!==null&&<span className={`min-w-5 rounded-full px-1.5 py-0.5 text-center text-[9px] ${active?'bg-white text-[#650c2c]':'bg-slate-100 text-slate-500'}`}>{item.count}</span>}
+                <item.icon size={16} strokeWidth={1.8}/><span className="flex-1">{item.label}</span>{item.count!==null&&<span className={`min-w-5 rounded-full px-1.5 py-0.5 text-center text-[9px] ${item.tab==='chatbot'?'bg-red-600 text-white':active?'bg-white text-[#650c2c]':'bg-slate-100 text-slate-500'}`}>{item.count}</span>}
               </button>;
             })}</div>
           </div>)}
@@ -726,7 +730,7 @@ export default function OwnerDashboard({
         {activeTab === 'rewards' && <RewardManager products={bouquets} onOpenCustomers={filter=>{setRewardCustomerFilter(filter);setActiveTab('rewardCustomers')}}/>}
         {activeTab==='rewardCustomers'&&<RewardCustomerList initialFilter={rewardCustomerFilter} onBack={()=>setActiveTab('rewards')}/>}
         {activeTab==='grievances'&&<GrievancePanel admin/>}
-        {activeTab==='chatbot'&&<ChatbotAdmin/>}
+        {activeTab==='chatbot'&&<ChatbotAdmin initialInbox={newComplaintCount>0} onComplaintChange={()=>setComplaintRefresh(v=>v+1)}/>}
         {activeTab==='marketing'&&<MarketingPanel/>}
         {activeTab==='accountDeletion'&&<AccountDeletionManager/>}
         {activeTab === 'reviews' && <ReviewModerationPanel/>}
