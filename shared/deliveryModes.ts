@@ -9,4 +9,5 @@ export const enabledCourierModes = (settings: any): CourierMode[] => {
 };
 export const carrierModeCode=(mode:CourierMode)=>mode==='express'?'E':'S';
 export const carrierShippingName=(mode:CourierMode)=>mode==='express'?'Express':'Surface';
-export const customerShippingFee=(fee:number,subtotal:number,threshold:number,mode:DeliveryMode)=>mode!=='express'&&threshold>0&&subtotal>=threshold?0:fee;
+export const qualifiesForFreeDelivery=(subtotal:number,threshold:number,mode:DeliveryMode)=>mode!=='express'&&threshold>0&&subtotal>=threshold;
+export const customerShippingFee=(fee:number,subtotal:number,threshold:number,mode:DeliveryMode)=>qualifiesForFreeDelivery(subtotal,threshold,mode)?0:fee;

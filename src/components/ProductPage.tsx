@@ -1,3 +1,4 @@
+import { deliveryPinFor, rememberDeliveryPin } from '../deliveryPin';
 import { isProductAvailable, stockStatus } from '../../shared/stockRules';
 import WishlistButton from './WishlistButton';
 import OptimizedProductImage from './OptimizedProductImage';
@@ -10,7 +11,7 @@ import type { RibbonBouquet } from '../types';
 import type { ProductSizeKey } from '../../shared/productSizes';
 import { PRODUCT_SIZE_KEYS, PRODUCT_SIZE_LABELS, hasProductSizes, discountPercent, normalizeProductSizes, productSizeFor, productPhotosFor } from '../../shared/productSizes';
 import ProductReviews from './ProductReviews';
-import { apiCartShippingQuote, apiShippingLocation, type CourierQuote } from '../services/api';
+import { apiCartShippingQuote, apiShippingLocation, type CartCourierQuote } from '../services/api';
 import type { ReviewSummary } from '../services/api';
 
 interface Props {
@@ -21,6 +22,10 @@ interface Props {
   reviewSummaries: Record<string, ReviewSummary>;
   recentlyViewed: string[];
   activeUserEmail?: string;
+  accountId?: string;
+  savedPin?: string;
+  accountReady?: boolean;
+  checkoutOpen?: boolean;
   onSelectProduct: (productId: string) => void;
   onBackToShop: (category?: string) => void;
   onAddToCart: (product: RibbonBouquet, quantity: number, size?: ProductSizeKey, source?:HTMLElement) => void;
@@ -32,7 +37,7 @@ interface Props {
   saved?:boolean;wishlistBusy?:boolean;onToggleWishlist?:()=>void;
 }
 export default function ProductPage({
-  product, initialSize, products, reviewSummaries, recentlyViewed, activeUserEmail,
+  product, initialSize, products, reviewSummaries, recentlyViewed, activeUserEmail, accountId, savedPin, accountReady=true, checkoutOpen=false,
   onSelectProduct, onBackToShop, onAddToCart, onBuyNow, onSignIn, onReviewSubmitted, showRecommendations = true, freeDeliveryThreshold = 0, saved=false,wishlistBusy=false,onToggleWishlist,
 }: Props) {
   const options = useMemo(() => normalizeProductSizes(product), [product]);
@@ -51,7 +56,10 @@ export default function ProductPage({
   const [dragX,setDragX]=useState(0);
   const touchStart = useRef<{x:number;y:number}|null>(null);
   const suppressClick = useRef(false);
-  const [deliveryPin, setDeliveryPin] = useState(() => { try { return localStorage.getItem('jb_delivery_pin') || ''; } catch { return ''; } });
+  const [deliveryPin, setDeliveryPin] = useState('');
+  useEffect(()=>{
+    if (accountReady && !checkoutOpen) setDeliveryPin(deliveryPinFor(accountId,savedPin));
+  },[accountReady,accountId,savedPin,checkoutOpen]);
   const [destination,setDestination]=useState<{pin:string;name:string}|null>(null);
   useEffect(()=>{
     let cancelled=false;
@@ -64,15 +72,14 @@ export default function ProductPage({
   },[deliveryPin]);
   const [courierMessage, setCourierMessage] = useState('');
   const [courierBusy, setCourierBusy] = useState(false);
-  const [deliveryOptions,setDeliveryOptions]=useState<(CourierQuote & {customerDeliveryFee:number;freeDeliveryEligible:boolean})[]>([]);
+  const [deliveryOptions,setDeliveryOptions]=useState<CartCourierQuote[]>([]);
   const [deliveryMode,setDeliveryMode]=useState<DeliveryMode>('standard');
   useEffect(() => {
     let cancelled = false;
     setCourierMessage('');
     setDeliveryOptions([]);
     setCourierBusy(false);
-    try { if (/^[0-9]{6}$/.test(deliveryPin)) localStorage.setItem('jb_delivery_pin',deliveryPin); else localStorage.removeItem('jb_delivery_pin'); } catch {}
-    if (!/^[0-9]{6}$/.test(deliveryPin)) return;
+    if (!/^[1-9][0-9]{5}$/.test(deliveryPin)) return;
     setCourierBusy(true);
     const timer=window.setTimeout(async () => {
       try {
@@ -227,7 +234,11 @@ export default function ProductPage({
                 <div>
                   <label className="block text-[11px] font-semibold text-stone-800" htmlFor="product-delivery-pin"><CustomerCopy id={"product.1"} fallback={"Check delivery PIN code"}/></label>
                   <input id="product-delivery-pin" inputMode="numeric" maxLength={6} pattern="[0-9]{6}" value={deliveryPin}
-                    onChange={event => setDeliveryPin(event.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
+                    onChange={event => {
+                      const pin=event.target.value.replace(/[^0-9]/g, '').slice(0,6);
+                      setDeliveryPin(pin);
+                      rememberDeliveryPin(accountId,pin);
+                    }}
                     placeholder="Enter six-digit PIN" className="mt-1.5 h-10 w-full border border-stone-300 px-2.5 text-sm" />
                 </div>
                 <div className="min-w-0">
@@ -247,7 +258,7 @@ export default function ProductPage({
                   </> : <p role="status" className="pt-1 text-[11px] text-stone-600">{courierMessage||'Enter PIN to check delivery methods and charges.'}</p>}
                 </div>
               </div>
-              {freeDeliveryThreshold > 0 && <p className="mt-1.5 text-[10px] text-stone-500">Free delivery above ₹{freeDeliveryThreshold.toLocaleString('en-IN')}</p>}
+              {freeDeliveryThreshold > 0 && <p className="mt-1.5 text-[10px] text-stone-500">Free delivery on ₹{freeDeliveryThreshold.toLocaleString('en-IN')} or more</p>}
               <p className="mt-1.5 text-[10px] text-stone-500">Packed size: {parcel.parcelLengthCm || '—'} × {parcel.parcelWidthCm || '—'} × {parcel.parcelHeightCm || '—'} cm · {parcel.parcelWeightGrams || '—'} g</p>
             </section>
             <p className="mt-6 text-sm leading-7 text-stone-700">{product.description}</p>

@@ -495,7 +495,12 @@ export async function apiShippingServiceability(pincode: string): Promise<{ succ
   return parseResponse(await fetch(`${API_URL}/api/shipping/serviceability?pincode=${encodeURIComponent(pincode)}`, { cache: 'no-store' }));
 }
 
-export async function apiCartShippingQuote(pincode:string,items:{productId:string;quantity:number;selectedSize?:string}[]):Promise<CourierQuote & {customerDeliveryFee:number;subtotal:number;freeDeliveryEligible:boolean;options:(CourierQuote & {customerDeliveryFee:number;freeDeliveryEligible:boolean})[]}>{
+export type CartCourierQuote = Omit<CourierQuote,'shippingCharge'> & {
+  shippingCharge:number|null;
+  customerDeliveryFee:number;
+  freeDeliveryEligible:boolean;
+};
+export async function apiCartShippingQuote(pincode:string,items:{productId:string;quantity:number;selectedSize?:string}[]):Promise<CartCourierQuote & {subtotal:number;options:CartCourierQuote[]}>{
   return parseResponse(await fetch(API_URL+'/api/shipping/cart-quote',{method:'POST',headers:jsonHeaders,credentials:'include',body:JSON.stringify({pincode,items}),cache:'no-store'}));
 }
 export async function apiAdminParcelQuote(id:string,parcel:import('../../shared/parcelShipping').Parcel):Promise<CourierQuote>{

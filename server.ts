@@ -1,3 +1,4 @@
+import { shadowfaxEstimates } from './shared/shadowfaxEstimates';
 import {validSignupPassword} from './shared/signupPassword';
 import {registerChatbot} from './server/chatbot.js';
 import {calculateCodCharge} from './shared/codCharge';
@@ -34,7 +35,7 @@ import { registerBlogRoutes } from './server/blog';
 import { registerAboutRoutes } from './server/about';
 import { registerSeoCollections } from './server/seoCollections';
 import { normalizeDeliveryAddress, normalizeDeliveryAddressBook } from './shared/deliveryAddress.js';
-import { preparationDaysFor, enabledCourierModes, carrierModeCode, carrierShippingName, customerShippingFee, type CourierMode, type DeliveryMode } from './shared/deliveryModes';
+import { preparationDaysFor, enabledCourierModes, carrierModeCode, carrierShippingName, customerShippingFee, qualifiesForFreeDelivery, type CourierMode, type DeliveryMode } from './shared/deliveryModes';
 import { validParcel, estimateParcel, chargeableGrams } from './shared/parcelShipping';
 import type { Parcel } from './shared/parcelShipping';
 import express from 'express';
@@ -1659,18 +1660,7 @@ async function startServer() {
     const response=await fetch(host+path,{method:body===undefined?'GET':'POST',headers:{Authorization:'Token '+token,Accept:'application/json',...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(10000)});
     if(!response.ok)throw Error('SHADOWFAX_HTTP_'+response.status);return await response.json();
   };
-  const sfCoverageCache=new Map<string,{expires:number;available:boolean}>();
-  const shadowfaxServiceable=async(pin:string,fresh=false)=>{
-    const origin=shadowfaxOrigin();
-    const results=await Promise.all([['seller_pickup',origin,'Marketplace'],['seller_delivery',origin,'RTS'],['customer_delivery',pin,'Regular']].map(async([service,pincode,tier])=>{
-      const key=shadowfaxEnv()+':'+service+':'+pincode,hit=sfCoverageCache.get(key);
-      if(!fresh&&hit&&hit.expires>Date.now())return hit.available;
-      const data=await shadowfaxRequest('/v1/clients/serviceability/?'+new URLSearchParams({service,pincodes:pincode}));
-      if(!Array.isArray(data))throw Error('SHADOWFAX_INVALID_COVERAGE');
-      const available=data.some((row:any)=>String(row?.code)===pincode&&Array.isArray(row.services)&&row.services.includes(tier));
-      if(sfCoverageCache.size>1000)sfCoverageCache.clear();sfCoverageCache.set(key,{expires:Date.now()+300000,available});return available;
-    }));return results.every(Boolean);
-  };
+  const {serviceable:shadowfaxServiceable,charge:shadowfaxCharge} = shadowfaxEstimates(shadowfaxRequest,shadowfaxEnv,shadowfaxOrigin);
   app.get('/api/shipping/serviceability', async (req, res) => {
     const pincode = String(req.query.pincode || '').trim();
     if (!/^\d{6}$/.test(pincode)) return res.status(400).json({ success: false, error: 'Enter a valid six-digit Indian PIN code.' });
@@ -1713,28 +1703,23 @@ async function startServer() {
 
   // Read-only freight estimate; prices are approximate until carrier billing.
   const shippingQuoteCache = new Map<string, { expires: number; value: any }>();
-  const getShippingQuote = async (pin: string, grams: number, fresh = false, mode: CourierMode = 'standard', prepDays?: number) => {
+  const getShippingQuote = async (pin: string, grams: number, fresh = false, mode: CourierMode = 'standard', prepDays?: number, freeStandard = false) => {
     if (!/^\d{6}$/.test(pin) || !Number.isInteger(grams) || grams < 1 || grams > 100000)
       throw new Error('INVALID_SHIPPING_INPUT');
     const local = localShipping(pin);
     if (local) return { pincode: pin, originPincode: '742101', chargeableWeightGrams: grams, currency: 'INR', ...local, deliveryMode:'local' as DeliveryMode };
     const preparationDays=prepDays??preparationDaysFor(await mongoGetSettings());
-    const key = `${useShadowfax()?'shadowfax':'delhivery'}:${pin}:${grams}:${mode}:${preparationDays}:${indiaTodayPlusDays(0)}`;
-    const cached = shippingQuoteCache.get(key);
-    if (!fresh && cached && cached.expires > Date.now()) return cached.value;
     if(useShadowfax()){
       if(mode!=='standard')throw Error('SHADOWFAX_MODE_UNAVAILABLE');
-      if(!(await shadowfaxServiceable(pin,fresh)))throw Error('COURIER_PIN_UNSERVICEABLE');
-      const raw=await shadowfaxRequest('/v1/clients/rate_calculator/',{origin_pincode:Number(shadowfaxOrigin()),destination_pincode:Number(pin),weight:grams/1000,service:'forward'});
-      if(raw?.message!=='Success'||raw.shipping_rate==null||raw.gst==null||String(raw.shipping_rate).trim()===''||String(raw.gst).trim()==='')throw Error('COURIER_RATE_UNAVAILABLE');
-      const rate=Number(raw.shipping_rate),gst=Number(raw.gst);
-      if(!Number.isFinite(rate)||!Number.isFinite(gst)||rate<=0||gst<0)throw Error('COURIER_RATE_UNAVAILABLE');
+      const shippingCharge = await shadowfaxCharge(pin,grams,fresh,freeStandard);
       // Shadowfax's rate API does not provide transit time. This is a configurable store planning estimate, not a carrier promise.
       const configuredTransit=Number(process.env.SHADOWFAX_ESTIMATED_TRANSIT_DAYS??'7');
       const transitDays=Number.isInteger(configuredTransit)&&configuredTransit>=1&&configuredTransit<=60?configuredTransit:null;
-      const result={provider:'shadowfax',pincode:pin,originPincode:shadowfaxOrigin(),chargeableWeightGrams:grams,shippingCharge:Math.ceil(Math.round((rate+gst)*100)/100),currency:'INR',estimatedDeliveryDate:transitDays===null?null:indiaTodayPlusDays(preparationDays+transitDays),transitDays,preparationDays,deliveryMode:'standard' as DeliveryMode,estimatedDispatchDate:indiaTodayPlusDays(preparationDays),estimateStatus:transitDays===null?'rate_available_tat_pending':'store_estimate',approximate:true};
-      if(shippingQuoteCache.size>500)shippingQuoteCache.clear();shippingQuoteCache.set(key,{expires:Date.now()+300000,value:result});return result;
+      return {provider:'shadowfax',pincode:pin,originPincode:shadowfaxOrigin(),chargeableWeightGrams:grams,shippingCharge,currency:'INR',estimatedDeliveryDate:transitDays===null?null:indiaTodayPlusDays(preparationDays+transitDays),transitDays,preparationDays,deliveryMode:'standard' as DeliveryMode,estimatedDispatchDate:indiaTodayPlusDays(preparationDays),estimateStatus:transitDays===null?'rate_available_tat_pending':'store_estimate',approximate:true};
     }
+    const key = `delhivery:${pin}:${grams}:${mode}:${preparationDays}:${indiaTodayPlusDays(0)}`;
+    const cached = shippingQuoteCache.get(key);
+    if (!fresh && cached && cached.expires > Date.now()) return cached.value;
     const token = process.env.DELHIVERY_API_TOKEN?.trim();
     if (!token) throw new Error('COURIER_NOT_CONFIGURED');
     const courierHost = process.env.DELHIVERY_ENV === 'staging' ? 'https://staging-express.delhivery.com' : 'https://track.delhivery.com';
@@ -1853,11 +1838,11 @@ async function startServer() {
       const settings=await mongoGetSettings();if(!settings)throw Error('settings');
       const threshold=Number(settings.freeDeliveryThreshold||0),prep=preparationDaysFor(settings);
       const modes:CourierMode[]=localShipping(pin)?['standard']:activeCourierModes(settings);
-      const settled=await Promise.allSettled(modes.map(mode=>getShippingQuote(pin,parcel?chargeableGrams(parcel):1,false,mode,prep)));
+      const settled=await Promise.allSettled(modes.map(mode=>getShippingQuote(pin,parcel?chargeableGrams(parcel):1,false,mode,prep,qualifiesForFreeDelivery(subtotal,threshold,mode))));
       const options=settled.flatMap(result=>{
         if(result.status!=='fulfilled')return [];
         const quote=result.value,mode=quote.deliveryMode as DeliveryMode;
-        return [{...quote,codAvailable:quote.localDelivery===true||useShadowfax(),customerDeliveryFee:customerShippingFee(quote.shippingCharge,subtotal,threshold,mode),freeDeliveryEligible:mode!=='express'&&threshold>0&&subtotal>=threshold}];
+        return [{...quote,codAvailable:quote.localDelivery===true||useShadowfax(),customerDeliveryFee:customerShippingFee(quote.shippingCharge ?? 0,subtotal,threshold,mode),freeDeliveryEligible:qualifiesForFreeDelivery(subtotal,threshold,mode)}];
       });
       if(!options.length)return res.status(503).json({success:false,error:'No enabled delivery method returned a courier quote for this address.'});
       return res.json({success:true,...options[0],options,parcel,subtotal});
@@ -2449,11 +2434,14 @@ async function startServer() {
       if(isLocal?requestedMode!=='local':!activeCourierModes(shippingSettings).includes(requestedMode))return res.status(409).json({success:false,error:'Selected delivery method is unavailable. Refresh checkout.'});
       const deliveryMode:DeliveryMode=requestedMode;
       try {
-        const quote = await getShippingQuote(String(c.pincode), parcel?chargeableGrams(parcel):1, true,deliveryMode==='express'?'express':'standard',preparationDaysFor(shippingSettings));
+        const threshold = Number(shippingSettings.freeDeliveryThreshold || 0);
+        const freeStandard = qualifiesForFreeDelivery(subtotal,threshold,deliveryMode);
+        const quote = await getShippingQuote(String(c.pincode), parcel?chargeableGrams(parcel):1,
+          !useShadowfax(), deliveryMode==='express'?'express':'standard', preparationDaysFor(shippingSettings), freeStandard);
         shippingEstimate={...quote,parcel,quotedAt:new Date().toISOString()};
         if (c.deliveryDate && (!quote.estimatedDeliveryDate || !/^\d{4}-\d{2}-\d{2}$/.test(String(c.deliveryDate)) || String(c.deliveryDate) < (quote.earliestDeliveryDate || quote.estimatedDeliveryDate)))
           return res.status(400).json({ success: false, error: 'Preferred delivery date must be on or after the earliest available delivery date. Leave blank when an estimate is unavailable.' });
-        deliveryFee = quote.shippingCharge;
+        deliveryFee = quote.shippingCharge ?? 0;
       } catch {
         return res.status(503).json({ success: false, error: 'Courier rate is unavailable. Your order has not been placed. Please try later.' });
       }

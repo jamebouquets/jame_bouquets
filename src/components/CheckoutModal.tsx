@@ -1,3 +1,4 @@
+import { deliveryPinFor, rememberDeliveryPin } from '../deliveryPin';
 import {calculateCodCharge} from '../../shared/codCharge';
 import {validIndianMobile,validEmail} from '../../shared/customerInputValidation';
 import {storefrontTransition} from '../services/storefrontMotion';
@@ -7,7 +8,7 @@ import type { DeliveryMode } from '../../shared/deliveryModes';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeft, ArrowRight, CheckCircle2, MapPin, PackageCheck, X } from 'lucide-react';
 import { CartItem, CustomerDetails, Order, StoreSettings, UserAccount } from '../types';
-import { apiSaveDeliveryAddress, apiValidateCoupon, apiCartShippingQuote, apiShippingLocation, type CourierQuote } from '../services/api';
+import { apiSaveDeliveryAddress, apiValidateCoupon, apiCartShippingQuote, apiShippingLocation, type CartCourierQuote } from '../services/api';
 
 interface CheckoutModalProps {
   isOpen: boolean;
@@ -43,30 +44,34 @@ export default function CheckoutModal({
   const [saveAddress, setSaveAddress] = useState(false);
   const [addressNotice, setAddressNotice] = useState('');
   const savedAddresses = normalizeDeliveryAddressBook(activeUser?.savedDeliveryAddresses || []) || [];
+  const [initialPin] = useState(()=>deliveryPinFor(activeUser?.id,savedAddresses[0]?.pincode));
+  const initialIndex = savedAddresses.findIndex(address=>address.pincode===initialPin);
+  const initialAddress = savedAddresses[initialIndex];
+  const fallbackAddress = savedAddresses.length ? '' : activeUser?.address || '';
   const legacyAddresses = [...new Set([activeUser?.address, ...(activeUser?.addresses || [])].filter((a): a is string => typeof a === 'string' && !!a.trim()))];
-  const [addressSelection, setAddressSelection] = useState(()=>activeUser?.savedDeliveryAddresses?.length?'saved:0':'');
+  const [addressSelection, setAddressSelection] = useState(()=>initialAddress?'saved:'+initialIndex:'');
   const [addressParts, setAddressParts] = useState({
     houseNumber: '',
-    streetLocality: savedAddresses[0]?.deliveryAddress || activeUser?.address || '',
+    streetLocality: initialAddress?.deliveryAddress || fallbackAddress,
     landmark: '',
   });
   const [alternativePhone, setAlternativePhone] = useState(activeUser?.alternativePhone || '');
   const [locationBusy, setLocationBusy] = useState(false);
   const [locationError, setLocationError] = useState('');
   const [customer, setCustomer] = useState<CustomerDetails>({
-    fullName: savedAddresses[0]?.fullName || activeUser?.name || '',
-    email: savedAddresses[0]?.email || activeUser?.email || '',
-    phone: savedAddresses[0]?.phone || activeUser?.phone || '',
+    fullName: initialAddress?.fullName || activeUser?.name || '',
+    email: initialAddress?.email || activeUser?.email || '',
+    phone: initialAddress?.phone || activeUser?.phone || '',
     alternativePhone: '',
-    deliveryAddress: savedAddresses[0]?.deliveryAddress || activeUser?.address || '',
-    city: savedAddresses[0]?.city || '',
-    pincode: savedAddresses[0]?.pincode || (() => { try { return localStorage.getItem('jb_delivery_pin') || ''; } catch { return ''; } })(),
+    deliveryAddress: initialAddress?.deliveryAddress || fallbackAddress,
+    city: initialAddress?.city || '',
+    pincode: initialPin,
     deliveryDate: '',
     deliveryTimeSlot: '',
     specialInstructions: '',
     giftNote: '',
   });
-  const [shipping, setShipping] = useState<{ options: (CourierQuote & { customerDeliveryFee: number; freeDeliveryEligible: boolean })[]; subtotal: number; pin: string; key: string } | null>(null);
+  const [shipping, setShipping] = useState<{ options: CartCourierQuote[]; subtotal: number; pin: string; key: string } | null>(null);
   const [deliveryMode, setDeliveryMode] = useState<DeliveryMode>(initialDeliveryMode);
   const [paymentMethod, setPaymentMethod] = useState<'PREPAID' | 'COD'>('PREPAID');
   const [shippingError, setShippingError] = useState('');
@@ -159,10 +164,7 @@ export default function CheckoutModal({
   const update = (key: keyof CustomerDetails, value: string) => {
     if (key === 'pincode') {
       value = value.replace(/\D/g, '').slice(0, 6);
-      try {
-        if (/^[0-9]{6}$/.test(value)) localStorage.setItem('jb_delivery_pin', value);
-        else localStorage.removeItem('jb_delivery_pin');
-      } catch {}
+      rememberDeliveryPin(activeUser?.id,value);
     }
     if (['fullName', 'phone', 'email', 'city', 'deliveryAddress', 'pincode'].includes(key)) setAreaConfirmed(false);
     setCustomer(previous => ({ ...previous, [key]: value, ...(key === 'pincode' ? { deliveryDate: '' } : {}) }));
@@ -195,10 +197,7 @@ export default function CheckoutModal({
     setAddressParts({ houseNumber: '', streetLocality: fields.deliveryAddress, landmark: '' });
     setAlternativePhone('');
     setCustomer(previous => ({ ...previous, ...fields, alternativePhone: '', deliveryDate: '' }));
-    try {
-      if (fields.pincode) localStorage.setItem('jb_delivery_pin', fields.pincode);
-      else localStorage.removeItem('jb_delivery_pin');
-    } catch {}
+    rememberDeliveryPin(activeUser?.id,fields.pincode);
   };
 
   const applyCoupon = async () => {
