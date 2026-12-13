@@ -1,0 +1,5 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {defaultChat,validateChat,publicChat,refreshTopicPath} from '../shared/chatbot';
+test('deleted nested topics disappear from published and already-open paths',()=>{const c=structuredClone(defaultChat);const old=refreshTopicPath(c.topics,['issues','delivery','delay']);c.topics[1].children[0].children=c.topics[1].children[0].children.filter(t=>t.id!=='delay');const saved=publicChat(validateChat(c));const next=refreshTopicPath(saved.topics,old.map(t=>t.id));assert.equal(next.length,2);assert.equal(next[1].children.some(t=>t.id==='delay'),false);});
+test('deleting all topics does not restore defaults',()=>{const c=validateChat({...defaultChat,topics:[]});assert.deepEqual(publicChat(c).topics,[]);assert.deepEqual(refreshTopicPath(c.topics,['issues']),[]);});

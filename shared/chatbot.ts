@@ -17,3 +17,6 @@ export function validateChat(input:any):ChatConfig{
 }
 export function publicChat(c:ChatConfig):ChatConfig{const filter=(nodes:Topic[]):Topic[]=>nodes.filter(n=>n.enabled).map(n=>({...n,children:filter(n.children)}));return {...c,topics:filter(c.topics)};}
 export function resolvePath(topics:Topic[],ids:string[]):Topic[]{const path:Topic[]=[];let nodes=topics;for(const id of ids){const n=nodes.find(x=>x.id===id&&x.enabled);if(!n)throw Error('Topic no longer available');path.push(n);nodes=n.children;}return path;}
+
+// Reconcile an open conversation against the latest published tree, never stale child objects.
+export function refreshTopicPath(topics:Topic[],ids:string[]):Topic[]{const result:Topic[]=[];let nodes=topics;for(const id of ids){const next=nodes.find(t=>t.id===id&&t.enabled);if(!next)break;result.push(next);nodes=next.children;}return result;}
