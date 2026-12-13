@@ -24,7 +24,7 @@ import {brevoMarketingStatus,removeMarketingContact,marketingContactSuppressed} 
 import {marketingEnabled,reconcileMarketing,syncMarketingIfConfigured} from './server/marketingCampaigns';
 import {brevoCampaignPage,brevoCampaignReport,analyticsError} from './server/brevoAnalytics';
 import {setAccountDeletion,processDueAccountDeletions,finalizeAccountDeletion,accountOrderFilter} from './server/mongodb';
-import {VIP_RANKS,DEFAULT_VIP_BADGES,resolveVipBadge,type VipBadgeVersion,type VipBadgeRule} from './shared/vipBadges';
+import {currentBadges,prepareBadges,resolveVipBadge,type VipBadgeVersion,type VipBadgeRule} from './shared/vipBadges';
 import {customerRewards} from './server/rewards';
 import {hasProductSizes as rewardHasSizes,productSizeFor as rewardSizeFor,PRODUCT_SIZE_LABELS as rewardSizeLabels} from './shared/productSizes';
 import {otpEmail,orderStatusEmail} from './server/emailTemplates';
@@ -1252,21 +1252,31 @@ async function startServer() {
     }catch{return res.sendStatus(503);}
   });
   app.get('/api/admin/vip-badges',requireOwner,async(_req,res)=>{
-    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const config=await db.collection('vip_badges').findOne({key:'active'});const versions=(config?.versions||[]) as VipBadgeVersion[];return res.json({rules:versions.at(-1)?.rules||DEFAULT_VIP_BADGES});}catch{return res.sendStatus(503);}
+    try{
+      const db=await getMongoDb();if(!db)return res.sendStatus(503);
+      const config=await db.collection('vip_badges').findOne({key:'active'},{projection:{versions:{$slice:-1}}});
+      const latest=config?.versions?.at(-1) as VipBadgeVersion|undefined;
+      return res.json({rules:currentBadges(latest),revision:latest?.publishedAt??null});
+    }catch{return res.sendStatus(503);}
   });
   app.post('/api/admin/vip-badges',requireOwner,requireClientHeader,async(req,res)=>{
-    try{const db=await getMongoDb();if(!db)return res.sendStatus(503);const input=req.body?.rules;
-      if(!Array.isArray(input)||input.length!==VIP_RANKS.length)return res.status(400).json({error:'Configure all eight badge ranks.'});
-      const rules:VipBadgeRule[]=[];let last=0;
-      for(const rank of VIP_RANKS){const row=input.find((r:any)=>r?.rank===rank);if(!row)return res.status(400).json({error:'Missing badge rank.'});
-        const orders=Number(row.orders),active=rank==='None'||row.active===true,iconUrl=String(row.iconUrl||'');
-        if(!Number.isInteger(orders)||orders<0||orders>10000||(rank==='None'?orders!==0:orders<1)||iconUrl.length>2048||(iconUrl&&!/^https:\/\/res\.cloudinary\.com\//.test(iconUrl)))return res.status(400).json({error:'Invalid order count or icon URL.'});
-        if(rank!=='None'&&active){if(orders<=last)return res.status(400).json({error:'Active badge order counts must increase with rank.'});}
-        rules.push({rank,orders,active,iconUrl});
-      }
+    try{
+      const db=await getMongoDb();if(!db)return res.sendStatus(503);
+      const badges=db.collection('vip_badges');
+      const config=await badges.findOne({key:'active'},{projection:{versions:{$slice:-1}}});
+      const latest=config?.versions?.at(-1) as VipBadgeVersion|undefined;
+      const conflict=()=>res.status(409).json({error:'Badges changed. Reload before publishing.'});
+      if(req.body?.revision!==(latest?.publishedAt??null))return conflict();
+      let rules:VipBadgeRule[];
+      try{rules=prepareBadges(req.body?.rules,latest,()=>crypto.randomUUID());}
+      catch(e){return res.status(400).json({error:e instanceof Error?e.message:'Invalid badges.'});}
       const version={publishedAt:new Date().toISOString(),rules};
-      await db.collection('vip_badges').updateOne({_id:'active' as any},{$push:{versions:version},$setOnInsert:{key:'active'}} as any,{upsert:true});
-      return res.json({rules});
+      const filter=config?{_id:config._id,$expr:{$eq:[{$arrayElemAt:['$versions.publishedAt',-1]},latest?.publishedAt??null]}}:{_id:'active' as any,versions:{$exists:false}};
+      try{
+        const result=await badges.updateOne(filter,{$push:{versions:version},$setOnInsert:{key:'active'}} as any,{upsert:!config});
+        if(!result.matchedCount&&!result.upsertedCount)return conflict();
+      }catch(e){if((e as any)?.code===11000)return conflict();throw e;}
+      return res.json({rules,revision:version.publishedAt});
     }catch{return res.status(503).json({error:'Could not save VIP badges.'});}
   });
   app.get('/api/admin/rewards',requireOwner,async(_req,res)=>{
